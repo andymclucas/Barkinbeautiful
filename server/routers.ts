@@ -1,4 +1,5 @@
-import { onlineBookingPetFill } from "../shared/onlineBookingPetDetails";
+import { onlineBookingClientFill, onlineBookingPetFill } from "../shared/onlineBookingPetDetails";
+import { dateOfBirthFromAge } from "../shared/newClientForm";
 import { dateTimeFormat } from "@shared/intlCache";
 import { petPhotoDeletionVerdict } from "@shared/petPhotoDeletion";
 import { declineHistoryByMembership, NO_DECLINES, type DeclineHistory } from "@shared/declineHistory";
@@ -13709,8 +13710,12 @@ const onlineBookingRouter = router({
     firstName: z.string().trim().min(1).max(100),
     lastName: z.string().trim().min(1).max(100),
     phone: z.string().trim().min(6).max(30),
-    email: z.string().trim().email().optional().or(z.literal("")),
+    /* Email and address required since 29/11/2026 (ticket 0104). */
+    email: z.string().trim().email("Please enter your email address"),
+    address: z.string().trim().min(1, "Please enter your home or mailing address").max(500),
     petName: z.string().trim().min(1).max(100),
+    /** Years, decimals allowed; optional (ticket 0104). */
+    ageYears: z.number().min(0).max(30).nullable().optional(),
     /* Required since 29/11/2026 (ticket 0103). */
     breed: z.string().trim().min(1, "Please tell us your dog's breed").max(100),
     weightKg: z.coerce.number().min(0).max(80),
@@ -13725,12 +13730,17 @@ const onlineBookingRouter = router({
     const capacity = await checkOnlineCapacity(input); if (!capacity.available || !capacity.scheduledEnd) throw new Error(capacity.reason ?? "The selected slot is unavailable");
     const email = input.email?.trim().toLowerCase() || null;
     const identity = email ? or(eq(clients.email, email), eq(clients.phone, input.phone)) : eq(clients.phone, input.phone);
-    let [client] = await db.select({ id: clients.id }).from(clients).where(and(eq(clients.tenantId, tenantOf(ctx, input)), identity)).limit(1);
+    let [client] = await db.select({ id: clients.id, address: clients.address }).from(clients).where(and(eq(clients.tenantId, tenantOf(ctx, input)), identity)).limit(1);
     if (!client) {
-      const [created] = await db.insert(clients).values({ tenantId: tenantOf(ctx, input), ...properName(input), phone: input.phone, email, status: "active" });
-      client = { id: (created as any).insertId as number };
+      const [created] = await db.insert(clients).values({ tenantId: tenantOf(ctx, input), ...properName(input), phone: input.phone, email, address: input.address.trim(), status: "active" });
+      client = { id: (created as any).insertId as number, address: input.address.trim() };
+    } else {
+      // A blank address is filled; the email on file is never changed (shared/onlineBookingPetDetails.ts).
+      const clientFill = onlineBookingClientFill(client, { address: input.address });
+      if (Object.keys(clientFill).length) await db.update(clients).set(clientFill).where(and(eq(clients.id, client.id), eq(clients.tenantId, tenantOf(ctx, input))));
     }
-    const [existingPet] = await db.select({ id: pets.id, name: pets.name, status: pets.status, breed: pets.breed, weightKg: pets.weightKg }).from(pets).where(and(eq(pets.tenantId, tenantOf(ctx, input)), eq(pets.clientId, client.id), eq(pets.name, input.petName), ne(pets.status, "archived"))).limit(1);
+    const dateOfBirth = dateOfBirthFromAge(input.ageYears ?? null, new Date());
+    const [existingPet] = await db.select({ id: pets.id, name: pets.name, status: pets.status, breed: pets.breed, weightKg: pets.weightKg, dateOfBirth: pets.dateOfBirth }).from(pets).where(and(eq(pets.tenantId, tenantOf(ctx, input)), eq(pets.clientId, client.id), eq(pets.name, input.petName), ne(pets.status, "archived"))).limit(1);
     /* A guest booking reuses the dog already on file when the name
        matches, so naming a departed dog would book it. A new pet is
        created active and cannot be departed. An ARCHIVED namesake is
@@ -13742,11 +13752,11 @@ const onlineBookingRouter = router({
     let petId = existingPet?.id;
     if (existingPet) {
       // Fill a breed or weight nobody recorded, never overwrite one (shared/onlineBookingPetDetails.ts).
-      const fill = onlineBookingPetFill(existingPet, { breed: input.breed, weightKg: input.weightKg });
+      const fill = onlineBookingPetFill(existingPet, { breed: input.breed, weightKg: input.weightKg, dateOfBirth });
       if (Object.keys(fill).length) await db.update(pets).set(fill).where(and(eq(pets.id, existingPet.id), eq(pets.tenantId, tenantOf(ctx, input))));
     }
     if (!petId) {
-      const [createdPet] = await db.insert(pets).values({ tenantId: tenantOf(ctx, input), clientId: client.id, name: input.petName, breed: input.breed || null, weightKg: String(input.weightKg), weight: String(input.weightKg) });
+      const [createdPet] = await db.insert(pets).values({ tenantId: tenantOf(ctx, input), clientId: client.id, name: input.petName, breed: input.breed || null, weightKg: String(input.weightKg), weight: String(input.weightKg), dateOfBirth });
       petId = (createdPet as any).insertId as number;
     }
     const sizeNote = `Online booking size: ${weightBand.label} (${input.weightKg}kg).`;
@@ -13775,8 +13785,12 @@ const onlineBookingRouter = router({
     firstName: z.string().trim().min(1).max(100),
     lastName: z.string().trim().min(1).max(100),
     phone: z.string().trim().min(6).max(30),
-    email: z.string().trim().email().optional().or(z.literal("")),
+    /* Email and address required since 29/11/2026 (ticket 0104). */
+    email: z.string().trim().email("Please enter your email address"),
+    address: z.string().trim().min(1, "Please enter your home or mailing address").max(500),
     petName: z.string().trim().min(1).max(100),
+    /** Years, decimals allowed; optional (ticket 0104). */
+    ageYears: z.number().min(0).max(30).nullable().optional(),
     /* Required since 29/11/2026 (ticket 0103). */
     breed: z.string().trim().min(1, "Please tell us your dog's breed").max(100),
     weightKg: z.coerce.number().min(0).max(80),
@@ -13792,12 +13806,17 @@ const onlineBookingRouter = router({
     const capacity = await checkOnlineCapacity(input, { preview: true }); if (!capacity.available || !capacity.scheduledEnd) throw new Error(capacity.reason ?? "The selected slot is unavailable");
     const email = input.email?.trim().toLowerCase() || null;
     const identity = email ? or(eq(clients.email, email), eq(clients.phone, input.phone)) : eq(clients.phone, input.phone);
-    let [client] = await db.select({ id: clients.id }).from(clients).where(and(eq(clients.tenantId, tenantOf(ctx, input)), identity)).limit(1);
+    let [client] = await db.select({ id: clients.id, address: clients.address }).from(clients).where(and(eq(clients.tenantId, tenantOf(ctx, input)), identity)).limit(1);
     if (!client) {
-      const [created] = await db.insert(clients).values({ tenantId: tenantOf(ctx, input), ...properName(input), phone: input.phone, email, status: "active" });
-      client = { id: (created as any).insertId as number };
+      const [created] = await db.insert(clients).values({ tenantId: tenantOf(ctx, input), ...properName(input), phone: input.phone, email, address: input.address.trim(), status: "active" });
+      client = { id: (created as any).insertId as number, address: input.address.trim() };
+    } else {
+      // A blank address is filled; the email on file is never changed (shared/onlineBookingPetDetails.ts).
+      const clientFill = onlineBookingClientFill(client, { address: input.address });
+      if (Object.keys(clientFill).length) await db.update(clients).set(clientFill).where(and(eq(clients.id, client.id), eq(clients.tenantId, tenantOf(ctx, input))));
     }
-    const [existingPet] = await db.select({ id: pets.id, name: pets.name, status: pets.status, breed: pets.breed, weightKg: pets.weightKg }).from(pets).where(and(eq(pets.tenantId, tenantOf(ctx, input)), eq(pets.clientId, client.id), eq(pets.name, input.petName), ne(pets.status, "archived"))).limit(1);
+    const dateOfBirth = dateOfBirthFromAge(input.ageYears ?? null, new Date());
+    const [existingPet] = await db.select({ id: pets.id, name: pets.name, status: pets.status, breed: pets.breed, weightKg: pets.weightKg, dateOfBirth: pets.dateOfBirth }).from(pets).where(and(eq(pets.tenantId, tenantOf(ctx, input)), eq(pets.clientId, client.id), eq(pets.name, input.petName), ne(pets.status, "archived"))).limit(1);
     /* A guest booking reuses the dog already on file when the name
        matches, so naming a departed dog would book it. A new pet is
        created active and cannot be departed. An ARCHIVED namesake is
@@ -13809,11 +13828,11 @@ const onlineBookingRouter = router({
     let petId = existingPet?.id;
     if (existingPet) {
       // Fill a breed or weight nobody recorded, never overwrite one (shared/onlineBookingPetDetails.ts).
-      const fill = onlineBookingPetFill(existingPet, { breed: input.breed, weightKg: input.weightKg });
+      const fill = onlineBookingPetFill(existingPet, { breed: input.breed, weightKg: input.weightKg, dateOfBirth });
       if (Object.keys(fill).length) await db.update(pets).set(fill).where(and(eq(pets.id, existingPet.id), eq(pets.tenantId, tenantOf(ctx, input))));
     }
     if (!petId) {
-      const [createdPet] = await db.insert(pets).values({ tenantId: tenantOf(ctx, input), clientId: client.id, name: input.petName, breed: input.breed || null, weightKg: String(input.weightKg), weight: String(input.weightKg) });
+      const [createdPet] = await db.insert(pets).values({ tenantId: tenantOf(ctx, input), clientId: client.id, name: input.petName, breed: input.breed || null, weightKg: String(input.weightKg), weight: String(input.weightKg), dateOfBirth });
       petId = (createdPet as any).insertId as number;
     }
     const notes = buildOnlineBookingNotes({ notes: input.notes, sizeLabel: weightBand.label, weightKg: input.weightKg, preview: true });
