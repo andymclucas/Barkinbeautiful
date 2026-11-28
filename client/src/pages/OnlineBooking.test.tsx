@@ -190,6 +190,9 @@ describe("Online booking: No preferred groomer", () => {
     await u.type(text[1], "Jones");
     await u.type(text[2], "0400000000");
     await u.type(text[4], "Bella");
+    // Breed is a required answer (ticket 0103, 29/11/2026).
+    expect(request).toBeDisabled();
+    await u.type(text[5], "Cavoodle");
     expect(request).toBeEnabled();
     await u.click(request);
     // The check step comes first (27/11/2026): nothing is sent until Yes.
@@ -198,7 +201,7 @@ describe("Online booking: No preferred groomer", () => {
     // The groomer who is free then, not "First available".
     expect(within(screen.getByRole("dialog", { name: "Check your booking" })).getByText(/Ash/)).toBeInTheDocument();
     await u.click(screen.getByRole("button", { name: "Yes, send my request" }));
-    expect(createGuest).toHaveBeenCalledWith(expect.objectContaining({ staffId: 5, firstName: "Sarah", petName: "Bella", weightKg: 8 }));
+    expect(createGuest).toHaveBeenCalledWith(expect.objectContaining({ staffId: 5, firstName: "Sarah", petName: "Bella", breed: "Cavoodle", weightKg: 8 }));
   });
 
   it("with it chosen, Find next available searches every groomer", async () => {
