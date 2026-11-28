@@ -23,11 +23,11 @@ function hasWeight(weight: string | number | null | undefined): boolean {
   return weight !== null && weight !== undefined && Number.isFinite(n) && n > 0;
 }
 
-export type OnlineBookingPetFill = { breed?: string; weightKg?: string; weight?: string };
+export type OnlineBookingPetFill = { breed?: string; weightKg?: string; weight?: string; dateOfBirth?: Date };
 
 export function onlineBookingPetFill(
-  existing: { breed: string | null | undefined; weightKg: string | number | null | undefined },
-  typed: { breed: string | null | undefined; weightKg: number | null | undefined },
+  existing: { breed: string | null | undefined; weightKg: string | number | null | undefined; dateOfBirth?: Date | null },
+  typed: { breed: string | null | undefined; weightKg: number | null | undefined; dateOfBirth?: Date | null },
 ): OnlineBookingPetFill {
   const fill: OnlineBookingPetFill = {};
   const breed = (typed.breed ?? "").trim();
@@ -36,5 +36,24 @@ export function onlineBookingPetFill(
     fill.weightKg = String(typed.weightKg);
     fill.weight = String(typed.weightKg);
   }
+  if (!existing.dateOfBirth && typed.dateOfBirth) fill.dateOfBirth = typed.dateOfBirth;
   return fill;
+}
+
+/**
+ * What an online booking may write onto a client already on file
+ * (ticket 0104, Lauren, 28/11/2026: online bookings were leaving the
+ * client card mostly empty).
+ *
+ * Only a blank address is filled. The email is deliberately never
+ * written onto an existing client: booking emails go to it, and a
+ * stranger who knows the client's phone number could otherwise point
+ * them at their own inbox.
+ */
+export function onlineBookingClientFill(
+  existing: { address: string | null | undefined },
+  typed: { address: string | null | undefined },
+): { address?: string } {
+  const address = (typed.address ?? "").trim();
+  return !(existing.address ?? "").trim() && address ? { address } : {};
 }

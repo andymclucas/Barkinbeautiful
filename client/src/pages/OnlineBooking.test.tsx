@@ -189,10 +189,14 @@ describe("Online booking: No preferred groomer", () => {
     await u.type(text[0], "Sarah");
     await u.type(text[1], "Jones");
     await u.type(text[2], "0400000000");
-    await u.type(text[4], "Bella");
+    // Email and address are required answers (ticket 0104, 29/11/2026).
+    await u.type(text[5], "Bella");
     // Breed is a required answer (ticket 0103, 29/11/2026).
+    await u.type(text[6], "Cavoodle");
     expect(request).toBeDisabled();
-    await u.type(text[5], "Cavoodle");
+    await u.type(text[3], "sarah@example.com");
+    expect(request).toBeDisabled();
+    await u.type(text[4], "1 Main St, Bundaberg");
     expect(request).toBeEnabled();
     await u.click(request);
     // The check step comes first (27/11/2026): nothing is sent until Yes.
@@ -201,7 +205,7 @@ describe("Online booking: No preferred groomer", () => {
     // The groomer who is free then, not "First available".
     expect(within(screen.getByRole("dialog", { name: "Check your booking" })).getByText(/Ash/)).toBeInTheDocument();
     await u.click(screen.getByRole("button", { name: "Yes, send my request" }));
-    expect(createGuest).toHaveBeenCalledWith(expect.objectContaining({ staffId: 5, firstName: "Sarah", petName: "Bella", breed: "Cavoodle", weightKg: 8 }));
+    expect(createGuest).toHaveBeenCalledWith(expect.objectContaining({ staffId: 5, firstName: "Sarah", petName: "Bella", breed: "Cavoodle", email: "sarah@example.com", address: "1 Main St, Bundaberg", weightKg: 8 }));
   });
 
   it("with it chosen, Find next available searches every groomer", async () => {

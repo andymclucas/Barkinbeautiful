@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isUnknownBreed, onlineBookingPetFill } from "./onlineBookingPetDetails";
+import { isUnknownBreed, onlineBookingClientFill, onlineBookingPetFill } from "./onlineBookingPetDetails";
 
 describe("onlineBookingPetFill (ticket 0103)", () => {
   it("fills MoeGo's Unknown Dog and a missing weight from the booking", () => {
@@ -27,5 +27,19 @@ describe("onlineBookingPetFill (ticket 0103)", () => {
     expect(isUnknownBreed("Unknown Dog")).toBe(true);
     expect(isUnknownBreed(undefined)).toBe(true);
     expect(isUnknownBreed("Shih Tzu")).toBe(false);
+  });
+});
+
+describe("onlineBookingClientFill and the dog's age (ticket 0104)", () => {
+  it("fills a blank address and never overwrites one", () => {
+    expect(onlineBookingClientFill({ address: null }, { address: " 1 Main St " })).toEqual({ address: "1 Main St" });
+    expect(onlineBookingClientFill({ address: "2 Old Rd" }, { address: "1 Main St" })).toEqual({});
+    expect(onlineBookingClientFill({ address: "" }, { address: "  " })).toEqual({});
+  });
+
+  it("fills a missing date of birth only", () => {
+    const dob = new Date("2023-05-01T00:00:00Z");
+    expect(onlineBookingPetFill({ breed: "Poodle", weightKg: "8", dateOfBirth: null }, { breed: "Poodle", weightKg: 8, dateOfBirth: dob })).toEqual({ dateOfBirth: dob });
+    expect(onlineBookingPetFill({ breed: "Poodle", weightKg: "8", dateOfBirth: new Date("2020-01-01") }, { breed: "Poodle", weightKg: 8, dateOfBirth: dob })).toEqual({});
   });
 });
