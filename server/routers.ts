@@ -206,7 +206,7 @@ import { lapsedClients as lapsedClientRows, sortLapsedRows, LAPSED_SORT_KEYS } f
 import { SETTABLE_CLIENT_STATUSES, CLIENT_STATUS_BULK_MAX } from "@shared/clientStatus";
 import { bufferedSearchWindow, isClearOfBookings, CLIENT_BOOKING_BUFFER_MINUTES } from "@shared/clientBookingBuffer";
 import { clearCandidatesOnDay, searchDayKeys } from "@shared/portalNextAvailable";
-import { groomersByStart, groomersToSearch } from "@shared/onlineNextAvailable";
+import { groomersByStart, groomersToSearch, shareAmongGroomers } from "@shared/onlineNextAvailable";
 import { decidePortalBooking, isClientPickableAddOn, memberServiceFor, MEMBER_EXTRAS_MESSAGE, PORTAL_BOOKING_SERVICES, PORTAL_BOOKING_SERVICE_LABELS, type PlanState } from "@shared/portalSelfBooking";
 import { getAppointmentMembershipCoverage, getAppointmentMembershipCoverageByService } from "./appointmentCoverage";
 import { portalLinkIssueEffect, portalLinkExpiryEffect, portalSetupAddress, REDEEMABLE_PORTAL_STATUSES, type PortalAccountStatus } from "@shared/portalSetupLink";
@@ -13378,6 +13378,23 @@ async function onlineBookingIsOpen(tenantId: number) {
 }
 
 /**
+ * The clear (time, groomer) pairs re-ordered so that, at each time, the
+ * groomer who is due goes first: see shareAmongGroomers. Times stay
+ * earliest first.
+ */
+function sharedCandidates(
+  clear: readonly { scheduledStart: Date; staffId: number }[],
+  allGroomerIds: readonly number[],
+  byGroomer: ReadonlyMap<number, readonly unknown[]>,
+) {
+  const dayBookingCounts = new Map(allGroomerIds.map((id) => [id, byGroomer.get(id)?.length ?? 0] as const));
+  return groomersByStart(clear).map(({ scheduledStart, staffIds }) => ({
+    scheduledStart,
+    staffIds: shareAmongGroomers({ staffIds, scheduledStart, allGroomerIds, dayBookingCounts }),
+  }));
+}
+
+/**
  * The first free online time for any of `groomerIds`, up to eight weeks
  * ahead. Null when nothing is free.
  *
@@ -13388,11 +13405,13 @@ async function onlineBookingIsOpen(tenantId: number) {
  * Cheap on purpose: one query per open day, the 30-minute gap checked in
  * code (shared/portalNextAvailable.ts), and the full capacity check only
  * on the times that are clear. Earliest time first; where two groomers
- * are clear at the same time, the first in `groomerIds`.
+ * are clear at the same time, the first in `groomerIds`, or with
+ * `share` whoever shareAmongGroomers says is due (the public page's "No
+ * preferred groomer"; the portal keeps the client's own order).
  */
 async function findNextOnlineSlot(
   input: { tenantId: number; groomerIds: readonly number[]; serviceType: string; petWeightKg?: number },
-  options: { preview?: boolean } = {},
+  options: { preview?: boolean; share?: boolean } = {},
 ): Promise<{ date: string; scheduledStart: Date; staffId: number } | null> {
   if (input.groomerIds.length === 0) return null;
   const db = await getDb();
@@ -13405,7 +13424,10 @@ async function findNextOnlineSlot(
   for (const dateKey of searchDayKeys(brisbaneDateKey(new Date()))) {
     if (buildOnlineBookingSlotStarts(dateKey, durationMinutes).length === 0) continue; // closed day, no query
     const byGroomer = await loadDayBookingsByGroomer(input.tenantId, groomerIds, dateKey);
-    const candidates = clearCandidatesOnDay({ dateKey, durationMinutes, groomerIds, bookingsByGroomer: byGroomer, notBefore });
+    const clear = clearCandidatesOnDay({ dateKey, durationMinutes, groomerIds, bookingsByGroomer: byGroomer, notBefore });
+    const candidates = options.share
+      ? sharedCandidates(clear, groomerIds, byGroomer).flatMap(({ scheduledStart, staffIds }) => staffIds.map((staffId) => ({ scheduledStart, staffId })))
+      : clear;
     for (const candidate of candidates.slice(0, 12)) {
       const verdict = await checkOnlineCapacity({ tenantId: input.tenantId, staffId: candidate.staffId, serviceType: input.serviceType, scheduledStart: candidate.scheduledStart, petWeightKg: input.petWeightKg }, options);
       if (verdict.available) return { date: dateKey, scheduledStart: candidate.scheduledStart, staffId: candidate.staffId };
@@ -13432,22 +13454,24 @@ async function nextAvailableOnlineSlot(
     throw new Error("Select a valid dog weight to see eligible booking services");
   }
   if (!options.preview && !(await onlineBookingIsOpen(input.tenantId))) return null;
-  // Same list, same order, as the groomer cards on the page.
+  // Same list, same order, as the groomer cards on the page. With no
+  // groomer chosen the tie between free groomers is shared, exactly as
+  // listOnlineSlotsAnyGroomer shares it, so the two name the same person.
   const groomers = await onlineGroomersFor(input.tenantId);
   return findNextOnlineSlot({
     tenantId: input.tenantId,
     groomerIds: groomersToSearch(groomers, input.serviceType, input.staffId),
     serviceType: input.serviceType,
     petWeightKg: input.petWeightKg,
-  }, options);
+  }, { ...options, share: !input.staffId });
 }
 
 /**
  * The day's times for "No preferred groomer" on the public booking page.
  *
  * Each time appears once and carries the groomer it would be booked with:
- * the first on the page's list who passes the full capacity check at that
- * time. The booking itself still names a groomer, so createGuest and its
+ * whoever is due at that time (shareAmongGroomers: lightest day first,
+ * then in turn) among those who pass the full capacity check. The booking itself still names a groomer, so createGuest and its
  * checks are unchanged; this only saves the client choosing one.
  *
  * One query for the day's diary, then the capacity check only on times
@@ -13469,7 +13493,7 @@ async function listOnlineSlotsAnyGroomer(
   // The notice period is enforced by the capacity check below; nothing is
   // ruled out here on time alone.
   const clear = clearCandidatesOnDay({ dateKey: input.date, durationMinutes, groomerIds, bookingsByGroomer: byGroomer, notBefore: new Date(0) });
-  const checked = await Promise.all(groomersByStart(clear).map(async ({ scheduledStart, staffIds }) => {
+  const checked = await Promise.all(sharedCandidates(clear, groomerIds, byGroomer).map(async ({ scheduledStart, staffIds }) => {
     for (const staffId of staffIds) {
       const verdict = await checkOnlineCapacity({ tenantId: input.tenantId, staffId, serviceType: input.serviceType, scheduledStart, petWeightKg: input.petWeightKg }, options);
       if (verdict.available) return { scheduledStart, scheduledEnd: verdict.scheduledEnd, durationMinutes: verdict.durationMinutes, staffId };
