@@ -72,7 +72,7 @@ export async function sendBookingConfirmation(
    * guard to catch, so nothing in the data can tell this apart from a
    * new booking. Only the person typing it knows.
    */
-  options: { alreadyArranged?: boolean } = {},
+  options: { alreadyArranged?: boolean; approvedRequest?: boolean } = {},
 ): Promise<ConfirmationOutcome> {
   try {
     const ids = Array.from(new Set(appointmentIds.filter((id) => Number.isInteger(id) && id > 0)));
@@ -129,6 +129,7 @@ export async function sendBookingConfirmation(
         workflowState: row.workflowState,
         localHour,
         alreadyArranged: options.alreadyArranged === true,
+        approvedRequest: options.approvedRequest === true,
       });
       if (!decision.send) return { sent: false, reason: CONFIRMATION_SKIP_LABEL[decision.reason] };
     }

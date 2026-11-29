@@ -181,6 +181,13 @@ export function decideBookingConfirmation(input: {
    * a person says otherwise, because nothing in the data can.
    */
   alreadyArranged?: boolean;
+  /**
+   * Staff just approved this online booking request (ticket 0101, Andy,
+   * 30/11/2026: approving should tell the client by text and email). The
+   * "we'll confirm" text promised exactly this message, so it no longer
+   * contradicts it. Every other guard still applies.
+   */
+  approvedRequest?: boolean;
   now?: Date | number;
 }): ConfirmationDecision {
   // The global gate. Checked here as well as at the call site so a new
@@ -216,7 +223,7 @@ export function decideBookingConfirmation(input: {
 
   // Online bookings already had their "we'll confirm" text, which this
   // message would contradict.
-  if (input.bookedOnline) return { send: false, reason: "booked_online" };
+  if (input.bookedOnline && !input.approvedRequest) return { send: false, reason: "booked_online" };
 
   // Typed in to match a booking the client already has elsewhere.
   if (input.alreadyArranged) return { send: false, reason: "already_arranged" };
@@ -279,7 +286,7 @@ export const CONFIRMATION_SKIP_LABEL: Record<ConfirmationSkipReason, string> = {
   already_sent: "a confirmation has already gone out",
   no_phone: "no phone number on the client",
   imported: "brought across from MoeGo",
-  booked_online: "booked online, already texted",
+  booked_online: "booked online; the client is texted when the request is approved",
   in_the_past: "the appointment is in the past",
   not_live: "cancelled or a no-show",
   automation_off: "SMS automation is off",

@@ -105,7 +105,8 @@ function sameTierCandidates(options: readonly PriceOption[], tier: PriceTier): P
  *        hours), $330 (3 hours) — told apart only by the duration in
  *        the name. Taking the first quoted **$120 for a 45kg
  *        long-haired dog whose real price is $330**: out by $210, in
- *        the direction the salon pays for.
+ *        the direction the salon pays for. Since 30/11/2026 it is
+ *        quoted by size instead (DESHED_HOURS_BY_BAND, ticket 0101).
  *      - `bath_only` carries both "Bath & Blow-dry" and "Quick Clean
  *        (Towel Dry)"; `fft` carries both a short-hair and a long-hair
  *        tidy. Both came out NON-MONOTONIC — a 12kg bath quoted $50
@@ -159,6 +160,8 @@ export function estimateOnlineBookingPrice(input: {
    * or the portal, where their real tier is known.
    */
   const tier = clientPriceTier({});
+  const deshed = deshedEstimate(input.serviceType, sizeBand, options);
+  if (deshed) return deshed;
   const candidates = sameTierCandidates(options, tier);
   const prices = Array.from(new Set(
     candidates.map((o) => o.priceAud).filter((p): p is string => p !== null),
@@ -190,6 +193,41 @@ export function estimateOnlineBookingPrice(input: {
     newClientRate: chosen.tier === "new",
     regularFrom: chosen.tier === "new" ? memberFromPrice(options, chosen.priceAud) : null,
   };
+}
+
+/**
+ * How long a de-shed is booked for, by size (ticket 0101).
+ *
+ * The salon prices de-sheds by time — 1, 2 or 3 hours — and a weight
+ * alone cannot say which, so until 30/11/2026 an online de-shed was
+ * quoted nothing and Poppy's 40kg booking showed $0. Andy, 30/11/2026,
+ * chose to quote by size: small to medium 1 hour, large 2 hours, giant
+ * 3 hours. Extra Large (26–34 kg) sits with Large, as the nearer size.
+ *
+ * It is still an estimate with the usual disclaimer; a long coat on a
+ * smaller dog can take longer, and staff approve every online booking
+ * before it is confirmed.
+ */
+export const DESHED_HOURS_BY_BAND: Record<DogSizeBand, number> = {
+  small: 1,
+  small_medium: 1,
+  medium: 1,
+  large: 2,
+  extra_large: 2,
+  giant: 3,
+};
+
+/** The de-shed row for this size, read by the hours in its name; null if none. */
+function deshedEstimate(serviceType: string, sizeBand: DogSizeBand, options: readonly PriceOption[]): OnlineBookingEstimate | null {
+  if (serviceType !== "deshed") return null;
+  const hours = DESHED_HOURS_BY_BAND[sizeBand];
+  const rows = options.filter((o) => {
+    const m = /(\d+)\s*(?:hour|hr)/i.exec(o.name);
+    return m && Number(m[1]) === hours && !o.requiresManualPrice && o.priceAud !== null;
+  });
+  const prices = Array.from(new Set(rows.map((o) => o.priceAud as string)));
+  if (prices.length !== 1) return null;
+  return { known: true, price: prices[0], sizeBand, disclaimer: ESTIMATE_DISCLAIMER, newClientRate: false, regularFrom: null };
 }
 
 /**

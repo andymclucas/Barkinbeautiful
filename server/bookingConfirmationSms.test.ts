@@ -112,6 +112,20 @@ describe("decideBookingConfirmation", () => {
       .toEqual({ send: false, reason: "booked_online" });
   });
 
+  it("confirms an online booking once staff approve it, with every other guard intact (ticket 0101)", () => {
+    expect(decideBookingConfirmation({ ...live, bookedOnline: true, approvedRequest: true })).toEqual({ send: true });
+    expect(decideBookingConfirmation({ ...live, bookedOnline: true, approvedRequest: true, localHour: 21 }))
+      .toEqual({ send: false, reason: "quiet_hours" });
+    expect(decideBookingConfirmation({ ...live, bookedOnline: true, approvedRequest: true, smsOptedOutAt: NOW }))
+      .toEqual({ send: false, reason: "opted_out" });
+    expect(decideBookingConfirmation({ ...live, bookedOnline: true, approvedRequest: true, confirmationSmsSentAt: NOW }))
+      .toEqual({ send: false, reason: "already_sent" });
+    expect(decideBookingConfirmation({ ...live, bookedOnline: true, approvedRequest: true, moegoAppointmentId: "123" }))
+      .toEqual({ send: false, reason: "imported" });
+    expect(decideBookingConfirmation({ ...live, bookedOnline: true, approvedRequest: true, status: "pending" }))
+      .toEqual({ send: false, reason: "not_confirmed" });
+  });
+
   it("does not text about an appointment that has already happened", () => {
     // 368 August appointments were advanced on 26/10/2026. None of those
     // owners want a text saying their dog is booked in.

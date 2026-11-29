@@ -133,6 +133,7 @@ import { AngelWings } from "@/components/AngelWings";
 import { petHasPassedAway, PET_CANNOT_BE_SELECTED } from "@shared/petBookable";
 import { useState, useMemo, useRef, useEffect, useCallback, useContext, createContext } from "react";
 import { toast } from "sonner";
+import { approvalToast } from "@shared/bookingRequests";
 import { Link, useLocation, useSearch } from "wouter";
 import { MassTextDialog } from "@/components/MassTextDialog";
 import { AppointmentRetail } from "@/components/AppointmentRetail";
@@ -1346,7 +1347,8 @@ export default function Calendar() {
   /* Approving a client's online booking request (shared/bookingRequests.ts). */
   const approveRequest = trpc.bookingRequests.approve.useMutation({
     onSuccess: (r) => {
-      toast.success(r.approved > 1 ? `Approved ${r.approved} bookings` : "Booking approved");
+      const t = approvalToast(r);
+      toast.success(t.title, { description: t.description || undefined, duration: r.texted ? undefined : 15000 });
       setEditAppt((prev) => (prev && r.ids.includes(prev.id) ? { ...prev, status: "confirmed" } : prev));
       void utils.calendar.getAppointments.invalidate();
       void utils.bookingRequests.list.invalidate();
