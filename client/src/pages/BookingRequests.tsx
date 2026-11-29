@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { getActiveTimeZone } from "@/lib/timezone";
 import DashboardLayout from "@/components/DashboardLayout";
 import { onlineBookingServiceLabel } from "@shared/onlineBookingWeightEligibility";
+import { approvalToast } from "@shared/bookingRequests";
 
 /**
  * Bookings clients made themselves, waiting for the salon to approve.
@@ -22,7 +23,8 @@ export default function BookingRequests() {
   const requests = trpc.bookingRequests.list.useQuery(undefined, { refetchInterval: 60000 });
   const approve = trpc.bookingRequests.approve.useMutation({
     onSuccess: (r) => {
-      toast.success(r.approved > 1 ? `Approved ${r.approved} bookings` : "Booking approved");
+      const t = approvalToast(r);
+      toast.success(t.title, { description: t.description || undefined });
       void utils.bookingRequests.list.invalidate();
       void utils.sidebarCounts.get.invalidate();
     },

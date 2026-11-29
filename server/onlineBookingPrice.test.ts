@@ -45,21 +45,24 @@ describe("it refuses to guess when the catalogue cannot decide", () => {
     row({ id: 12, name: "De-shed - 3 hour, large long-haired breed", legacyServiceType: "deshed", priceAud: "330.00" }),
   ];
 
-  it("does not quote $120 for a 45kg de-shed", () => {
-    const out = estimateOnlineBookingPrice({ serviceType: "deshed", weightKg: 45, catalogue: DESHED });
-    expect(out.known).toBe(false);
-    // The specific regression: the cheapest of three must never be "the price".
-    expect(out).not.toMatchObject({ price: "120.00" });
+  it("quotes a de-shed by size: 1 hour small, 2 hours large, 3 hours giant (ticket 0101)", () => {
+    expect(estimateOnlineBookingPrice({ serviceType: "deshed", weightKg: 8, catalogue: DESHED })).toMatchObject({ known: true, price: "120.00" });
+    expect(estimateOnlineBookingPrice({ serviceType: "deshed", weightKg: 16, catalogue: DESHED })).toMatchObject({ known: true, price: "120.00" });
+    expect(estimateOnlineBookingPrice({ serviceType: "deshed", weightKg: 20, catalogue: DESHED })).toMatchObject({ known: true, price: "220.00" });
+    expect(estimateOnlineBookingPrice({ serviceType: "deshed", weightKg: 30, catalogue: DESHED })).toMatchObject({ known: true, price: "220.00" });
+    expect(estimateOnlineBookingPrice({ serviceType: "deshed", sizeBand: "giant", catalogue: DESHED })).toMatchObject({ known: true, price: "330.00" });
   });
 
-  it("hands back the full span instead, lowest to highest", () => {
+  it("never quotes $120 for a 45kg de-shed, and keeps the disclaimer", () => {
     const out = estimateOnlineBookingPrice({ serviceType: "deshed", weightKg: 45, catalogue: DESHED });
+    expect(out).toMatchObject({ known: true, price: "330.00", newClientRate: false });
+    expect(out.known && out.disclaimer).toBe(ESTIMATE_DISCLAIMER);
+  });
+
+  it("falls back to the range when no row names the hours", () => {
+    const UNNAMED = DESHED.map((r) => ({ ...r, name: "De-shed" + r.id }));
+    const out = estimateOnlineBookingPrice({ serviceType: "deshed", weightKg: 45, catalogue: UNNAMED });
     expect(out.known === false && out.range).toEqual({ low: "120.00", high: "330.00" });
-  });
-
-  it("explains why rather than implying the salon does not know its own prices", () => {
-    const out = estimateOnlineBookingPrice({ serviceType: "deshed", weightKg: 45, catalogue: DESHED });
-    expect(out.known === false && out.reason).toContain("priced on the day");
   });
 
   it("refuses the same way for two overlapping products at one weight", () => {

@@ -102,3 +102,49 @@ export function buildOnlineBookingRequestEmailBody(input: OnlineBookingConfirmat
   lines.push("", `— ${salon}`);
   return lines.join("\n");
 }
+
+export type BookingApprovedEmailInput = {
+  clientFirstName: string;
+  petNames: string[];
+  /** "Tuesday 28 October", already formatted in Brisbane time. */
+  date: string;
+  /** "9:30am", already formatted in Brisbane time. */
+  time: string;
+  serviceLabel: string;
+  estimatePrice: string | null;
+  salonName?: string;
+  salonPhone?: string | null;
+};
+
+function petList(names: string[]): string {
+  const n = names.map((x) => x.trim()).filter(Boolean);
+  if (n.length === 0) return "your dog";
+  if (n.length === 1) return n[0];
+  return `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`;
+}
+
+/**
+ * The email sent when staff approve an online booking request (ticket
+ * 0101, Andy, 30/11/2026: "Text and email"). The request email promised
+ * "we'll come back to you to confirm"; this is that message.
+ */
+export function buildBookingApprovedEmailSubject(input: BookingApprovedEmailInput): string {
+  return `${petList(input.petNames)}'s booking is confirmed`;
+}
+
+export function buildBookingApprovedEmailBody(input: BookingApprovedEmailInput): string {
+  const salon = input.salonName?.trim() || DEFAULT_SALON;
+  const estimate = formatEstimate(input.estimatePrice);
+  const lines = [
+    `Hi ${input.clientFirstName?.trim() || "there"},`,
+    "",
+    `Good news: ${petList(input.petNames)}'s booking with ${salon} is confirmed.`,
+    "",
+    `  When:     ${input.date} at ${input.time}`,
+    `  Service:  ${input.serviceLabel}`,
+  ];
+  if (estimate) lines.push(`  Estimate: ${estimate}`, "", ESTIMATE_DISCLAIMER);
+  if (input.salonPhone) lines.push("", `If you need to change anything, call us on ${input.salonPhone}.`);
+  lines.push("", `See you then,`, salon);
+  return lines.join("\n");
+}

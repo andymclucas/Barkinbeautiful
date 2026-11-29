@@ -3,7 +3,8 @@
  *
  * Andy, 27/11/2026 (see shared/bookingRequests.ts). A client's booking from
  * /book or the portal lands as "pending"; staff see it here, open it on the
- * calendar, and approve it, which makes it "confirmed".
+ * calendar, and approve it, which makes it "confirmed" and tells the client
+ * by text and email (ticket 0101, server/bookingApproval.ts).
  *
  * protectedProcedure: owners and admins, the people who take bookings.
  * Restricted staff (groomers on their own diary) neither see nor approve.
@@ -17,6 +18,7 @@ import { appointments, clients, pets, staff } from "../../drizzle/schema";
 import { REQUEST_STALE_AFTER_MS } from "@shared/bookingRequests";
 import { brisbaneDateKey } from "@shared/localDateTime";
 import { calendarAppointmentHref } from "@shared/calendarDeepLink";
+import { notifyBookingApproved } from "../bookingApproval";
 
 /** The one definition of an open request in SQL; the sidebar count uses it too. */
 export function openRequestWhere(tenantId: number) {
@@ -91,8 +93,19 @@ export const bookingRequestsRouter = router({
           .where(and(eq(appointments.sessionId, appt.sessionId), openRequestWhere(tenantId)));
         for (const f of family) if (!ids.includes(f.id)) ids.push(f.id);
       }
-      await db.update(appointments).set({ status: "confirmed" })
+      const result = await db.update(appointments).set({ status: "confirmed" })
         .where(and(inArray(appointments.id, ids), openRequestWhere(tenantId)));
-      return { approved: ids.length, ids };
+      // Only the approval that actually moved the rows tells the client, so
+      // a double tap or two staff approving at once sends one message.
+      const moved = Number((result as any)?.[0]?.affectedRows ?? (result as any)?.affectedRows ?? 0);
+      const notice = moved > 0 ? await notifyBookingApproved(db, tenantId, ids) : null;
+      return {
+        approved: ids.length,
+        ids,
+        texted: notice?.text.sent === true,
+        textSkipped: notice && !notice.text.sent ? notice.text.reason : null,
+        emailed: notice?.emailed === true,
+        emailSkipped: notice?.emailSkipped ?? null,
+      };
     }),
 });

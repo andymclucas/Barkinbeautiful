@@ -26,3 +26,24 @@ export function isOpenBookingRequest(
   const start = new Date(appt.scheduledStart).getTime();
   return Number.isFinite(start) && start > now.getTime() - REQUEST_STALE_AFTER_MS;
 }
+
+/**
+ * What staff are told after pressing Approve (ticket 0101): whether the
+ * client was texted and emailed, and if not, why — so a text held back
+ * for quiet hours can be sent by hand with "Text booking details".
+ */
+export function approvalToast(r: {
+  approved: number;
+  texted?: boolean;
+  textSkipped?: string | null;
+  emailed?: boolean;
+  emailSkipped?: string | null;
+}): { title: string; description: string } {
+  const title = r.approved > 1 ? `Approved ${r.approved} bookings` : "Booking approved";
+  const told = [r.texted ? "texted" : null, r.emailed ? "emailed" : null].filter(Boolean);
+  const parts: string[] = [];
+  if (told.length) parts.push(`Client ${told.join(" and ")}.`);
+  if (!r.texted && r.textSkipped) parts.push(`No text: ${r.textSkipped}.`);
+  if (!r.emailed && r.emailSkipped) parts.push(`No email: ${r.emailSkipped}.`);
+  return { title, description: parts.join(" ") };
+}
