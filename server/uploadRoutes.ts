@@ -3,7 +3,8 @@ import { Router } from "express";
 import { sdk } from "./_core/sdk";
 import { getDb } from "./db";
 import { appointments, staff, pets, petPhotos, uploadedImages, groomingReports, clientPhotoRequests, clientPhotos } from "../drizzle/schema";
-import { and, desc, eq, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { isPublicStaffPhoto, staffPhotoUrlVariants } from "@shared/staffPhotoAccess";
 import { hashClientPhotoToken, photoRequestState } from "@shared/clientPhotoRequest";
 import { choosePetPhoto } from "@shared/petProfilePhoto";
 import { getPetThumb, setPetThumb, forgetPetThumb } from "./petThumbCache";
@@ -572,16 +573,24 @@ export function registerUploadRoutes(app: Router) {
   });
 
   // Serves a staff profile photo by key. Requires a signed-in user: unlike the
-  // salon logo this is a photograph of an employee, so it is not public.
+  // salon logo this is a photograph of an employee, so it is not public,
+  // except a groomer's chosen online booking photo (see below).
   app.get("/api/staff-photo", async (req, res) => {
     try {
       let user;
       try { user = await sdk.authenticateRequest(req as any); } catch { user = null; }
-      if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
       const key = typeof req.query.key === "string" ? req.query.key : "";
-      if (!key.startsWith("staff-photos/")) { res.status(400).json({ error: "Invalid photo" }); return; }
+      if (!key.startsWith("staff-photos/")) { res.status(user ? 400 : 401).json({ error: user ? "Invalid photo" : "Unauthorized" }); return; }
       const db = await getDb();
       if (!db) { res.status(503).json({ error: "Database unavailable" }); return; }
+      // Not signed in: only a groomer's chosen online booking photo loads, for
+      // the public booking page (ticket 0107, shared/staffPhotoAccess.ts).
+      // The response stays "private" cache so no shared cache keeps it.
+      if (!user) {
+        const [groomer] = await db.select({ isActive: staff.isActive, onlineBookable: staff.onlineBookable })
+          .from(staff).where(and(inArray(staff.onlineProfilePhotoUrl, staffPhotoUrlVariants(key)), eq(staff.isActive, true), eq(staff.onlineBookable, true))).limit(1);
+        if (!isPublicStaffPhoto(groomer)) { res.status(401).json({ error: "Unauthorized" }); return; }
+      }
       const [image] = await db.select({ photoData: uploadedImages.photoData, photoContentType: uploadedImages.photoContentType })
         .from(uploadedImages).where(eq(uploadedImages.storageKey, key)).limit(1);
       if (!image) { res.status(404).json({ error: "Photo unavailable" }); return; }
