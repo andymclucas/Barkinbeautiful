@@ -193,3 +193,18 @@ export function describeReplyRefusal(reason: ReplyActionRefusal): string {
     case "already_arrived": return "The dog has already been checked in";
   }
 }
+
+/**
+ * The line Messages shows under a reply the system acted on by itself
+ * (no staff reviewer).
+ *
+ * Ticket 0106, Lauren, 29/11/2026: every automatic reply read "Cancelled
+ * automatically — client replied N", including the Ys that CONFIRMED a
+ * booking, because the line predates the automatic confirm (fa283e9,
+ * 09/11/2026) and only ever knew about the cancel.
+ */
+export function automaticReplyLabel(intent: string | null | undefined): string {
+  if (intent === "cancel") return "Cancelled automatically — client replied N";
+  if (intent === "confirm") return "Confirmed automatically — client replied Y";
+  return "Handled automatically";
+}
