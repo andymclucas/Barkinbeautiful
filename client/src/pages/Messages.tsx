@@ -1,4 +1,5 @@
 import { collapseBySend } from "@shared/messageThreadGrouping";
+import { automaticReplyLabel } from "@shared/inboundReplyAction";
 import { phoneKey } from "@shared/textableNumbers";
 import { VipMark } from "@/components/VipMark";
 import DashboardLayout from "@/components/DashboardLayout";
@@ -1382,7 +1383,8 @@ export default function Messages() {
                         )}
                         {log.direction === "inbound" && log.appointmentId && <div className="mt-1 text-[10px] text-muted-foreground">{appointmentContext(log)}</div>}
                         {/* No reviewer means nobody tapped it: the client's
-                            own "N" cancelled the booking. Saying "Reviewed"
+                            own reply acted (an N cancels, a Y confirms;
+                            shared/inboundReplyAction.ts). Saying "Reviewed"
                             there would imply a person checked it, which is
                             the one thing this line must not imply — it is
                             how staff tell an automatic cancellation from one
@@ -1391,7 +1393,7 @@ export default function Messages() {
                           <div className="mt-1 text-[10px] text-emerald-700 dark:text-emerald-300">
                             {log.reviewerName
                               ? `Reviewed: ${log.reviewAction} by ${log.reviewerName}`
-                              : "Cancelled automatically — client replied N"}
+                              : automaticReplyLabel(log.replyIntent)}
                           </div>
                         )}
                       </td>
