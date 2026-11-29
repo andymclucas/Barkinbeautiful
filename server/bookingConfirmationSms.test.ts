@@ -120,6 +120,8 @@ describe("decideBookingConfirmation", () => {
       .toEqual({ send: false, reason: "opted_out" });
     expect(decideBookingConfirmation({ ...live, bookedOnline: true, approvedRequest: true, confirmationSmsSentAt: NOW }))
       .toEqual({ send: false, reason: "already_sent" });
+    expect(decideBookingConfirmation({ ...live, bookedOnline: true, approvedRequest: true, moegoAppointmentId: "123" }))
+      .toEqual({ send: false, reason: "imported" });
     expect(decideBookingConfirmation({ ...live, bookedOnline: true, approvedRequest: true, status: "pending" }))
       .toEqual({ send: false, reason: "not_confirmed" });
   });

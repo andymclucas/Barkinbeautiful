@@ -27,7 +27,7 @@ import { toast } from "sonner";
  */
 const EXPECTED_SILENCE = [
   "brought across from MoeGo",
-  "booked online, already texted",
+  "booked online; the client is texted when the request is approved",
   "already booked elsewhere",
   "a confirmation has already gone out",
 ];

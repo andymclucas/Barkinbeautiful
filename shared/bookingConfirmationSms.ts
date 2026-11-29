@@ -286,7 +286,7 @@ export const CONFIRMATION_SKIP_LABEL: Record<ConfirmationSkipReason, string> = {
   already_sent: "a confirmation has already gone out",
   no_phone: "no phone number on the client",
   imported: "brought across from MoeGo",
-  booked_online: "booked online, already texted",
+  booked_online: "booked online; the client is texted when the request is approved",
   in_the_past: "the appointment is in the past",
   not_live: "cancelled or a no-show",
   automation_off: "SMS automation is off",

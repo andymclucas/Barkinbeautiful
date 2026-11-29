@@ -24,7 +24,7 @@ export default function BookingRequests() {
   const approve = trpc.bookingRequests.approve.useMutation({
     onSuccess: (r) => {
       const t = approvalToast(r);
-      toast.success(t.title, { description: t.description || undefined });
+      toast.success(t.title, { description: t.description || undefined, duration: r.texted ? undefined : 15000 });
       void utils.bookingRequests.list.invalidate();
       void utils.sidebarCounts.get.invalidate();
     },

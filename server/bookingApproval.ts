@@ -10,16 +10,17 @@
  * with its usual guards: the automated-SMS switch and allow-list, STOP and
  * the client's Preferences, quiet hours, the MoeGo-import refusal, and the
  * confirmation_sms_sent_at claim. The email has no quiet hours; it goes to
- * the client's address on file. Neither may fail the approval.
+ * the client's address on file, gated the same way as the online-booking
+ * request email (onlineBookingNotify), which has no switch of its own.
+ * Neither may fail the approval.
  */
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { safeTimeZone } from "../shared/auditTimestamp";
 import { appointments, clients, pets, tenants } from "../drizzle/schema";
 import { sendBookingConfirmation, type ConfirmationOutcome } from "./bookingConfirmation";
 import { sendEmail } from "./email";
 import { buildBookingApprovedEmailBody, buildBookingApprovedEmailSubject } from "../shared/onlineBookingConfirmation";
 import { onlineBookingServiceLabel } from "../shared/onlineBookingWeightEligibility";
-
-const SALON_TZ = "Australia/Brisbane";
 
 function asHtml(text: string): string {
   const escaped = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -34,6 +35,7 @@ export async function notifyBookingApproved(db: any, tenantId: number, ids: read
   let emailSkipped: string | undefined;
   try {
     const rows = await db.select({
+      id: appointments.id,
       scheduledStart: appointments.scheduledStart,
       serviceType: appointments.serviceType,
       price: appointments.price,
@@ -42,26 +44,30 @@ export async function notifyBookingApproved(db: any, tenantId: number, ids: read
       petName: pets.name,
       salonName: tenants.name,
       salonPhone: tenants.phone,
+      timezone: tenants.timezone,
     })
       .from(appointments)
       .innerJoin(clients, eq(clients.id, appointments.clientId))
       .leftJoin(pets, eq(pets.id, appointments.petId))
       .leftJoin(tenants, eq(tenants.id, appointments.tenantId))
-      .where(and(inArray(appointments.id, [...ids]), eq(appointments.tenantId, tenantId)));
+      .where(and(inArray(appointments.id, [...ids]), eq(appointments.tenantId, tenantId)))
+      .orderBy(asc(appointments.id));
     const first = rows[0];
     const to = String(first?.clientEmail ?? "").trim();
     if (!first) emailSkipped = "booking not found";
     else if (!to) emailSkipped = "no email address";
     else {
       const when = new Date(first.scheduledStart);
-      const total = rows.reduce((sum: number, r: any) => sum + (Number(r.price) > 0 ? Number(r.price) : 0), 0);
+      const zone = safeTimeZone(first.timezone);
       const copy = {
         clientFirstName: first.clientFirstName ?? "",
-        petNames: rows.map((r: any) => r.petName).filter(Boolean),
-        date: when.toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long", timeZone: SALON_TZ }),
-        time: when.toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: SALON_TZ }),
-        serviceLabel: onlineBookingServiceLabel(first.serviceType ?? ""),
-        estimatePrice: total > 0 ? total.toFixed(2) : null,
+        dogs: rows.map((r: any) => ({
+          name: r.petName ?? "",
+          serviceLabel: onlineBookingServiceLabel(r.serviceType ?? ""),
+          price: r.price ?? null,
+        })),
+        date: when.toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long", timeZone: zone }),
+        time: when.toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: zone }),
         salonName: first.salonName ?? undefined,
         salonPhone: first.salonPhone ?? null,
       };

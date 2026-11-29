@@ -105,13 +105,12 @@ export function buildOnlineBookingRequestEmailBody(input: OnlineBookingConfirmat
 
 export type BookingApprovedEmailInput = {
   clientFirstName: string;
-  petNames: string[];
-  /** "Tuesday 28 October", already formatted in Brisbane time. */
+  /** One line per dog, in booking order. */
+  dogs: Array<{ name: string; serviceLabel: string; price: string | null }>;
+  /** "Tuesday 28 October", already formatted in the salon's time zone. */
   date: string;
-  /** "9:30am", already formatted in Brisbane time. */
+  /** "9:30am", already formatted in the salon's time zone. */
   time: string;
-  serviceLabel: string;
-  estimatePrice: string | null;
   salonName?: string;
   salonPhone?: string | null;
 };
@@ -127,24 +126,36 @@ function petList(names: string[]): string {
  * The email sent when staff approve an online booking request (ticket
  * 0101, Andy, 30/11/2026: "Text and email"). The request email promised
  * "we'll come back to you to confirm"; this is that message.
+ *
+ * Each dog gets its own line with its own service and estimate. A total
+ * is shown only when every dog has a price: summing the priced ones
+ * would read as the household's price with an unpriced dog missing.
  */
 export function buildBookingApprovedEmailSubject(input: BookingApprovedEmailInput): string {
-  return `${petList(input.petNames)}'s booking is confirmed`;
+  return `${petList(input.dogs.map((d) => d.name))}'s booking is confirmed`;
 }
 
 export function buildBookingApprovedEmailBody(input: BookingApprovedEmailInput): string {
   const salon = input.salonName?.trim() || DEFAULT_SALON;
-  const estimate = formatEstimate(input.estimatePrice);
+  const names = input.dogs.map((d) => d.name);
   const lines = [
     `Hi ${input.clientFirstName?.trim() || "there"},`,
     "",
-    `Good news: ${petList(input.petNames)}'s booking with ${salon} is confirmed.`,
+    `Good news: ${petList(names)}'s booking with ${salon} is confirmed for ${input.date} at ${input.time}.`,
     "",
-    `  When:     ${input.date} at ${input.time}`,
-    `  Service:  ${input.serviceLabel}`,
   ];
-  if (estimate) lines.push(`  Estimate: ${estimate}`, "", ESTIMATE_DISCLAIMER);
+  let anyPrice = false;
+  for (const d of input.dogs) {
+    const est = formatEstimate(d.price);
+    if (est) anyPrice = true;
+    lines.push(`  ${d.name.trim() || "Your dog"}: ${d.serviceLabel}${est ? `, estimate ${est}` : ""}`);
+  }
+  const prices = input.dogs.map((d) => formatEstimate(d.price) ? Number(d.price) : null);
+  if (input.dogs.length > 1 && prices.every((p) => p !== null)) {
+    lines.push(`  Total estimate: ${formatEstimate((prices as number[]).reduce((a, b) => a + b, 0).toFixed(2))}`);
+  }
+  if (anyPrice) lines.push("", ESTIMATE_DISCLAIMER);
   if (input.salonPhone) lines.push("", `If you need to change anything, call us on ${input.salonPhone}.`);
-  lines.push("", `See you then,`, salon);
+  lines.push("", "See you then,", salon);
   return lines.join("\n");
 }

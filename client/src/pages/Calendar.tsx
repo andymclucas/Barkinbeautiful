@@ -1347,7 +1347,8 @@ export default function Calendar() {
   /* Approving a client's online booking request (shared/bookingRequests.ts). */
   const approveRequest = trpc.bookingRequests.approve.useMutation({
     onSuccess: (r) => {
-      { const t = approvalToast(r); toast.success(t.title, { description: t.description || undefined }); }
+      const t = approvalToast(r);
+      toast.success(t.title, { description: t.description || undefined, duration: r.texted ? undefined : 15000 });
       setEditAppt((prev) => (prev && r.ids.includes(prev.id) ? { ...prev, status: "confirmed" } : prev));
       void utils.calendar.getAppointments.invalidate();
       void utils.bookingRequests.list.invalidate();
