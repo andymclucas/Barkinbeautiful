@@ -200,6 +200,7 @@ import { isUsableSenderNumber } from "@shared/senderNumber";
 import { forgetNumberTenant } from "./tenantByNumber";
 import { SIZE_BAND_IDS } from "@shared/dogSizeBand";
 import { petWeightUpdate } from "@shared/petWeight";
+import { onlineBookingNewPetWeight } from "@shared/onlineBookingPetDetails";
 import { canSendPickupMessage, PICKUP_MESSAGE_TOO_EARLY } from "@shared/pickupMessage";
 import { pickupPrompt, pickupSendDecision } from "@shared/pickupGroup";
 import { retentionRows } from "@shared/clientRetention";
@@ -13805,7 +13806,7 @@ const onlineBookingRouter = router({
       if (Object.keys(clientFill).length) await db.update(clients).set(clientFill).where(and(eq(clients.id, client.id), eq(clients.tenantId, tenantOf(ctx, input))));
     }
     const dateOfBirth = dateOfBirthFromAge(input.ageYears ?? null, new Date());
-    const [existingPet] = await db.select({ id: pets.id, name: pets.name, status: pets.status, breed: pets.breed, weightKg: pets.weightKg, dateOfBirth: pets.dateOfBirth }).from(pets).where(and(eq(pets.tenantId, tenantOf(ctx, input)), eq(pets.clientId, client.id), eq(pets.name, input.petName), ne(pets.status, "archived"))).limit(1);
+    const [existingPet] = await db.select({ id: pets.id, name: pets.name, status: pets.status, breed: pets.breed, weightKg: pets.weightKg, sizeBand: pets.sizeBand, dateOfBirth: pets.dateOfBirth }).from(pets).where(and(eq(pets.tenantId, tenantOf(ctx, input)), eq(pets.clientId, client.id), eq(pets.name, input.petName), ne(pets.status, "archived"))).limit(1);
     /* A guest booking reuses the dog already on file when the name
        matches, so naming a departed dog would book it. A new pet is
        created active and cannot be departed. An ARCHIVED namesake is
@@ -13821,7 +13822,10 @@ const onlineBookingRouter = router({
       if (Object.keys(fill).length) await db.update(pets).set(fill).where(and(eq(pets.id, existingPet.id), eq(pets.tenantId, tenantOf(ctx, input))));
     }
     if (!petId) {
-      const [createdPet] = await db.insert(pets).values({ tenantId: tenantOf(ctx, input), clientId: client.id, name: input.petName, breed: input.breed || null, weightKg: String(input.weightKg), weight: String(input.weightKg), dateOfBirth });
+      // The size band comes from the typed weight, as on every staff path
+      // (petWeightUpdate). Without it the dog had a weight and no size, so
+      // changing its service later could not re-price it (ticket 0112).
+      const [createdPet] = await db.insert(pets).values({ tenantId: tenantOf(ctx, input), clientId: client.id, name: input.petName, breed: input.breed || null, ...onlineBookingNewPetWeight(input.weightKg), dateOfBirth });
       petId = (createdPet as any).insertId as number;
     }
     const sizeNote = `Online booking size: ${weightBand.label} (${input.weightKg}kg).`;
@@ -13882,7 +13886,7 @@ const onlineBookingRouter = router({
       if (Object.keys(clientFill).length) await db.update(clients).set(clientFill).where(and(eq(clients.id, client.id), eq(clients.tenantId, tenantOf(ctx, input))));
     }
     const dateOfBirth = dateOfBirthFromAge(input.ageYears ?? null, new Date());
-    const [existingPet] = await db.select({ id: pets.id, name: pets.name, status: pets.status, breed: pets.breed, weightKg: pets.weightKg, dateOfBirth: pets.dateOfBirth }).from(pets).where(and(eq(pets.tenantId, tenantOf(ctx, input)), eq(pets.clientId, client.id), eq(pets.name, input.petName), ne(pets.status, "archived"))).limit(1);
+    const [existingPet] = await db.select({ id: pets.id, name: pets.name, status: pets.status, breed: pets.breed, weightKg: pets.weightKg, sizeBand: pets.sizeBand, dateOfBirth: pets.dateOfBirth }).from(pets).where(and(eq(pets.tenantId, tenantOf(ctx, input)), eq(pets.clientId, client.id), eq(pets.name, input.petName), ne(pets.status, "archived"))).limit(1);
     /* A guest booking reuses the dog already on file when the name
        matches, so naming a departed dog would book it. A new pet is
        created active and cannot be departed. An ARCHIVED namesake is
@@ -13898,7 +13902,10 @@ const onlineBookingRouter = router({
       if (Object.keys(fill).length) await db.update(pets).set(fill).where(and(eq(pets.id, existingPet.id), eq(pets.tenantId, tenantOf(ctx, input))));
     }
     if (!petId) {
-      const [createdPet] = await db.insert(pets).values({ tenantId: tenantOf(ctx, input), clientId: client.id, name: input.petName, breed: input.breed || null, weightKg: String(input.weightKg), weight: String(input.weightKg), dateOfBirth });
+      // The size band comes from the typed weight, as on every staff path
+      // (petWeightUpdate). Without it the dog had a weight and no size, so
+      // changing its service later could not re-price it (ticket 0112).
+      const [createdPet] = await db.insert(pets).values({ tenantId: tenantOf(ctx, input), clientId: client.id, name: input.petName, breed: input.breed || null, ...onlineBookingNewPetWeight(input.weightKg), dateOfBirth });
       petId = (createdPet as any).insertId as number;
     }
     const notes = buildOnlineBookingNotes({ notes: input.notes, sizeLabel: weightBand.label, weightKg: input.weightKg, preview: true });
