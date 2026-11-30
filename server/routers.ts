@@ -14869,12 +14869,23 @@ const smsRouter = router({
     }),
 
   getLogs: protectedProcedure
-    .input(z.object({ tenantId: z.number().default(1), limit: z.number().default(50), clientId: z.number().optional() }))
+    .input(z.object({
+      tenantId: z.number().default(1),
+      limit: z.number().default(50),
+      clientId: z.number().optional(),
+      /**
+       * Only messages in this state. Andy, 30/11/2026: the Failed tile on
+       * Messages opens the failed ones, and filtering the page's latest 100
+       * on the client missed any failure older than those 100.
+       */
+      status: z.enum(["sent", "delivered", "failed", "pending", "received"]).optional(),
+    }))
     .query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) return [];
       const conditions = [eq(smsLogs.tenantId, tenantOf(ctx, input))];
       if (input.clientId) conditions.push(eq(smsLogs.clientId, input.clientId));
+      if (input.status) conditions.push(eq(smsLogs.status, input.status));
       return db.select({
         id: smsLogs.id, toNumber: smsLogs.toNumber, body: smsLogs.body,
         status: smsLogs.status, type: smsLogs.type, direction: smsLogs.direction, replyIntent: smsLogs.replyIntent, processedAt: smsLogs.processedAt, reviewAction: smsLogs.reviewAction, processedByUserId: smsLogs.processedByUserId, sentAt: smsLogs.sentAt,
