@@ -696,7 +696,9 @@ describe("tRPC procedure surface", () => {
     // front desk's call, not a restricted groomer's.
     // 483 since 30/11/2026: appointmentAddOns.daycareOverstay and
     // addDaycareOverstay, in OPERATIONAL (ticket 0109).
-    expect(surface).toHaveLength(483);
+    // 484 since 01/12/2026: bookingRequests.history, every online booking
+    // whatever became of it. protectedProcedure, like the rest of the page.
+    expect(surface).toHaveLength(484);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 

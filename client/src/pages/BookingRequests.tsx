@@ -8,7 +8,19 @@ import { toast } from "sonner";
 import { getActiveTimeZone } from "@/lib/timezone";
 import DashboardLayout from "@/components/DashboardLayout";
 import { onlineBookingServiceLabel } from "@shared/onlineBookingWeightEligibility";
-import { approvalToast } from "@shared/bookingRequests";
+import { approvalToast, countOnlineBookingOutcomes, ONLINE_BOOKING_OUTCOME_LABEL, type OnlineBookingOutcome } from "@shared/bookingRequests";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useState } from "react";
+
+/** Badge colours per outcome, so the history reads at a glance. */
+const OUTCOME_STYLE: Record<OnlineBookingOutcome, string> = {
+  waiting: "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200",
+  approved: "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200",
+  completed: "border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200",
+  cancelled: "border-slate-300 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-900/50 dark:text-slate-300",
+  no_show: "border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200",
+  not_approved: "border-orange-300 bg-orange-50 text-orange-900 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-200",
+};
 
 /**
  * Bookings clients made themselves, waiting for the salon to approve.
@@ -22,11 +34,15 @@ export default function BookingRequests() {
   const utils = trpc.useUtils();
   const requests = trpc.bookingRequests.list.useQuery(undefined, { refetchInterval: 60000 });
   const sources = trpc.bookingRequests.sourceSummary.useQuery();
+  const [tab, setTab] = useState("waiting");
+  const [outcomeFilter, setOutcomeFilter] = useState<OnlineBookingOutcome | "all">("all");
+  const history = trpc.bookingRequests.history.useQuery(undefined, { enabled: tab === "history" });
   const approve = trpc.bookingRequests.approve.useMutation({
     onSuccess: (r) => {
       const t = approvalToast(r);
       toast.success(t.title, { description: t.description || undefined, duration: r.texted ? undefined : 15000 });
       void utils.bookingRequests.list.invalidate();
+      void utils.bookingRequests.history.invalidate();
       void utils.sidebarCounts.get.invalidate();
     },
     onError: (e) => toast.error(e.message),
@@ -56,6 +72,12 @@ export default function BookingRequests() {
           </div>
         )}
 
+        <Tabs value={tab} onValueChange={setTab}>
+          <TabsList>
+            <TabsTrigger value="waiting">Waiting{rows.length ? ` (${rows.length})` : ""}</TabsTrigger>
+            <TabsTrigger value="history">History</TabsTrigger>
+          </TabsList>
+          <TabsContent value="waiting" className="mt-3">
         {requests.isLoading ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>
         ) : rows.length === 0 ? (
@@ -98,6 +120,59 @@ export default function BookingRequests() {
             ))}
           </ul>
         )}
+          </TabsContent>
+
+          {/* Andy, 01/12/2026: every online booking, approved or not. */}
+          <TabsContent value="history" className="mt-3 space-y-3">
+            {history.isLoading ? (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>
+            ) : (history.data?.length ?? 0) === 0 ? (
+              <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">No online bookings yet.</CardContent></Card>
+            ) : (() => {
+              const all = history.data!;
+              const counts = countOnlineBookingOutcomes(all.map((h) => h.outcome));
+              const shown = outcomeFilter === "all" ? all : all.filter((h) => h.outcome === outcomeFilter);
+              return (
+                <>
+                  <div className="flex flex-wrap gap-1.5" data-testid="history-filters">
+                    <Button size="sm" variant={outcomeFilter === "all" ? "default" : "outline"} onClick={() => setOutcomeFilter("all")}>All {all.length}</Button>
+                    {counts.map((c) => (
+                      <Button key={c.outcome} size="sm" variant={outcomeFilter === c.outcome ? "default" : "outline"} onClick={() => setOutcomeFilter(c.outcome)}>
+                        {c.label} {c.n}
+                      </Button>
+                    ))}
+                  </div>
+                  <ul className="divide-y rounded-lg border bg-card" data-testid="booking-history">
+                    {shown.map((h) => (
+                      <li key={h.id} className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="text-sm">
+                            <span className="font-medium">{h.petName}</span>
+                            {h.petBreed && <span className="text-muted-foreground"> ({h.petBreed})</span>}
+                            <span className="text-muted-foreground"> · {[h.clientFirstName, h.clientLastName].filter(Boolean).join(" ")}</span>
+                          </p>
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                            <span>{onlineBookingServiceLabel(h.serviceType ?? "")} · {when(h.scheduledStart)}</span>
+                            {h.staffName && <span>· {h.staffName}</span>}
+                            {h.bookingSource && <span>· {h.bookingSource}{h.bookingCampaign ? ` (${h.bookingCampaign})` : ""}</span>}
+                            <span>· requested {when(h.createdAt)}</span>
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <Badge variant="outline" className={OUTCOME_STYLE[h.outcome]}>{ONLINE_BOOKING_OUTCOME_LABEL[h.outcome]}</Badge>
+                          <Button asChild variant="ghost" size="sm" className="h-7 px-2 text-xs">
+                            <Link href={h.calendarHref}>Calendar</Link>
+                          </Button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="text-xs text-muted-foreground">Cancelled and never-approved bookings stay here. A booking that is deleted is removed for good.</p>
+                </>
+              );
+            })()}
+          </TabsContent>
+        </Tabs>
       </div>
     </DashboardLayout>
   );

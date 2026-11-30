@@ -10,12 +10,12 @@
  * Restricted staff (groomers on their own diary) neither see nor approve.
  */
 import { z } from "zod";
-import { and, asc, eq, gt, inArray, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, notInArray, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure, requireCallerTenant } from "../_core/trpc";
 import { getDb } from "../db";
 import { appointments, clients, pets, staff } from "../../drizzle/schema";
-import { REQUEST_STALE_AFTER_MS } from "@shared/bookingRequests";
+import { onlineBookingOutcome, REQUEST_STALE_AFTER_MS } from "@shared/bookingRequests";
 import { brisbaneDateKey } from "@shared/localDateTime";
 import { calendarAppointmentHref } from "@shared/calendarDeepLink";
 import { summariseBookingSources } from "@shared/bookingSource";
@@ -68,6 +68,52 @@ export const bookingRequestsRouter = router({
       .limit(200);
     return rows.map((r) => ({
       ...r,
+      calendarHref: calendarAppointmentHref(r.id, brisbaneDateKey(new Date(r.scheduledStart))),
+    }));
+  }),
+
+  /**
+   * Every online booking, whatever became of it, newest request first
+   * (Andy, 01/12/2026: "Need to keep track of all online bookings. Have a
+   * full history of booked - including any that didn't get approved").
+   * The outcome is worked out by onlineBookingOutcome in shared/.
+   *
+   * A booking somebody DELETES is gone from the table, so it is not here;
+   * cancelled, no-show and never-approved ones all are.
+   */
+  history: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) return [];
+    const tenantId = requireCallerTenant(ctx);
+    const rows = await db.select({
+      id: appointments.id,
+      sessionId: appointments.sessionId,
+      scheduledStart: appointments.scheduledStart,
+      serviceType: appointments.serviceType,
+      price: appointments.price,
+      status: appointments.status,
+      workflowState: appointments.workflowState,
+      bookingSource: appointments.bookingSource,
+      bookingCampaign: appointments.bookingCampaign,
+      createdAt: appointments.createdAt,
+      clientId: appointments.clientId,
+      clientFirstName: clients.firstName,
+      clientLastName: clients.lastName,
+      petName: pets.name,
+      petBreed: pets.breed,
+      staffName: staff.name,
+    })
+      .from(appointments)
+      .innerJoin(clients, eq(clients.id, appointments.clientId))
+      .innerJoin(pets, eq(pets.id, appointments.petId))
+      .leftJoin(staff, eq(staff.id, appointments.staffId))
+      .where(and(eq(appointments.tenantId, tenantId), eq(appointments.bookedOnline, true)))
+      .orderBy(desc(appointments.createdAt), desc(appointments.id))
+      .limit(500);
+    const now = new Date();
+    return rows.map((r) => ({
+      ...r,
+      outcome: onlineBookingOutcome(r, now),
       calendarHref: calendarAppointmentHref(r.id, brisbaneDateKey(new Date(r.scheduledStart))),
     }));
   }),
