@@ -610,7 +610,7 @@ function ApptBlock({
          which an ordinary class cannot beat — without it, hovering a
          card buried under two others raised it to z-20 and left it
          exactly where it was, under siblings sitting at 21 and 22. */
-      className={`absolute rounded-[8px] text-[11px] group overflow-hidden select-none transition-[box-shadow,filter] duration-150 ease-out ${isCancelled ? "cursor-default opacity-95" : "cursor-grab active:cursor-grabbing hover:!z-[60] hover:!opacity-100 focus-visible:!z-[60] focus-visible:!opacity-100 hover:shadow-md hover:brightness-[0.98]"}`}
+      className={`absolute rounded-[10px] text-[11px] group overflow-hidden select-none transition-[box-shadow,filter] duration-150 ease-out ${isCancelled ? "cursor-default opacity-95" : "cursor-grab active:cursor-grabbing hover:!z-[60] hover:!opacity-100 focus-visible:!z-[60] focus-visible:!opacity-100 hover:shadow-md hover:brightness-[0.98]"}`}
       style={{
         top,
         height,
@@ -626,16 +626,19 @@ function ApptBlock({
            no gradient and no edge line, the way Apple and Notion Calendar
            draw an event. Paid still recolours the whole card (Lauren,
            30/10/2026), in a flat tint of the payment colour. */
+        /* Soft tinted (Andy, 30/11/2026, chose "B" from a live preview):
+           a little more colour, rounder corners, roomier padding, and no
+           white rim or left spine. */
         background: isCancelled
           ? "#f8fafc"
           : pay.accent
-            ? `color-mix(in oklch, ${pay.accent} 13%, white)`
-            : `color-mix(in oklch, ${svc.border} 15%, white)`,
+            ? `color-mix(in oklch, ${pay.accent} 16%, white)`
+            : `color-mix(in oklch, ${svc.border} 18%, white)`,
         /* The service colour does not vanish when a dog is paid — it
            moves to a spine, so the day can still be read by service
            after the money has come in. Only a paid or cancelled card
            needs one; an unpaid card IS the service colour. */
-        borderLeft: isCancelled ? "3px dashed #cbd5e1" : pay.accent ? `3px solid ${svc.border}` : undefined,
+        border: isCancelled ? "1px dashed #cbd5e1" : undefined,
         /*
          * A cascaded card needs an edge, or a stack of them reads as
          * one wide card with a jumble of text in it. The shadow is
@@ -646,7 +649,7 @@ function ApptBlock({
           ? "none"
           : placement.covers > 0
             ? `-3px 0 8px -2px rgba(15,23,42,0.28), 0 0 0 1px rgba(255,255,255,0.9)`
-            : "0 0 0 1px rgba(255,255,255,0.9)",
+            : "none",
         /*
          * Andy asked for opacity on the ones sitting over the top. Kept
          * mild on purpose: the card beneath shows through the overlap,
@@ -684,7 +687,7 @@ function ApptBlock({
           {stackCount}
         </div>
       )}
-      <div className="px-2 py-1 h-full overflow-hidden leading-tight">
+      <div className="px-2.5 py-1.5 h-full overflow-hidden leading-tight">
         {isCancelled && <div className="mb-1 inline-flex rounded-sm border border-border bg-card/70 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">Cancelled</div>}
         {(pay.label || isVip) && (
           /*
@@ -3845,6 +3848,19 @@ export default function Calendar() {
                           : load.state === "over" ? `${load.label} clips — ${Math.abs(load.remaining ?? 0)} over a ${load.capacity}-dog day`
                           : load.state === "full" ? `${load.label} clips — full`
                           : `${load.label} clips — room for ${load.remaining} more`;
+                        /* A fill bar for clips against capacity (30/11/2026,
+                           look "B"): green with room, amber full, red over. */
+                        if (load.state !== "unknown" && load.capacity) {
+                          const used = Math.max(0, load.capacity - (load.remaining ?? 0));
+                          const pct = Math.min(100, Math.round((used / load.capacity) * 100));
+                          const barColour = load.state === "over" ? "#E24B4A" : load.state === "full" ? "#EF9F27" : "#1D9E75";
+                          return (
+                            <div className="mt-1.5 w-full px-2" title={title}>
+                              <div className="flex justify-between text-[10px] tabular-nums text-muted-foreground"><span>clips</span><span className={load.state === "over" ? "font-semibold text-red-700 dark:text-red-300" : undefined}>{load.label}</span></div>
+                              <div className="mt-0.5 h-1 w-full rounded-full bg-muted"><div className="h-1 rounded-full" style={{ width: `${pct}%`, background: barColour }} /></div>
+                            </div>
+                          );
+                        }
                         return (
                           <div className={`mt-1 inline-flex rounded-[6px] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${tone}`} title={title}>
                             {load.state === "unknown"
