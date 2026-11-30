@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { MemberTierBanner, MemberTierLadder } from "@/components/MemberTierCard";
+import { clientMemberTier, groomCountLabel } from "@shared/memberTierCard";
 import { isLateCancellation, lateCancellationWarning } from "@shared/lateCancellation";
 import { PortalInstallTip } from "@/components/PortalInstallTip";
 import { PortalSignInLinkForm } from "@/components/PortalSignInLinkForm";
@@ -40,7 +42,7 @@ type PortalGroomingCard = { id: number; petId: number; petName: string; appointm
 type PortalInvoiceRow = { id: number; invoiceNumber: string | null; total: string | null; status: string | null; paymentMethod: string | null; paidAt: string | Date | null; dueAt: string | Date | null; createdAt: string | Date | null; amountOwing?: number | null; payable?: boolean };
 type PortalPaymentRow = { key: string; source: "invoice" | "membership" | "appointment"; amount: number; at: string | Date | number; method: string | null; description: string };
 
-type PortalData = { pendingAgreements?: GateAgreement[]; salon: { name: string; phone: string | null; email: string | null }; client: { firstName: string; lastName: string; email: string | null; phone: string | null; address: string | null }; pets: PortalPet[]; appointments: PortalAppointment[]; memberships: PortalMembership[]; groomingCards: PortalGroomingCard[]; storeCreditBalance: string; invoices: PortalInvoiceRow[]; payments: PortalPaymentRow[]; previewCard?: { hasCard: boolean; expired: boolean } };
+type PortalData = { pendingAgreements?: GateAgreement[]; salon: { name: string; phone: string | null; email: string | null }; client: { firstName: string; lastName: string; email: string | null; phone: string | null; address: string | null }; pets: PortalPet[]; appointments: PortalAppointment[]; memberships: PortalMembership[]; groomingCards: PortalGroomingCard[]; storeCreditBalance: string; completedGrooms?: number; invoices: PortalInvoiceRow[]; payments: PortalPaymentRow[]; previewCard?: { hasCard: boolean; expired: boolean } };
 
 const SERVICE_LABELS: Record<string, string> = {
   classic_groom: "Classic Groom", styled_groom: "Styled Groom", bath_only: "Bath",
@@ -105,6 +107,28 @@ function portalDateTime(value: Date | string) {
  * far down the page. Reads the same query, so it costs nothing extra and
  * disappears the moment a card is saved.
  */
+/**
+ * The member tier banner and ladder, the same as on the client card (Andy,
+ * 01/12/2026: "Add the same banner for membership members in their client
+ * portal"). The highest ACTIVE membership's tier; nothing for a non-member.
+ */
+export function PortalMemberTier({ memberships, completedGrooms }: { memberships: ReadonlyArray<{ tier: string; status: string }>; completedGrooms: number }) {
+  const memberTier = clientMemberTier(memberships);
+  if (!memberTier) return null;
+  return (
+    <section className="overflow-hidden rounded-2xl border bg-card shadow-sm" data-testid="portal-member-tier">
+      <MemberTierBanner tier={memberTier} grooms={completedGrooms} />
+      <div className="space-y-3 p-5">
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="text-sm font-semibold">Your membership</p>
+          <p className="text-xs text-muted-foreground">{groomCountLabel(completedGrooms)} with us</p>
+        </div>
+        <MemberTierLadder tier={memberTier} />
+      </div>
+    </section>
+  );
+}
+
 export function PortalCardNeededBanner({ token, readOnly, previewCard }: {
   token?: string;
   readOnly?: boolean;
@@ -1069,6 +1093,8 @@ export default function ClientPortal() {
 
   return <main className="min-h-screen bg-gradient-to-br from-pink-50 dark:from-pink-950/40 via-background to-violet-50 dark:to-violet-950/40 px-4 pb-28 pt-8"><div className="mx-auto max-w-4xl space-y-6">
     <header className="rounded-2xl bg-primary p-6 text-primary-foreground"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-sm opacity-85">Welcome to</p><h1 className="font-display text-3xl font-bold">{data.salon.name}</h1><p className="mt-2 text-sm opacity-90">Hi {data.client.firstName}, here is a secure summary of your pets and grooming care.</p></div><div className="flex flex-wrap gap-2">{!isPreview && <Button variant="outline" className="gap-2 border-white/30 bg-white/10 text-primary-foreground hover:bg-white/20" onClick={() => setChatOpen(true)}><MessageCircle className="h-4 w-4" aria-hidden="true" />Messages</Button>}{!token && <Button variant="outline" className="border-white/30 bg-white/10 text-primary-foreground hover:bg-white/20" disabled={logout.isPending} onClick={() => logout.mutate()}>{logout.isPending ? "Signing out…" : "Sign out"}</Button>}</div></div></header>
+
+    <PortalMemberTier memberships={data.memberships} completedGrooms={data.completedGrooms ?? 0} />
 
     {/* Signed in on their own account: worth saving to the Home Screen. Not
         on a staff preview, and not on an access-token link. */}
