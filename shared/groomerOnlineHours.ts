@@ -75,3 +75,17 @@ export function groomerTakesOnlineStart(stored: string | null | undefined, sched
   if (!times) return true;
   return times.includes(brisbaneHHMM(scheduledStart));
 }
+
+/**
+ * Can this groomer start a family dog that follows on after a sibling at
+ * this time (ticket 0111)? A follow-on is not a drop-off, so it need not be
+ * one of the listed start times, but it may not start later than the
+ * groomer's latest one: "Ash no later than 12:30" still means no new dog
+ * for Ash after 12:30.
+ */
+export function groomerTakesFollowOnStart(stored: string | null | undefined, scheduledStart: Date): boolean {
+  const times = parseStartTimes(stored);
+  if (!times) return true;
+  const latest = [...times].sort().at(-1)!;
+  return brisbaneHHMM(scheduledStart) <= latest;
+}

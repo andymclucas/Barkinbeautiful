@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groomerTakesDogWeight, groomerTakesOnlineStart, normaliseStartTimes, parseStartTimes } from "@shared/groomerOnlineHours";
+import { groomerTakesDogWeight, groomerTakesFollowOnStart, groomerTakesOnlineStart, normaliseStartTimes, parseStartTimes } from "@shared/groomerOnlineHours";
 
 // 27/11/2026 is a Friday. Brisbane is UTC+10 all year.
 const at = (hhmm: string) => new Date(`2026-11-27T${hhmm}:00+10:00`);
@@ -71,5 +71,18 @@ describe("groomerTakesDogWeight (Lauren, 27/11/2026)", () => {
   it("allows a dog whose weight is not known; staff approve it anyway", () => {
     expect(groomerTakesDogWeight(16, undefined)).toBe(true);
     expect(groomerTakesDogWeight(16, null)).toBe(true);
+  });
+});
+
+describe("groomerTakesFollowOnStart (ticket 0111)", () => {
+  // Times are Brisbane; 02:30 UTC is 12:30 pm, 04:30 UTC is 2:30 pm.
+  it("lets a follow-on start off the list but no later than the latest listed time", () => {
+    const upTo1230 = JSON.stringify(["08:00", "12:30"]);
+    expect(groomerTakesFollowOnStart(upTo1230, new Date("2026-12-18T00:15:00Z"))).toBe(true);
+    expect(groomerTakesFollowOnStart(upTo1230, new Date("2026-12-18T02:30:00Z"))).toBe(true);
+    expect(groomerTakesFollowOnStart(upTo1230, new Date("2026-12-18T04:30:00Z"))).toBe(false);
+  });
+  it("has no limit for a groomer with no list", () => {
+    expect(groomerTakesFollowOnStart(null, new Date("2026-12-18T05:00:00Z"))).toBe(true);
   });
 });

@@ -141,3 +141,17 @@ export function portalBookingTotal(
   }
   return total + extras.reduce((sum, a) => sum + Number(a.price), 0);
 }
+
+/**
+ * Does a follow-on dog finish inside the salon's day? Same Brisbane date as
+ * its drop-off and done by the 5pm close (ONLINE_BOOKING_CLOSE_MINUTES).
+ * A drop-off time was already checked against the offered starts; a
+ * follow-on's own start is not, so its END is what keeps it in hours.
+ */
+export function followOnFitsSalonDay(dropOff: Date, scheduledEnd: Date, closeMinutes: number): boolean {
+  const day = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Australia/Brisbane" });
+  if (day(dropOff) !== day(scheduledEnd)) return false;
+  const parts = new Intl.DateTimeFormat("en-AU", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Australia/Brisbane" }).formatToParts(scheduledEnd);
+  const minutes = Number(parts.find((p) => p.type === "hour")?.value ?? 0) * 60 + Number(parts.find((p) => p.type === "minute")?.value ?? 0);
+  return minutes <= closeMinutes;
+}

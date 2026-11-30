@@ -70,7 +70,7 @@ import { getPetWeightBand, isEligibleOnlineBookingService, isEligibleOnlineBooki
 import { bandForWeight, type DogSizeBand } from "../shared/dogSizeBand";
 import { buildOnlineBookingNotes } from "../shared/onlineBookingPreview";
 import { buildOnlineBookingSlotStarts, isOfferedOnlineStart } from "../shared/onlineBookingSlots";
-import { groomerTakesDogWeight, groomerTakesOnlineStart, normaliseStartTimes } from "../shared/groomerOnlineHours";
+import { groomerTakesDogWeight, groomerTakesFollowOnStart, groomerTakesOnlineStart, normaliseStartTimes } from "../shared/groomerOnlineHours";
 import { onOnlineRoster } from "../shared/staffOnlineSettings";
 import { planMembershipSeries } from "../shared/membershipSeries";
 import { busyForStaff } from "./staffBusy";
@@ -201,7 +201,8 @@ import { forgetNumberTenant } from "./tenantByNumber";
 import { SIZE_BAND_IDS } from "@shared/dogSizeBand";
 import { petWeightUpdate } from "@shared/petWeight";
 import { onlineBookingNewPetWeight } from "@shared/onlineBookingPetDetails";
-import { collidesWithFamily, planFamilyPlacement, portalBookingDogs, type FamilyPlacement } from "@shared/portalFamilyPlacement";
+import { collidesWithFamily, followOnFitsSalonDay, planFamilyPlacement, portalBookingDogs, type FamilyPlacement } from "@shared/portalFamilyPlacement";
+import { ONLINE_BOOKING_CLOSE_MINUTES } from "@shared/onlineBookingSlots";
 import { canSendPickupMessage, PICKUP_MESSAGE_TOO_EARLY } from "@shared/pickupMessage";
 import { pickupPrompt, pickupSendDecision } from "@shared/pickupGroup";
 import { retentionRows } from "@shared/clientRetention";
@@ -13265,7 +13266,7 @@ async function checkOnlineCapacity(input: { tenantId: number; staffId: number; s
   }
   // The groomer's own online hours, on top of the salon's (Lauren,
   // 27/11/2026: herself afternoons only, Ash no later than 12:30).
-  if (!followOn && !groomerTakesOnlineStart(groomer.startTimes, input.scheduledStart)) {
+  if (followOn ? !groomerTakesFollowOnStart(groomer.startTimes, input.scheduledStart) : !groomerTakesOnlineStart(groomer.startTimes, input.scheduledStart)) {
     return { available: false, reason: "This groomer does not take online bookings at that time" } as const;
   }
   if (!groomerTakesDogWeight(groomer.maxWeightKg, input.petWeightKg)) {
@@ -13273,6 +13274,15 @@ async function checkOnlineCapacity(input: { tenantId: number; staffId: number; s
   }
   const scheduledEnd = new Date(input.scheduledStart.getTime() + durationMinutes * 60000);
   const familyPlaced = options.family?.placed ?? [];
+  // A follow-on's own start was not checked against the offered starts, so
+  // its end keeps it inside the salon's day: same date as the family's
+  // drop-off, done by the 5pm close (ticket 0111 review).
+  if (followOn) {
+    const dropOff = familyPlaced[0]?.scheduledStart ?? input.scheduledStart;
+    if (!followOnFitsSalonDay(dropOff, scheduledEnd, ONLINE_BOOKING_CLOSE_MINUTES)) {
+      return { available: false, reason: "That would run past closing time" } as const;
+    }
+  }
   if (collidesWithFamily(familyPlaced as any, input.staffId, input.scheduledStart, scheduledEnd)) {
     return { available: false, reason: "That groomer already has one of your dogs at that time" } as const;
   }
@@ -18659,7 +18669,9 @@ const clientPortalRouter = router({
       const sessionId = plan.length > 1 ? nanoid(16) : null;
       const notes = [input.notes?.trim(), plan.length > 1 ? `Booked by the client in the portal with ${plan.length} dogs.` : "Booked by the client in the portal."].filter(Boolean).join("\n");
       const origin = bookingSourceFor(input.touch);
-      const made: Array<{ appointmentId: number; placement: FamilyPlacement; price: string | null; dog: (typeof family.dogs)[number] }> = [];
+      // Every dog is priced and covered BEFORE anything is written, so a
+      // lookup that fails cannot leave half a family booked.
+      const priced: Array<{ placement: FamilyPlacement; dog: (typeof family.dogs)[number]; price: string | null; membershipId: number | null }> = [];
       for (const placement of plan) {
         const dog = family.dogs.find((d) => d.pet.id === placement.petId)!;
         // A member's groom is priced by the shared coverage rule, which
@@ -18668,15 +18680,25 @@ const clientPortalRouter = router({
         const coverage = await getAppointmentMembershipCoverage(db, tenantId, clientId, [dog.pet.id], dog.serviceType);
         // The dog's own tier, as quoted on the booking screen (ticket 0111).
         const estimate = await onlineBookingPriceFor({ tenantId, serviceType: dog.serviceType, weightKg: dog.pet.weightKg ?? undefined, sizeBand: dog.pet.sizeBand, membershipTier: dog.pet.membershipTier });
-        const price = priceForCoveredAppointment(coverage.fullyCovered, estimate) ?? null;
-        const [result] = await db.insert(appointments).values({
-          tenantId, clientId, petId: dog.pet.id, staffId: placement.staffId, serviceType: dog.serviceType,
-          scheduledStart: placement.scheduledStart, scheduledEnd: placement.scheduledEnd, notes, price,
-          membershipId: coverage.membershipByPetId[dog.pet.id]?.id ?? null,
-          status: "pending", workflowState: "scheduled", bookedOnline: true, sessionId,
-          bookingSource: origin.source, bookingCampaign: origin.campaign,
-        });
-        made.push({ appointmentId: (result as any).insertId as number, placement, price, dog });
+        priced.push({ placement, dog, price: priceForCoveredAppointment(coverage.fullyCovered, estimate) ?? null, membershipId: coverage.membershipByPetId[dog.pet.id]?.id ?? null });
+      }
+      const made: Array<{ appointmentId: number; placement: FamilyPlacement; price: string | null; dog: (typeof family.dogs)[number] }> = [];
+      try {
+        for (const row of priced) {
+          const [result] = await db.insert(appointments).values({
+            tenantId, clientId, petId: row.dog.pet.id, staffId: row.placement.staffId, serviceType: row.dog.serviceType,
+            scheduledStart: row.placement.scheduledStart, scheduledEnd: row.placement.scheduledEnd, notes, price: row.price,
+            membershipId: row.membershipId,
+            status: "pending", workflowState: "scheduled", bookedOnline: true, sessionId,
+            bookingSource: origin.source, bookingCampaign: origin.campaign,
+          });
+          made.push({ appointmentId: (result as any).insertId as number, placement: row.placement, price: row.price, dog: row.dog });
+        }
+      } catch (err) {
+        // All or nothing: take back any dog already written.
+        const partial = made.map((m) => m.appointmentId);
+        if (partial.length) await db.delete(appointments).where(and(inArray(appointments.id, partial), eq(appointments.tenantId, tenantId)));
+        throw err;
       }
       const madeIds = made.map((m) => m.appointmentId);
       /*

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { collidesWithFamily, planFamilyPlacement, portalBookingDogs, portalBookingTotal, type FamilyPlacement, type PlacementCheck } from "./portalFamilyPlacement";
+import { collidesWithFamily, followOnFitsSalonDay, planFamilyPlacement, portalBookingDogs, portalBookingTotal, type FamilyPlacement, type PlacementCheck } from "./portalFamilyPlacement";
 
 const dropOff = new Date("2026-12-18T22:00:00.000Z"); // 8am Brisbane
 const dog = (petId: number, minutes = 120) => ({ petId, serviceType: "classic_groom", durationMinutes: minutes });
@@ -105,5 +105,19 @@ describe("portalBookingTotal", () => {
   it("is null when any dog is priced on the day, or no dog is chosen", () => {
     expect(portalBookingTotal([{ price: "163.00", member: false }, { price: null, member: false }], [])).toBeNull();
     expect(portalBookingTotal([], [])).toBeNull();
+  });
+});
+
+describe("followOnFitsSalonDay", () => {
+  const close = 17 * 60;
+  it("allows a follow-on that finishes by 5pm Brisbane", () => {
+    // 1pm drop-off, ends 5:00pm Brisbane (07:00 UTC).
+    expect(followOnFitsSalonDay(new Date("2026-12-18T03:00:00Z"), new Date("2026-12-18T07:00:00Z"), close)).toBe(true);
+  });
+  it("refuses one that runs past 5pm", () => {
+    expect(followOnFitsSalonDay(new Date("2026-12-18T03:00:00Z"), new Date("2026-12-18T08:00:00Z"), close)).toBe(false);
+  });
+  it("refuses one that runs into the next day", () => {
+    expect(followOnFitsSalonDay(new Date("2026-12-18T03:00:00Z"), new Date("2026-12-18T15:00:00Z"), close)).toBe(false);
   });
 });
