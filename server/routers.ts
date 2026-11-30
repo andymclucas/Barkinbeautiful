@@ -201,6 +201,7 @@ import { forgetNumberTenant } from "./tenantByNumber";
 import { SIZE_BAND_IDS } from "@shared/dogSizeBand";
 import { petWeightUpdate } from "@shared/petWeight";
 import { onlineBookingNewPetWeight } from "@shared/onlineBookingPetDetails";
+import { collidesWithFamily, planFamilyPlacement, portalBookingDogs, type FamilyPlacement } from "@shared/portalFamilyPlacement";
 import { canSendPickupMessage, PICKUP_MESSAGE_TOO_EARLY } from "@shared/pickupMessage";
 import { pickupPrompt, pickupSendDecision } from "@shared/pickupGroup";
 import { retentionRows } from "@shared/clientRetention";
@@ -13219,7 +13220,19 @@ function brisbaneMinutesOfDay(instant: Date, asEnd = false): number {
  * actually in. Every other rule below (groomer bookable, lead time,
  * leave, slot and daily limits, large-dog capacity) still applies.
  */
-async function checkOnlineCapacity(input: { tenantId: number; staffId: number; serviceType: keyof typeof ONLINE_SERVICE_MINUTES; scheduledStart: Date; petWeightKg?: number }, options: { preview?: boolean; forMembershipSignup?: boolean } = {}) {
+/**
+ * A family's own dogs, already placed in this portal booking but not yet in
+ * the diary (shared/portalFamilyPlacement.ts, ticket 0111). They count
+ * against the groomer like any booking, except that a family dog may follow
+ * on straight after a sibling with no 30-minute gap, and a follow-on starts
+ * when the dog before finishes rather than at an offered drop-off time.
+ */
+type FamilyCapacityContext = {
+  placed: ReadonlyArray<{ staffId: number; serviceType: string; scheduledStart: Date; scheduledEnd: Date; petWeightKg?: number | null }>;
+  followOn?: boolean;
+};
+
+async function checkOnlineCapacity(input: { tenantId: number; staffId: number; serviceType: keyof typeof ONLINE_SERVICE_MINUTES; scheduledStart: Date; petWeightKg?: number }, options: { preview?: boolean; forMembershipSignup?: boolean; family?: FamilyCapacityContext } = {}) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
   const [tenant] = await db.select({ enabled: tenants.onlineBookingEnabled, signupEnabled: tenants.membershipSignupEnabled, bathLimit: tenants.onlineBathOnlyDailyLimit, bathCapacity: tenants.onlineBathCapacityPerSlot, leadHours: tenants.onlineBookingLeadHours })
@@ -13243,18 +13256,27 @@ async function checkOnlineCapacity(input: { tenantId: number; staffId: number; s
   const durationMinutes = ONLINE_SERVICE_MINUTES[input.serviceType] ?? 60;
   // Only a time the slot list would have shown: open day, 8am to the 1pm
   // last drop-off, outside the 9:30-11 gap, on the half hour.
-  if (!isOfferedOnlineStart(input.scheduledStart, durationMinutes)) {
+  // A family dog following on after a sibling was dropped off at the
+  // sibling's time, which passed these two checks; its own start is not a
+  // drop-off time (ticket 0111).
+  const followOn = Boolean(options.family?.followOn);
+  if (!followOn && !isOfferedOnlineStart(input.scheduledStart, durationMinutes)) {
     return { available: false, reason: "That time is not available for online booking" } as const;
   }
   // The groomer's own online hours, on top of the salon's (Lauren,
   // 27/11/2026: herself afternoons only, Ash no later than 12:30).
-  if (!groomerTakesOnlineStart(groomer.startTimes, input.scheduledStart)) {
+  if (!followOn && !groomerTakesOnlineStart(groomer.startTimes, input.scheduledStart)) {
     return { available: false, reason: "This groomer does not take online bookings at that time" } as const;
   }
   if (!groomerTakesDogWeight(groomer.maxWeightKg, input.petWeightKg)) {
     return { available: false, reason: "This groomer does not take dogs of this size online. Choose another groomer or No preferred groomer." } as const;
   }
   const scheduledEnd = new Date(input.scheduledStart.getTime() + durationMinutes * 60000);
+  const familyPlaced = options.family?.placed ?? [];
+  if (collidesWithFamily(familyPlaced as any, input.staffId, input.scheduledStart, scheduledEnd)) {
+    return { available: false, reason: "That groomer already has one of your dogs at that time" } as const;
+  }
+  const familyHere = familyPlaced.filter((p) => p.staffId === input.staffId);
   const dateKey = input.scheduledStart.toLocaleDateString("en-CA", { timeZone: "Australia/Brisbane" });
   const { start, end } = aestDayBounds(dateKey);
   // Before any capacity arithmetic: a groomer on leave has no capacity.
@@ -13287,9 +13309,9 @@ async function checkOnlineCapacity(input: { tenantId: number; staffId: number; s
   // whole day. shared/onlineBookingCapacity.ts has why those are two
   // different numbers, and what counting them as one broke.
   const dailyVerdict = onlineDailyCapacityVerdict({
-    onlineBookingsToday: staffAppointments.filter((a) => Boolean(Number(a.bookedOnline))).length,
+    onlineBookingsToday: staffAppointments.filter((a) => Boolean(Number(a.bookedOnline))).length + familyHere.length,
     dailyLimit,
-    serviceTypesToday: staffAppointments.map((a) => a.serviceType),
+    serviceTypesToday: [...staffAppointments.map((a) => a.serviceType), ...familyHere.map((p) => p.serviceType)],
     addingServiceType: input.serviceType,
     // A sign-up is a weekly paying client the salon has agreed to take, so
     // it is not held to the clip count either; a staff member approves it
@@ -13317,12 +13339,15 @@ async function checkOnlineCapacity(input: { tenantId: number; staffId: number; s
       : [];
     const weightsByPetId = new Map(existingPets.map((pet) => [pet.id, pet.weightKg ?? pet.weight]));
     const largeDogCapacity = getLargeDogCapacityResult({
-      existingBookings: salonAppointments.map((appointment) => ({
-        staffId: appointment.staffId,
-        serviceType: appointment.serviceType,
-        scheduledStart: appointment.scheduledStart,
-        petWeightKg: weightsByPetId.get(appointment.petId) ?? null,
-      })),
+      existingBookings: [
+        ...salonAppointments.map((appointment) => ({
+          staffId: appointment.staffId,
+          serviceType: appointment.serviceType,
+          scheduledStart: appointment.scheduledStart,
+          petWeightKg: weightsByPetId.get(appointment.petId) ?? null,
+        })),
+        ...familyPlaced.map((p) => ({ staffId: p.staffId, serviceType: p.serviceType, scheduledStart: p.scheduledStart, petWeightKg: p.petWeightKg ?? null })),
+      ] as any,
       requestedStaffId: input.staffId,
       requestedServiceType: input.serviceType,
       requestedWeightKg: input.petWeightKg,
@@ -13332,14 +13357,90 @@ async function checkOnlineCapacity(input: { tenantId: number; staffId: number; s
   }
   if (input.serviceType === "bath_only") {
     const bathOnly = await db.select({ id: appointments.id }).from(appointments, appointmentsByDate).where(and(eq(appointments.tenantId, input.tenantId), eq(appointments.serviceType, "bath_only"), gte(appointments.scheduledStart, start), lte(appointments.scheduledStart, end), inArray(appointments.status, activeStatuses as any)));
-    if (bathOnly.length >= tenant.bathLimit) return { available: false, reason: `The daily online bath-only limit of ${tenant.bathLimit} has been reached` } as const;
+    if (bathOnly.length + familyPlaced.filter((p) => p.serviceType === "bath_only").length >= tenant.bathLimit) return { available: false, reason: `The daily online bath-only limit of ${tenant.bathLimit} has been reached` } as const;
   }
   if (BATH_RESOURCE_MINUTES[input.serviceType]) {
     const bathResources = await db.select({ serviceType: appointments.serviceType, scheduledStart: appointments.scheduledStart }).from(appointments, appointmentsByDate).where(and(eq(appointments.tenantId, input.tenantId), inArray(appointments.serviceType, Object.keys(BATH_RESOURCE_MINUTES) as any), gte(appointments.scheduledStart, start), lte(appointments.scheduledStart, end), inArray(appointments.status, activeStatuses as any)));
-    const bathOverlaps = countSharedBathResourceOverlaps(bathResources, input.serviceType, input.scheduledStart);
+    const bathOverlaps = countSharedBathResourceOverlaps(
+      [...bathResources, ...familyPlaced.filter((p) => BATH_RESOURCE_MINUTES[p.serviceType]).map((p) => ({ serviceType: p.serviceType, scheduledStart: p.scheduledStart }))] as any,
+      input.serviceType,
+      input.scheduledStart,
+    );
     if (bathOverlaps >= Math.max(1, tenant.bathCapacity)) return { available: false, reason: "All bathing stations are occupied for that time" } as const;
   }
   return { available: true, scheduledEnd, durationMinutes } as const;
+}
+
+/** Up to four of the client's dogs, each with its own service (ticket 0111). */
+const portalDogsSchema = z.array(z.object({
+  petId: z.number().int().positive(),
+  serviceType: z.string().max(40),
+})).min(1).max(4).optional();
+
+type PortalOptions = Awaited<ReturnType<typeof loadPortalBookingOptions>>;
+type PortalFamilyDog = {
+  pet: PortalOptions["pets"][number];
+  serviceType: AppointmentService;
+  durationMinutes: number;
+  addOnIds: number[];
+  member: boolean;
+};
+
+/**
+ * The dogs a portal request names, each checked as a single-dog booking is:
+ * one of the client's dogs, with a size on file, and a service the portal
+ * may book for it (decidePortalBooking).
+ */
+function portalFamilyFor(
+  options: PortalOptions,
+  input: { petId?: number; serviceType?: string; dogs?: ReadonlyArray<{ petId: number; serviceType: string }> },
+  addOnIds: number[],
+): { ok: true; dogs: PortalFamilyDog[] } | { ok: false; message: string; notFound?: boolean } {
+  const requested = portalBookingDogs(input);
+  if (requested.length === 0) return { ok: false, message: "Choose a dog to book." };
+  const dogs: PortalFamilyDog[] = [];
+  for (const r of requested) {
+    const pet = options.pets.find((p) => p.id === r.petId);
+    if (!pet) return { ok: false, message: "Dog not found.", notFound: true };
+    // The screen offers such a dog nothing; refused here too, because
+    // without a size there is no price and no large-dog check.
+    if (pet.weightKg === null && !pet.sizeBand) {
+      return { ok: false, message: `We need ${pet.name}'s size before booking online. Please contact the salon.` };
+    }
+    const decision = decidePortalBooking({ planState: pet.planState, memberService: pet.memberService, requestedService: r.serviceType, addOnIds: requested.length === 1 ? addOnIds : [] });
+    if (!decision.ok) return { ok: false, message: decision.message };
+    dogs.push({
+      pet,
+      serviceType: decision.serviceType as AppointmentService,
+      durationMinutes: ONLINE_SERVICE_MINUTES[decision.serviceType] ?? 60,
+      addOnIds: decision.addOnIds,
+      member: decision.member,
+    });
+  }
+  return { ok: true, dogs };
+}
+
+function portalGroomerIds(options: PortalOptions, staffId: number | null): number[] {
+  return staffId
+    ? options.groomers.filter((g: { id: number }) => g.id === staffId).map((g: { id: number }) => g.id)
+    : options.groomers.map((g: { id: number }) => g.id);
+}
+
+/** Where each dog would go at this drop-off time, by the real capacity rules. */
+async function planPortalFamily(input: { tenantId: number; groomerIds: number[]; family: PortalFamilyDog[]; dropOff: Date }): Promise<FamilyPlacement[] | null> {
+  const weightOf = (petId: number) => input.family.find((d) => d.pet.id === petId)?.pet.weightKg ?? null;
+  return planFamilyPlacement({
+    dogs: input.family.map((d) => ({ petId: d.pet.id, serviceType: d.serviceType, durationMinutes: d.durationMinutes })),
+    dropOff: input.dropOff,
+    groomerIds: input.groomerIds,
+    check: async ({ dog, staffId, scheduledStart, placed, followOn }) => {
+      const verdict = await checkOnlineCapacity(
+        { tenantId: input.tenantId, staffId, serviceType: dog.serviceType as keyof typeof ONLINE_SERVICE_MINUTES, scheduledStart, petWeightKg: weightOf(dog.petId) ?? undefined },
+        { family: { placed: placed.map((p) => ({ ...p, petWeightKg: weightOf(p.petId) })), followOn } },
+      );
+      return verdict.available && verdict.scheduledEnd ? verdict.scheduledEnd : null;
+    },
+  });
 }
 
 type OnlineSlotListInput = {
@@ -18418,11 +18519,17 @@ const clientPortalRouter = router({
     }),
 
   /** Free start times for one of the client's dogs on one day. */
+  /**
+   * Free drop-off times for one dog, or for several of the client's dogs
+   * booked together (ticket 0111). Each time offered has every dog placed,
+   * by the same rule the booking itself uses (shared/portalFamilyPlacement.ts).
+   */
   bookingSlots: publicProcedure
     .input(z.object({
       token: z.string().optional(),
-      petId: z.number().int().positive(),
-      serviceType: z.string().max(40),
+      petId: z.number().int().positive().optional(),
+      serviceType: z.string().max(40).optional(),
+      dogs: portalDogsSchema,
       /** Null for "any groomer". */
       staffId: z.number().int().positive().nullable(),
       date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -18433,21 +18540,16 @@ const clientPortalRouter = router({
       const { clientId, tenantId } = await resolvePortalClient(db, input, ctx.req);
       const options = await loadPortalBookingOptions(db, tenantId, clientId);
       if (!options.enabled) return [];
-      const pet = options.pets.find((p) => p.id === input.petId);
-      if (!pet) throw new TRPCError({ code: "NOT_FOUND", message: "Dog not found." });
-      const decision = decidePortalBooking({ planState: pet.planState, memberService: pet.memberService, requestedService: input.serviceType, addOnIds: [] });
-      if (!decision.ok) return [];
-      const groomerIds = input.staffId
-        ? options.groomers.filter((g) => g.id === input.staffId).map((g) => g.id)
-        : options.groomers.map((g) => g.id);
-      const durationMinutes = ONLINE_SERVICE_MINUTES[decision.serviceType] ?? 60;
+      const family = portalFamilyFor(options, input, []);
+      if (!family.ok) return [];
+      const groomerIds = portalGroomerIds(options, input.staffId);
+      const durationMinutes = family.dogs[0].durationMinutes;
       const starts = buildOnlineBookingSlotStarts(input.date, durationMinutes);
       const free = await Promise.all(starts.map(async (scheduledStart) => {
-        for (const staffId of groomerIds) {
-          const verdict = await checkOnlineCapacity({ tenantId, staffId, serviceType: decision.serviceType, scheduledStart, petWeightKg: pet.weightKg ?? undefined });
-          if (verdict.available) return { scheduledStart, scheduledEnd: verdict.scheduledEnd, durationMinutes };
-        }
-        return null;
+        const plan = await planPortalFamily({ tenantId, groomerIds, family: family.dogs, dropOff: scheduledStart });
+        if (!plan) return null;
+        const scheduledEnd = new Date(Math.max(...plan.map((p) => p.scheduledEnd.getTime())));
+        return { scheduledStart, scheduledEnd, durationMinutes };
       }));
       return free.filter((slot): slot is NonNullable<typeof slot> => slot !== null);
     }),
@@ -18458,12 +18560,16 @@ const clientPortalRouter = router({
    * Cheap on purpose: one query per open day, the 30-minute gap checked in
    * code (shared/portalNextAvailable.ts), and the full capacity check only
    * on the times that are clear. Null when nothing is free.
+   *
+   * For several dogs (ticket 0111) the first dog's clear times are the
+   * candidates, and each is kept only if the whole family fits.
    */
   bookingNextAvailable: publicProcedure
     .input(z.object({
       token: z.string().optional(),
-      petId: z.number().int().positive(),
-      serviceType: z.string().max(40),
+      petId: z.number().int().positive().optional(),
+      serviceType: z.string().max(40).optional(),
+      dogs: portalDogsSchema,
       staffId: z.number().int().positive().nullable(),
     }))
     .query(async ({ input, ctx }) => {
@@ -18472,23 +18578,43 @@ const clientPortalRouter = router({
       const { clientId, tenantId } = await resolvePortalClient(db, input, ctx.req);
       const options = await loadPortalBookingOptions(db, tenantId, clientId);
       if (!options.enabled) return null;
-      const pet = options.pets.find((p) => p.id === input.petId);
-      if (!pet) throw new TRPCError({ code: "NOT_FOUND", message: "Dog not found." });
-      const decision = decidePortalBooking({ planState: pet.planState, memberService: pet.memberService, requestedService: input.serviceType, addOnIds: [] });
-      if (!decision.ok) return null;
-      const groomerIds = input.staffId
-        ? options.groomers.filter((g) => g.id === input.staffId).map((g) => g.id)
-        : options.groomers.map((g) => g.id);
+      const family = portalFamilyFor(options, input, []);
+      if (!family.ok) return null;
+      const groomerIds = portalGroomerIds(options, input.staffId);
       if (groomerIds.length === 0) return null;
-      return findNextOnlineSlot({ tenantId, groomerIds, serviceType: decision.serviceType, petWeightKg: pet.weightKg ?? undefined });
+      const first = family.dogs[0];
+      if (family.dogs.length === 1) {
+        return findNextOnlineSlot({ tenantId, groomerIds, serviceType: first.serviceType, petWeightKg: first.pet.weightKg ?? undefined });
+      }
+      const [tenant] = await db.select({ leadHours: tenants.onlineBookingLeadHours }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+      const notBefore = new Date(Date.now() + Number(tenant?.leadHours ?? 24) * 3600000);
+      for (const dateKey of searchDayKeys(brisbaneDateKey(new Date()))) {
+        if (buildOnlineBookingSlotStarts(dateKey, first.durationMinutes).length === 0) continue;
+        const byGroomer = await loadDayBookingsByGroomer(tenantId, groomerIds, dateKey);
+        const clear = clearCandidatesOnDay({ dateKey, durationMinutes: first.durationMinutes, groomerIds, bookingsByGroomer: byGroomer, notBefore });
+        const seen = new Set<number>();
+        const dropOffs = clear.map((c) => c.scheduledStart).filter((t) => (seen.has(t.getTime()) ? false : (seen.add(t.getTime()), true)));
+        for (const dropOff of dropOffs.slice(0, 6)) {
+          const plan = await planPortalFamily({ tenantId, groomerIds, family: family.dogs, dropOff });
+          if (plan) return { date: dateKey, scheduledStart: dropOff, staffId: plan[0].staffId };
+        }
+      }
+      return null;
     }),
 
-  /** Book one of the client's own dogs. */
+  /**
+   * Book one of the client's own dogs, or several together (ticket 0111,
+   * Andy 01/12/2026 "whichever fits"): all dropped off at the chosen time,
+   * placed by shared/portalFamilyPlacement.ts, sharing one session id so
+   * the diary shows them as one family booking. Each dog is priced and
+   * covered on its own, exactly as if it were booked alone.
+   */
   createBooking: publicProcedure
     .input(z.object({
       token: z.string().optional(),
-      petId: z.number().int().positive(),
-      serviceType: z.string().max(40),
+      petId: z.number().int().positive().optional(),
+      serviceType: z.string().max(40).optional(),
+      dogs: portalDogsSchema,
       staffId: z.number().int().positive().nullable(),
       scheduledStart: z.coerce.date(),
       addOnIds: z.array(z.number().int().positive()).max(10).default([]),
@@ -18502,87 +18628,105 @@ const clientPortalRouter = router({
       const { clientId, tenantId } = await resolvePortalClient(db, input, ctx.req);
       const options = await loadPortalBookingOptions(db, tenantId, clientId);
       if (!options.enabled) throw new TRPCError({ code: "BAD_REQUEST", message: "Online booking isn't open at the moment. Please contact the salon." });
-      const pet = options.pets.find((p) => p.id === input.petId);
-      if (!pet) throw new TRPCError({ code: "NOT_FOUND", message: "Dog not found." });
-      // The screen offers such a dog nothing; refused here too, because
-      // without a size there is no price and no large-dog check.
-      if (pet.weightKg === null && !pet.sizeBand) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: `We need ${pet.name}'s size before booking online. Please contact the salon.` });
+      const requested = portalBookingDogs(input);
+      // Extras are chosen per booking on screen; with several dogs they are
+      // added afterwards, per dog, from the upcoming booking.
+      if (requested.length > 1 && input.addOnIds.length > 0) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Extras can be added to each dog after booking." });
       }
-      const decision = decidePortalBooking({ planState: pet.planState, memberService: pet.memberService, requestedService: input.serviceType, addOnIds: input.addOnIds });
-      if (!decision.ok) throw new TRPCError({ code: "BAD_REQUEST", message: decision.message });
-      const extras = decision.addOnIds.map((id) => options.addOns.find((a) => a.id === id));
+      const family = portalFamilyFor(options, input, input.addOnIds);
+      if (!family.ok) throw new TRPCError({ code: family.notFound ? "NOT_FOUND" : "BAD_REQUEST", message: family.message });
+      const extraIds = family.dogs.length === 1 ? family.dogs[0].addOnIds : [];
+      const extras = extraIds.map((id) => options.addOns.find((a) => a.id === id));
       if (extras.some((a) => !a)) throw new TRPCError({ code: "BAD_REQUEST", message: "One of those extras isn't available online. Please contact the salon." });
 
       // Re-checked here, not trusted from the slot list: the list is a
       // minute old and another client may have taken the time since.
-      const groomerIds = input.staffId
-        ? options.groomers.filter((g) => g.id === input.staffId).map((g) => g.id)
-        : options.groomers.map((g) => g.id);
-      let chosen: { staffId: number; scheduledEnd: Date } | null = null;
-      for (const staffId of groomerIds) {
-        const verdict = await checkOnlineCapacity({ tenantId, staffId, serviceType: decision.serviceType, scheduledStart: input.scheduledStart, petWeightKg: pet.weightKg ?? undefined });
-        if (verdict.available && verdict.scheduledEnd) { chosen = { staffId, scheduledEnd: verdict.scheduledEnd }; break; }
-      }
-      if (!chosen) throw new TRPCError({ code: "BAD_REQUEST", message: "That time has just been taken. Please choose another." });
+      const groomerIds = portalGroomerIds(options, input.staffId);
+      const plan = await planPortalFamily({ tenantId, groomerIds, family: family.dogs, dropOff: input.scheduledStart });
+      if (!plan) throw new TRPCError({ code: "BAD_REQUEST", message: "That time has just been taken. Please choose another." });
 
       // Only active dogs are offered, but the shared rule is asked anyway,
       // as on every other booking path (departedBookingCoverage.test.ts).
-      const [petRow] = await db.select({ id: pets.id, name: pets.name, status: pets.status }).from(pets)
-        .where(and(eq(pets.id, pet.id), eq(pets.tenantId, tenantId), eq(pets.clientId, clientId))).limit(1);
-      const departed = petRow ? departedBookingMessage([petRow]) : "Dog not found.";
+      const petIds = family.dogs.map((d) => d.pet.id);
+      const petRows = await db.select({ id: pets.id, name: pets.name, status: pets.status }).from(pets)
+        .where(and(inArray(pets.id, petIds), eq(pets.tenantId, tenantId), eq(pets.clientId, clientId)));
+      const departed = petRows.length === petIds.length ? departedBookingMessage(petRows) : "Dog not found.";
       if (departed) throw new TRPCError({ code: "BAD_REQUEST", message: departed });
 
-      await assertDogsNotAlreadyBookedThatDay(db, { tenantId, petIds: [pet.id], at: input.scheduledStart });
+      await assertDogsNotAlreadyBookedThatDay(db, { tenantId, petIds, at: input.scheduledStart });
 
-      // A member's groom is priced by the shared coverage rule, which
-      // answers $0 for a covered dog (membershipBookingCoverage.test.ts).
-      const coverage = await getAppointmentMembershipCoverage(db, tenantId, clientId, [pet.id], decision.serviceType);
-      // The dog's own tier, as quoted on the booking screen (ticket 0111).
-      const estimate = await onlineBookingPriceFor({ tenantId, serviceType: decision.serviceType, weightKg: pet.weightKg ?? undefined, sizeBand: pet.sizeBand, membershipTier: pet.membershipTier });
-      const price = priceForCoveredAppointment(coverage.fullyCovered, estimate) ?? null;
-      const notes = [input.notes?.trim(), "Booked by the client in the portal."].filter(Boolean).join("\n");
-      const [result] = await db.insert(appointments).values({
-        tenantId, clientId, petId: pet.id, staffId: chosen.staffId, serviceType: decision.serviceType,
-        scheduledStart: input.scheduledStart, scheduledEnd: chosen.scheduledEnd, notes, price,
-        membershipId: coverage.membershipByPetId[pet.id]?.id ?? null,
-        status: "pending", workflowState: "scheduled", bookedOnline: true,
-        ...(() => { const origin = bookingSourceFor(input.touch); return { bookingSource: origin.source, bookingCampaign: origin.campaign }; })(),
-      });
-      const appointmentId = (result as any).insertId as number;
+      const sessionId = plan.length > 1 ? nanoid(16) : null;
+      const notes = [input.notes?.trim(), plan.length > 1 ? `Booked by the client in the portal with ${plan.length} dogs.` : "Booked by the client in the portal."].filter(Boolean).join("\n");
+      const origin = bookingSourceFor(input.touch);
+      const made: Array<{ appointmentId: number; placement: FamilyPlacement; price: string | null; dog: (typeof family.dogs)[number] }> = [];
+      for (const placement of plan) {
+        const dog = family.dogs.find((d) => d.pet.id === placement.petId)!;
+        // A member's groom is priced by the shared coverage rule, which
+        // answers $0 for a covered dog (membershipBookingCoverage.test.ts).
+        // Asked per dog, so each dog is priced as it would be booked alone.
+        const coverage = await getAppointmentMembershipCoverage(db, tenantId, clientId, [dog.pet.id], dog.serviceType);
+        // The dog's own tier, as quoted on the booking screen (ticket 0111).
+        const estimate = await onlineBookingPriceFor({ tenantId, serviceType: dog.serviceType, weightKg: dog.pet.weightKg ?? undefined, sizeBand: dog.pet.sizeBand, membershipTier: dog.pet.membershipTier });
+        const price = priceForCoveredAppointment(coverage.fullyCovered, estimate) ?? null;
+        const [result] = await db.insert(appointments).values({
+          tenantId, clientId, petId: dog.pet.id, staffId: placement.staffId, serviceType: dog.serviceType,
+          scheduledStart: placement.scheduledStart, scheduledEnd: placement.scheduledEnd, notes, price,
+          membershipId: coverage.membershipByPetId[dog.pet.id]?.id ?? null,
+          status: "pending", workflowState: "scheduled", bookedOnline: true, sessionId,
+          bookingSource: origin.source, bookingCampaign: origin.campaign,
+        });
+        made.push({ appointmentId: (result as any).insertId as number, placement, price, dog });
+      }
+      const madeIds = made.map((m) => m.appointmentId);
       /*
        * Two clients can pass the check above for the same time in the same
-       * instant (or one client can tap twice). Looked again now the row
-       * exists: if an EARLIER booking for this groomer sits inside the
-       * 30-minute gap, this one gives way and is removed. Two racing
-       * requests each see the other, and only the later id steps back.
+       * instant (or one client can tap twice). Looked again now the rows
+       * exist: if an EARLIER booking for a groomer sits inside the 30-minute
+       * gap, this booking gives way and every dog on it is removed. Two
+       * racing requests each see the other, and only the later id steps
+       * back. The family's own dogs are not each other's competition.
        */
-      const clearWindow = bufferedSearchWindow(input.scheduledStart, chosen.scheduledEnd);
-      const [earlier] = await db.select({ id: appointments.id }).from(appointments).where(and(
-        eq(appointments.tenantId, tenantId),
-        eq(appointments.staffId, chosen.staffId),
-        lt(appointments.id, appointmentId),
-        inArray(appointments.status, ["confirmed", "pending"]),
-        lt(appointments.scheduledStart, clearWindow.to),
-        gt(appointments.scheduledEnd, clearWindow.from),
-      )).limit(1);
-      if (earlier) {
-        await db.delete(appointments).where(and(eq(appointments.id, appointmentId), eq(appointments.tenantId, tenantId)));
-        throw new TRPCError({ code: "BAD_REQUEST", message: "That time has just been taken. Please choose another." });
+      for (const m of made) {
+        const clearWindow = bufferedSearchWindow(m.placement.scheduledStart, m.placement.scheduledEnd);
+        const [earlier] = await db.select({ id: appointments.id }).from(appointments).where(and(
+          eq(appointments.tenantId, tenantId),
+          eq(appointments.staffId, m.placement.staffId),
+          lt(appointments.id, m.appointmentId),
+          notInArray(appointments.id, madeIds),
+          inArray(appointments.status, ["confirmed", "pending"]),
+          lt(appointments.scheduledStart, clearWindow.to),
+          gt(appointments.scheduledEnd, clearWindow.from),
+        )).limit(1);
+        if (earlier) {
+          await db.delete(appointments).where(and(inArray(appointments.id, madeIds), eq(appointments.tenantId, tenantId)));
+          throw new TRPCError({ code: "BAD_REQUEST", message: "That time has just been taken. Please choose another." });
+        }
       }
       // The booking stands. Nothing below may throw it away; an extra that
       // will not save is reported back, not swallowed.
       const extrasNotAdded: string[] = [];
       for (const addOn of extras) {
         try {
-          await db.insert(appointmentAddOns).values({ tenantId, appointmentId, pricingServiceId: addOn!.id, name: addOn!.name, unitPrice: addOn!.price, quantity: 1, createdByUserId: null });
+          await db.insert(appointmentAddOns).values({ tenantId, appointmentId: made[0].appointmentId, pricingServiceId: addOn!.id, name: addOn!.name, unitPrice: addOn!.price, quantity: 1, createdByUserId: null });
         } catch (err) {
           console.error("[portal-booking] could not add an extra", err);
           extrasNotAdded.push(addOn!.name);
         }
       }
-      await notifyOnlineBooking({ tenantId, clientId, petId: pet.id, appointmentId, serviceType: decision.serviceType, scheduledStart: input.scheduledStart, weightKg: pet.weightKg, sizeBand: pet.sizeBand, estimatePrice: price, silentForClient: true });
-      return { success: true, appointmentId, scheduledStart: input.scheduledStart, price, member: decision.member, extrasNotAdded };
+      for (const m of made) {
+        await notifyOnlineBooking({ tenantId, clientId, petId: m.dog.pet.id, appointmentId: m.appointmentId, serviceType: m.dog.serviceType, scheduledStart: m.placement.scheduledStart, weightKg: m.dog.pet.weightKg, sizeBand: m.dog.pet.sizeBand, estimatePrice: m.price, silentForClient: true });
+      }
+      return {
+        success: true,
+        appointmentId: made[0].appointmentId,
+        appointmentIds: madeIds,
+        dogCount: made.length,
+        scheduledStart: input.scheduledStart,
+        price: made[0].price,
+        member: family.dogs.every((d) => d.member),
+        extrasNotAdded,
+      };
     }),
 
   /** Extras onto one of the client's upcoming bookings. */
