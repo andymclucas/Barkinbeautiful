@@ -1,9 +1,11 @@
+import { useEffect, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { useParams } from "wouter";
 import { Dog, Phone, CheckCircle2, Circle, Clock } from "lucide-react";
 import { getActiveTimeZone } from "@/lib/timezone";
 import { clientFacingStage, stepStatus, stageIcon, stageColourFor, GROOMING_STEPS } from "@shared/groomingStage";
 import { GROOMIGO_WEBSITE_URL } from "@shared/const";
+import { trackerReadyEstimate } from "@shared/trackerReadyEstimate";
 
 export default function PetTracker() {
   const params = useParams<{ token: string }>();
@@ -11,6 +13,13 @@ export default function PetTracker() {
     { token: params.token ?? "" },
     { enabled: !!params.token, refetchInterval: 30000 }
   );
+  // The countdown moves on its own clock; the data refresh alone would
+  // leave it frozen while nothing on the server changes.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 30000);
+    return () => clearInterval(timer);
+  }, []);
 
   if (isLoading) return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-slate-50 to-white">
@@ -81,16 +90,29 @@ export default function PetTracker() {
             {stage.label}
           </p>
           <p className="text-sm text-muted-foreground mt-1">{stage.description}</p>
-          {data.estimatedPickupAt && !isComplete && (
-            <div className="mt-3 flex items-center justify-center gap-2 text-sm">
-              <Clock className="h-4 w-4 text-muted-foreground" />
-              <span className="text-muted-foreground">
-                Est. pickup: <strong className="text-foreground">
-                  {new Date(data.estimatedPickupAt).toLocaleTimeString("en-AU", { timeZone: getActiveTimeZone(), hour: "2-digit", minute: "2-digit" })}
-                </strong>
-              </span>
-            </div>
-          )}
+          {/* Ticket 0115: about 45 minutes to go once grooming starts;
+              a pickup time staff typed in still wins. */}
+          {(() => {
+            const estimate = trackerReadyEstimate({
+              workflowState: data.workflowState,
+              estimatedPickupAt: data.estimatedPickupAt,
+              groomingStartedAt: data.groomingStartedAt,
+              stageStartedAt: data.stageStartedAt,
+              now,
+            });
+            if (!estimate) return null;
+            const clock = (at: Date) => at.toLocaleTimeString("en-AU", { timeZone: getActiveTimeZone(), hour: "numeric", minute: "2-digit" });
+            return (
+              <div className="mt-3 flex items-center justify-center gap-2 text-sm" data-testid="ready-estimate">
+                <Clock className="h-4 w-4 text-muted-foreground" />
+                <span className="text-muted-foreground">
+                  {estimate.kind === "set" && <>Est. pickup: <strong className="text-foreground">{clock(estimate.at)}</strong></>}
+                  {estimate.kind === "grooming" && <>Ready in about <strong className="text-foreground">{estimate.minutesLeft} minutes</strong> (around {clock(estimate.at)})</>}
+                  {estimate.kind === "nearly-done" && <strong className="text-foreground">Nearly done</strong>}
+                </span>
+              </div>
+            );
+          })()}
         </div>
 
         {/* Progress steps */}
