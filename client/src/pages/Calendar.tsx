@@ -3827,8 +3827,13 @@ export default function Calendar() {
                         // count in the header disagrees with the dogs
                         // underneath it — the Daycare column read "0 appts"
                         // above two dogs.
+                        // Cancelled and no-show dogs still sit in the column
+                        // (faded) but are not coming, so they are not counted
+                        // (ticket 0116, Lauren 01/12/2026: "showing meg's dog
+                        // count as 8 but some are cancelled so its only 5").
                         const mine = filteredAppts.filter(a =>
                           columnOwnsAppointment(s, a, { daycareColumnShown })
+                          && !isNotComing(a)
                           && aestDateKey(new Date(a.scheduledStart)) === dayDateKey(dayDate));
                         // Clips against what this groomer said they can do.
                         // Shown here because this is the column somebody is
