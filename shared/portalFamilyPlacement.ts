@@ -18,6 +18,9 @@
  * next-available button and the booking itself.
  */
 
+import { dateTimeFormat } from "./intlCache";
+import { brisbaneDateKey } from "./localDateTime";
+
 export type FamilyDog = { petId: number; serviceType: string; durationMinutes: number };
 
 export type FamilyPlacement = {
@@ -149,9 +152,9 @@ export function portalBookingTotal(
  * follow-on's own start is not, so its END is what keeps it in hours.
  */
 export function followOnFitsSalonDay(dropOff: Date, scheduledEnd: Date, closeMinutes: number): boolean {
-  const day = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Australia/Brisbane" });
+  const day = (d: Date) => brisbaneDateKey(d);
   if (day(dropOff) !== day(scheduledEnd)) return false;
-  const parts = new Intl.DateTimeFormat("en-AU", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Australia/Brisbane" }).formatToParts(scheduledEnd);
+  const parts = dateTimeFormat("en-AU", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Australia/Brisbane" }).formatToParts(scheduledEnd);
   const minutes = Number(parts.find((p) => p.type === "hour")?.value ?? 0) * 60 + Number(parts.find((p) => p.type === "minute")?.value ?? 0);
   return minutes <= closeMinutes;
 }
