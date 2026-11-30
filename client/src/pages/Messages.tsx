@@ -22,6 +22,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
+import { unreadBadgeLabel } from "@shared/unreadBadge";
 import { AskForPhotoButton, ClientPhotoStrip } from "@/components/ClientPhotoBar";
 
 /** 50, then 100, 150, 200 — the list grows a page at a time. */
@@ -203,9 +204,13 @@ export default function Messages() {
     onSuccess: () => refetchStarred(),
     onError: (error) => toast.error(error.message),
   });
-  // Unread across both kinds, so "mark all" and the badge agree.
-  const unreadThreadCount = (threads ?? []).filter((t: any) => (t.unreadCount ?? 0) > 0).length
-    + (missedCallsList ?? []).filter((c: any) => !c.readAt).length;
+  // Unread across both kinds, so "mark all" and the badge agree. The badge
+  // names the kind (shared/unreadBadge.ts): a lone unread voicemail used to
+  // read "1 unread" with nothing highlighted in the list below.
+  const unreadTextThreads = (threads ?? []).filter((t: any) => (t.unreadCount ?? 0) > 0).length;
+  const unreadMissedCalls = (missedCallsList ?? []).filter((c: any) => !c.readAt).length;
+  const unreadThreadCount = unreadTextThreads + unreadMissedCalls;
+  const unreadBadge = unreadBadgeLabel(unreadTextThreads, unreadMissedCalls);
   const [openThread, setOpenThread] = useState<{ clientId: number | null; toNumber: string; clientName: string | null; clientIsVip?: boolean } | null>(null);
 
   const markThreadReadMutation = trpc.sms.markThreadRead.useMutation({
@@ -658,9 +663,9 @@ export default function Messages() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle className="text-sm font-semibold">
                 Conversations
-                {unreadThreadCount > 0 && (
+                {unreadBadge && (
                   <span className="ml-2 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
-                    {unreadThreadCount} unread
+                    {unreadBadge}
                   </span>
                 )}
                 {/* "50 open" was a lie by omission when there were 117:
