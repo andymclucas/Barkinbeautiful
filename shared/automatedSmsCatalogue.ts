@@ -110,6 +110,11 @@ export const AUTOMATED_SMS_DESCRIPTIONS: Record<AutomatedSmsType, AutomatedSmsDe
       "Needs its own switch above, which is off until somebody turns it on, and"
       + " a daily scheduled run. One text per household, not per dog.",
   },
+  portal_sign_in_code: {
+    label: "Portal sign-in code",
+    when: "When a client asks for a code on the portal sign-in page.",
+    caveat: "Only to a mobile already on a client record, and at most one a minute per number.",
+  },
   tracker: {
     label: "Pet Tracker check-in link",
     when: "Would send a tracking link when a dog is checked in.",
