@@ -244,6 +244,7 @@ h1, h2, h3, h4 { margin: 0; font-weight: 600; letter-spacing: -0.01em; text-wrap
 .phone .scr.shot-scr { min-height: 0; }
 .phone .scr.shot-scr .shot { border-radius: 0; }
 .tv .shot { border-radius: 6px; }
+.clip { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 10px; background: #000; }
 .caption { margin: 16px 0 0; font-size: 13px; color: var(--dim); text-align: center; }
 
 /* Workflow board mock */
