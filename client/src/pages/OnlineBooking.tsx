@@ -30,6 +30,7 @@ import { salonName } from "@shared/salonBrand";
 import { GroomigoLogo } from "@/components/GroomigoLogo";
 import { bookingMetaPixelId, bookingPrivacyUrl } from "@shared/metaPixel";
 import { loadMetaPixel, trackMetaPixel } from "@/lib/metaPixel";
+import { readBookingTouch } from "@/lib/bookingTouch";
 import { CheckBookingStep } from "@/components/CheckBookingStep";
 
 /**
@@ -151,7 +152,7 @@ export default function OnlineBooking({ previewMode = false }: { previewMode?: b
   const submitRequest = () => {
     const input = { firstName: form.firstName, lastName: form.lastName, phone: form.phone, email: form.email.trim(), address: form.address.trim(), petName: form.petName, ageYears: form.age.trim() === "" || !Number.isFinite(Number(form.age)) ? null : Number(form.age), breed: form.breed.trim(), weightKg: Number(form.weightKg), staffId: bookingStaffId ?? 0, serviceType: form.serviceType as any, scheduledStart: new Date(form.scheduledStart), notes: form.notes || undefined };
     if (!bookingStaffId) return;
-    if (previewMode) createPreview.mutate(input); else create.mutate(input);
+    if (previewMode) createPreview.mutate(input); else create.mutate({ ...input, touch: readBookingTouch() });
   };
   if (complete) return <main className="min-h-screen bg-gradient-to-br from-violet-950 via-slate-950 to-violet-950 flex items-center justify-center px-5 py-12 text-white"><div className="max-w-md text-center rounded-3xl border border-violet-300/30 dark:border-violet-800/30 bg-white/10 backdrop-blur p-8 shadow-2xl"><div className="mx-auto w-fit rounded-2xl bg-emerald-400/20 p-4"><CheckCircle2 className="h-10 w-10 text-emerald-300" /></div><h1 className="mt-5 text-2xl font-bold">{previewMode ? "Preview booking recorded" : "Booking request received"}</h1><p className="mt-3 text-violet-100">{previewMode ? "This is a marked preview test. No client message, automatic confirmation or live booking release has occurred." : `Thank you for submitting your booking request. Please note your booking is only tentative until it is approved by one of the ${salonName(salon, "salon")} team.`}</p>{bookedEstimate?.price && <div className="mt-5 rounded-2xl border border-white/20 bg-white/10 p-4 text-left"><div className="flex items-baseline justify-between gap-3"><span className="text-sm font-semibold">Estimated price</span><span className="text-2xl font-bold tabular-nums">${Number(bookedEstimate.price).toFixed(2)}</span></div>{bookedEstimate.disclaimer && <p className="mt-2 text-xs leading-5 text-violet-100">{bookedEstimate.disclaimer}</p>}</div>}<Button className="mt-6 bg-violet-400 text-foreground hover:bg-violet-300 dark:hover:bg-violet-800" onClick={() => { setComplete(false); setSelectedDate(""); setForm({ firstName: "", lastName: "", phone: "", email: "", address: "", petName: "", breed: "", age: "", weightKg: "", staffId: "", serviceType: "classic_groom", scheduledStart: "", notes: "" }); }}>Book another visit</Button></div></main>;
 

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { readBookingTouch } from "@/lib/bookingTouch";
 import { toast } from "sonner";
 import { CalendarClock, CalendarPlus, Sparkles } from "lucide-react";
 import { trpc } from "@/lib/trpc";
@@ -241,7 +242,7 @@ export function PortalBookingDialog({ token, open, onClose, onBooked }: { token?
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button
             disabled={!pet || !serviceType || !slot || create.isPending}
-            onClick={() => pet && create.mutate({ token, petId: pet.id, serviceType, staffId: staffId === "any" ? null : Number(staffId), scheduledStart: new Date(slot), addOnIds, notes: notes.trim() || undefined })}
+            onClick={() => pet && create.mutate({ token, petId: pet.id, serviceType, staffId: staffId === "any" ? null : Number(staffId), scheduledStart: new Date(slot), addOnIds, notes: notes.trim() || undefined, touch: readBookingTouch() })}
           >
             {create.isPending ? "Booking…" : "Book"}
           </Button>

@@ -10,6 +10,7 @@ import App from "./App";
 import "./index.css";
 import { readActiveSalon, SALON_HEADER } from "./lib/activeSalon";
 import { rememberError } from "./lib/recentErrors";
+import { captureBookingTouch } from "./lib/bookingTouch";
 
 // Catches JS errors that happen outside React's own render cycle (e.g. a
 // timer callback or event handler), which the ErrorBoundary can't see.
@@ -162,6 +163,9 @@ const trpcClient = trpc.createClient({
     }),
   ],
 });
+
+// How this visitor arrived, for the booking they may make (shared/bookingSource.ts).
+captureBookingTouch();
 
 createRoot(document.getElementById("root")!).render(
   <trpc.Provider client={trpcClient} queryClient={queryClient}>

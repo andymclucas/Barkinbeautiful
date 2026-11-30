@@ -1,0 +1,12 @@
+-- Where an online booking came from: "Meta ad", "Facebook / Instagram",
+-- "Google search", "Salon website", "Direct" and so on, plus the ad's
+-- campaign name when its link carried one (shared/bookingSource.ts).
+--
+-- Andy, 30/11/2026: "Booking source tracking", after 142 Meta ad landing
+-- page views and no way to tell whether any booking came from them.
+--
+-- Both nullable with no default: older bookings and staff bookings have
+-- no source, and code that does not know the columns keeps inserting
+-- without them. One ALTER for both ADD COLUMNs (CLAUDE.md section 6).
+-- Apply BEFORE the code that reads them merges.
+ALTER TABLE `appointments` ADD `booking_source` varchar(100), ADD `booking_campaign` varchar(150);

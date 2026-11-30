@@ -287,6 +287,8 @@ import { newClientFormRouter } from "./routers/newClientForm";
 import { clientPhotosRouter } from "./routers/clientPhotos";
 import { waitlistRouter } from "./routers/waitlist";
 import { portalPhoneSignInRouter } from "./routers/portalPhoneSignIn";
+import { bookingTouchSchema } from "../shared/bookingSource";
+import { bookingSourceFor } from "./bookingSourceHosts";
 import {
   requireApprovedStaffTenant,
   requireApprovedFamilyLinkStaff,
@@ -13780,6 +13782,8 @@ const onlineBookingRouter = router({
     serviceType: z.enum(SERVICE_TYPES),
     scheduledStart: z.coerce.date(),
     notes: z.string().max(1000).optional(),
+    /** How the visitor arrived (client/src/lib/bookingTouch.ts); labelled by shared/bookingSource.ts. */
+    touch: bookingTouchSchema.optional(),
   })).mutation(async ({ input, ctx }) => {
     const db = await getDb(); if (!db) throw new Error("DB unavailable");
     const weightBand = getPetWeightBand(input.weightKg);
@@ -13789,7 +13793,8 @@ const onlineBookingRouter = router({
     const identity = email ? or(eq(clients.email, email), eq(clients.phone, input.phone)) : eq(clients.phone, input.phone);
     let [client] = await db.select({ id: clients.id, address: clients.address }).from(clients).where(and(eq(clients.tenantId, tenantOf(ctx, input)), identity)).limit(1);
     if (!client) {
-      const [created] = await db.insert(clients).values({ tenantId: tenantOf(ctx, input), ...properName(input), phone: input.phone, email, address: input.address.trim(), status: "active" });
+      // A new client's "Referred via" is where their first online booking came from.
+      const [created] = await db.insert(clients).values({ tenantId: tenantOf(ctx, input), ...properName(input), phone: input.phone, email, address: input.address.trim(), status: "active", referralSource: bookingSourceFor(input.touch).source });
       client = { id: (created as any).insertId as number, address: input.address.trim() };
     } else {
       // A blank address is filled; the email on file is never changed (shared/onlineBookingPetDetails.ts).
@@ -13831,7 +13836,8 @@ const onlineBookingRouter = router({
       petIds: [petId],
       at: input.scheduledStart,
     });
-    const [result] = await db.insert(appointments).values({ tenantId, clientId: client.id, petId, staffId: input.staffId, serviceType: input.serviceType, scheduledStart: input.scheduledStart, scheduledEnd: capacity.scheduledEnd, notes, price: estimatePrice, status: "pending", workflowState: "scheduled", bookedOnline: true });
+    const origin = bookingSourceFor(input.touch);
+    const [result] = await db.insert(appointments).values({ tenantId, clientId: client.id, petId, staffId: input.staffId, serviceType: input.serviceType, scheduledStart: input.scheduledStart, scheduledEnd: capacity.scheduledEnd, notes, price: estimatePrice, status: "pending", workflowState: "scheduled", bookedOnline: true, bookingSource: origin.source, bookingCampaign: origin.campaign });
     const appointmentId = (result as any).insertId as number;
     // The booking row is written. Nothing below may throw it away.
     const delivery = await notifyOnlineBooking({ tenantId, clientId: client.id, petId, appointmentId, serviceType: input.serviceType, scheduledStart: input.scheduledStart, weightKg: input.weightKg, estimatePrice });
@@ -18432,6 +18438,8 @@ const clientPortalRouter = router({
       scheduledStart: z.coerce.date(),
       addOnIds: z.array(z.number().int().positive()).max(10).default([]),
       notes: z.string().trim().max(500).optional(),
+      /** How the client arrived (client/src/lib/bookingTouch.ts). */
+      touch: bookingTouchSchema.optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
@@ -18483,6 +18491,7 @@ const clientPortalRouter = router({
         scheduledStart: input.scheduledStart, scheduledEnd: chosen.scheduledEnd, notes, price,
         membershipId: coverage.membershipByPetId[pet.id]?.id ?? null,
         status: "pending", workflowState: "scheduled", bookedOnline: true,
+        ...(() => { const origin = bookingSourceFor(input.touch); return { bookingSource: origin.source, bookingCampaign: origin.campaign }; })(),
       });
       const appointmentId = (result as any).insertId as number;
       /*
