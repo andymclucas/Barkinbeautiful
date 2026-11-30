@@ -13,6 +13,7 @@ import { DateField } from "@/components/DateField";
 import { getActiveTimeZone } from "@/lib/timezone";
 import { brisbaneDateKey } from "@shared/localDateTime";
 import { MEMBER_EXTRAS_MESSAGE, PLAN_NOT_USABLE_MESSAGE } from "@shared/portalSelfBooking";
+import { portalBookingTotal } from "@shared/portalFamilyPlacement";
 
 /**
  * Booking from the client portal, and extras on a booking already made.
@@ -54,10 +55,17 @@ export function PortalBookCard({ token, readOnly, onBook }: { token?: string; re
   );
 }
 
+/**
+ * One dog or several (ticket 0111, Lauren 30/11/2026: "It won't let me
+ * select both dogs"). Each dog picks its own service; they are all dropped
+ * off at the chosen time and the server places them (Andy, 01/12/2026,
+ * "whichever fits"). Extras are offered for a single dog only; with
+ * several they are added per dog afterwards from the upcoming booking.
+ */
 export function PortalBookingDialog({ token, open, onClose, onBooked }: { token?: string; open: boolean; onClose: () => void; onBooked: () => void }) {
   const options = trpc.clientPortal.bookingOptions.useQuery({ token }, { enabled: open });
-  const [petId, setPetId] = useState<number | null>(null);
-  const [serviceType, setServiceType] = useState("");
+  const [petIds, setPetIds] = useState<number[]>([]);
+  const [services, setServices] = useState<Record<number, string>>({});
   const [staffId, setStaffId] = useState("any");
   const [date, setDate] = useState("");
   const [slot, setSlot] = useState("");
@@ -66,31 +74,48 @@ export function PortalBookingDialog({ token, open, onClose, onBooked }: { token?
 
   useEffect(() => {
     if (!open) return;
-    setPetId(null); setServiceType(""); setStaffId("any"); setDate(""); setSlot(""); setAddOnIds([]); setNotes("");
+    setPetIds([]); setServices({}); setStaffId("any"); setDate(""); setSlot(""); setAddOnIds([]); setNotes("");
   }, [open]);
 
   const data = options.data;
-  const pet = data?.pets.find((p) => p.id === petId) ?? null;
-  const petServices = data?.services.find((s) => s.petId === petId)?.services ?? [];
-  const member = pet?.planState === "covered";
+  const chosen = useMemo(() => petIds.map((id) => {
+    const pet = data?.pets.find((p) => p.id === id) ?? null;
+    const petServices = data?.services.find((s) => s.petId === id)?.services ?? [];
+    const member = pet?.planState === "covered";
+    // A member's dog has one service, its plan's; it is chosen for them.
+    const serviceType = member ? (petServices[0]?.serviceType ?? "") : (services[id] ?? "");
+    const service = petServices.find((s) => s.serviceType === serviceType);
+    const blocked = !pet || pet.planState === "on_plan_not_usable" || petServices.length === 0;
+    return { id, pet, petServices, member, serviceType, service, blocked };
+  }).filter((d) => d.pet !== null), [petIds, services, data]);
 
-  // A member's dog has one service, its plan's; choose it for them.
-  useEffect(() => {
-    if (pet && member && petServices[0]) setServiceType(petServices[0].serviceType);
-  }, [pet?.id, member, petServices.length]);
+  const several = chosen.length > 1;
+  const ready = chosen.length > 0 && chosen.every((d) => !d.blocked && d.serviceType);
+  const dogsInput = ready ? chosen.map((d) => ({ petId: d.id, serviceType: d.serviceType })) : [];
+  const staffInput = staffId === "any" ? null : Number(staffId);
+
+  const toggleDog = (id: number) => {
+    setPetIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
+    setSlot("");
+    setAddOnIds([]);
+  };
+  const chooseService = (id: number, serviceType: string) => {
+    setServices((prev) => ({ ...prev, [id]: serviceType }));
+    setSlot("");
+  };
 
   const slots = trpc.clientPortal.bookingSlots.useQuery(
-    { token, petId: petId ?? 0, serviceType, staffId: staffId === "any" ? null : Number(staffId), date },
-    { enabled: open && !!petId && !!serviceType && !!date },
+    { token, dogs: dogsInput, staffId: staffInput, date },
+    { enabled: open && ready && !!date },
   );
   const utils = trpc.useUtils();
   const [findingNext, setFindingNext] = useState(false);
   /** Jump to the first free time, so the client need not hunt for a day. */
   const findNextAvailable = async () => {
-    if (!petId || !serviceType) return;
+    if (!ready) return;
     setFindingNext(true);
     try {
-      const next = await utils.clientPortal.bookingNextAvailable.fetch({ token, petId, serviceType, staffId: staffId === "any" ? null : Number(staffId) });
+      const next = await utils.clientPortal.bookingNextAvailable.fetch({ token, dogs: dogsInput, staffId: staffInput });
       if (!next) {
         toast.error("No free times in the next 8 weeks. Please contact the salon.");
         return;
@@ -106,7 +131,8 @@ export function PortalBookingDialog({ token, open, onClose, onBooked }: { token?
   const create = trpc.clientPortal.createBooking.useMutation({
     onSuccess: (r) => {
       // Andy, 27/11/2026: the client must be told it is tentative until approved.
-      toast.success(`Thank you for your booking request for ${dayOf(r.scheduledStart)} at ${timeOf(r.scheduledStart)}. It is tentative until one of our team approves it.`, { duration: 12000 });
+      const what = (r.dogCount ?? 1) > 1 ? "booking request for your dogs" : "booking request";
+      toast.success(`Thank you for your ${what} for ${dayOf(r.scheduledStart)} at ${timeOf(r.scheduledStart)}. It is tentative until one of our team approves it.`, { duration: 12000 });
       if (r.extrasNotAdded?.length) toast.error(`We couldn't add ${r.extrasNotAdded.join(", ")}. Please let us know and we'll add it.`);
       onBooked();
       onClose();
@@ -114,11 +140,9 @@ export function PortalBookingDialog({ token, open, onClose, onBooked }: { token?
     onError: (e) => toast.error(e.message),
   });
 
-  const service = petServices.find((s) => s.serviceType === serviceType);
   const extras = useMemo(() => (data?.addOns ?? []).filter((a) => addOnIds.includes(a.id)), [data?.addOns, addOnIds]);
-  const total = service?.price !== null && service?.price !== undefined
-    ? Number(service.price) + extras.reduce((sum, a) => sum + Number(a.price), 0)
-    : null;
+  const total = portalBookingTotal(chosen.map((d) => ({ price: d.service?.price ?? null, member: d.member })), several ? [] : extras);
+  const allMembers = chosen.length > 0 && chosen.every((d) => d.member);
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -129,110 +153,116 @@ export function PortalBookingDialog({ token, open, onClose, onBooked }: { token?
         ) : (
           <div className="space-y-4 py-1">
             <div className="space-y-1.5">
-              <Label>Which dog?</Label>
+              <Label>{data.pets.length > 1 ? "Which dogs? Pick one or more" : "Which dog?"}</Label>
               <div className="flex flex-wrap gap-2">
                 {data.pets.map((p) => (
-                  <Button key={p.id} type="button" variant={petId === p.id ? "default" : "outline"} aria-pressed={petId === p.id}
-                    onClick={() => { setPetId(p.id); setServiceType(""); setSlot(""); setAddOnIds([]); }}>
+                  <Button key={p.id} type="button" variant={petIds.includes(p.id) ? "default" : "outline"} aria-pressed={petIds.includes(p.id)}
+                    onClick={() => toggleDog(p.id)}>
                     {p.name}
                   </Button>
                 ))}
               </div>
+              {several && <p className="text-xs text-muted-foreground">All your dogs are dropped off together at the time you choose.</p>}
             </div>
 
-            {pet && pet.planState === "on_plan_not_usable" && (
-              <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">{PLAN_NOT_USABLE_MESSAGE}</p>
-            )}
-            {pet && pet.planState !== "on_plan_not_usable" && petServices.length === 0 && (
-              <p className="rounded-md border p-3 text-sm text-muted-foreground">We need {pet.name}&rsquo;s size before booking online. Please contact the salon.</p>
-            )}
-
-            {pet && pet.planState !== "on_plan_not_usable" && petServices.length > 0 && (
-              <>
-                <div className="space-y-1.5">
-                  <Label>Service</Label>
-                  {member ? (
-                    <div className="rounded-md border bg-muted/40 p-3 text-sm">
-                      <p className="font-medium">{service?.label ?? "Membership groom"} · included in your membership</p>
-                      <p className="mt-1 text-muted-foreground">{MEMBER_EXTRAS_MESSAGE}</p>
-                    </div>
-                  ) : (
-                    <div className="grid gap-2">
-                      {petServices.map((s) => (
-                        <button key={s.serviceType} type="button" aria-pressed={serviceType === s.serviceType}
-                          onClick={() => { setServiceType(s.serviceType); setSlot(""); }}
-                          className={`flex items-center justify-between rounded-md border px-3 py-2 text-left text-sm ${serviceType === s.serviceType ? "border-primary bg-primary/10" : "hover:bg-accent"}`}>
-                          <span className="font-medium">{s.label}</span>
-                          <span className="text-muted-foreground">{money(s.price) ?? "Price on the day"}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {serviceType && (
+            {chosen.map((d) => (
+              <div key={d.id} className="space-y-1.5" data-testid={`dog-${d.id}`}>
+                {d.pet!.planState === "on_plan_not_usable" ? (
+                  <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">{several ? `${d.pet!.name}: ` : ""}{PLAN_NOT_USABLE_MESSAGE}</p>
+                ) : d.petServices.length === 0 ? (
+                  <p className="rounded-md border p-3 text-sm text-muted-foreground">We need {d.pet!.name}&rsquo;s size before booking online. Please contact the salon.</p>
+                ) : (
                   <>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <div className="space-y-1.5">
-                        <Label>Groomer</Label>
-                        <Select value={staffId} onValueChange={(v) => { setStaffId(v); setSlot(""); }}>
-                          <SelectTrigger aria-label="Groomer"><SelectValue /></SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="any">No preference</SelectItem>
-                            {data.groomers.map((g) => <SelectItem key={g.id} value={String(g.id)}>{g.name}</SelectItem>)}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label>Date</Label>
-                        <DateField value={date} min={dayKeyFromToday(1)} max={dayKeyFromToday(90)} onChange={(next) => { setDate(next); setSlot(""); }} />
-                      </div>
-                    </div>
-                    <Button type="button" variant="outline" className="w-full gap-2" disabled={findingNext} onClick={findNextAvailable}>
-                      <CalendarClock className="h-4 w-4" aria-hidden="true" />
-                      {findingNext ? "Finding the next free time…" : "Book next available"}
-                    </Button>
-
-                    {date && (
-                      <div className="space-y-1.5">
-                        <Label>Available times</Label>
-                        {slots.isLoading ? (
-                          <p className="text-sm text-muted-foreground">Checking availability…</p>
-                        ) : slots.data && slots.data.length > 0 ? (
-                          <div className="grid grid-cols-3 gap-2">
-                            {slots.data.map((s) => {
-                              const iso = new Date(s.scheduledStart).toISOString();
-                              return (
-                                <button key={iso} type="button" aria-pressed={slot === iso} onClick={() => setSlot(iso)}
-                                  className={`rounded-md border px-2 py-1.5 text-sm ${slot === iso ? "border-primary bg-primary text-primary-foreground" : "hover:bg-accent"}`}>
-                                  {timeOf(s.scheduledStart)}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        ) : (
-                          <p className="text-sm text-muted-foreground">No times free that day. Try another date, or contact the salon.</p>
-                        )}
-                      </div>
-                    )}
-
-                    {!member && data.addOns.length > 0 && (
-                      <ExtrasPicker addOns={data.addOns} selected={addOnIds} onChange={setAddOnIds} />
-                    )}
-
-                    <div className="space-y-1.5">
-                      <Label htmlFor="pb-notes">Anything we should know? (optional)</Label>
-                      <Textarea id="pb-notes" rows={2} maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} />
-                    </div>
-
-                    {slot && (
+                    <Label>{several ? `Service for ${d.pet!.name}` : "Service"}</Label>
+                    {d.member ? (
                       <div className="rounded-md border bg-muted/40 p-3 text-sm">
-                        <p className="font-medium">{pet.name} · {service?.label} · {dayOf(slot)} at {timeOf(slot)}</p>
-                        {extras.length > 0 && <p className="text-muted-foreground">Extras: {extras.map((a) => a.name).join(", ")}</p>}
-                        <p className="mt-1">{member ? "Included in your membership." : total !== null ? `Estimated total ${money(total.toFixed(2))}` : "We'll confirm the price on the day."}</p>
+                        <p className="font-medium">{d.service?.label ?? "Membership groom"} · included in your membership</p>
+                        <p className="mt-1 text-muted-foreground">{MEMBER_EXTRAS_MESSAGE}</p>
+                      </div>
+                    ) : (
+                      <div className="grid gap-2">
+                        {d.petServices.map((s) => (
+                          <button key={s.serviceType} type="button" aria-pressed={d.serviceType === s.serviceType}
+                            onClick={() => chooseService(d.id, s.serviceType)}
+                            className={`flex items-center justify-between rounded-md border px-3 py-2 text-left text-sm ${d.serviceType === s.serviceType ? "border-primary bg-primary/10" : "hover:bg-accent"}`}>
+                            <span className="font-medium">{s.label}</span>
+                            <span className="text-muted-foreground">{money(s.price) ?? "Price on the day"}</span>
+                          </button>
+                        ))}
                       </div>
                     )}
                   </>
+                )}
+              </div>
+            ))}
+
+            {ready && (
+              <>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label>Groomer</Label>
+                    <Select value={staffId} onValueChange={(v) => { setStaffId(v); setSlot(""); }}>
+                      <SelectTrigger aria-label="Groomer"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="any">No preference</SelectItem>
+                        {data.groomers.map((g) => <SelectItem key={g.id} value={String(g.id)}>{g.name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Date</Label>
+                    <DateField value={date} min={dayKeyFromToday(1)} max={dayKeyFromToday(90)} onChange={(next) => { setDate(next); setSlot(""); }} />
+                  </div>
+                </div>
+                <Button type="button" variant="outline" className="w-full gap-2" disabled={findingNext} onClick={findNextAvailable}>
+                  <CalendarClock className="h-4 w-4" aria-hidden="true" />
+                  {findingNext ? "Finding the next free time…" : "Book next available"}
+                </Button>
+
+                {date && (
+                  <div className="space-y-1.5">
+                    <Label>{several ? "Available drop-off times" : "Available times"}</Label>
+                    {slots.isLoading ? (
+                      <p className="text-sm text-muted-foreground">Checking availability…</p>
+                    ) : slots.data && slots.data.length > 0 ? (
+                      <div className="grid grid-cols-3 gap-2">
+                        {slots.data.map((s) => {
+                          const iso = new Date(s.scheduledStart).toISOString();
+                          return (
+                            <button key={iso} type="button" aria-pressed={slot === iso} onClick={() => setSlot(iso)}
+                              className={`rounded-md border px-2 py-1.5 text-sm ${slot === iso ? "border-primary bg-primary text-primary-foreground" : "hover:bg-accent"}`}>
+                              {timeOf(s.scheduledStart)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">No times free that day{several ? " for all your dogs" : ""}. Try another date, or contact the salon.</p>
+                    )}
+                  </div>
+                )}
+
+                {!several && !chosen[0].member && data.addOns.length > 0 && (
+                  <ExtrasPicker addOns={data.addOns} selected={addOnIds} onChange={setAddOnIds} />
+                )}
+                {several && data.addOns.length > 0 && !allMembers && (
+                  <p className="text-xs text-muted-foreground">You can add extras to each dog once the booking is made.</p>
+                )}
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="pb-notes">Anything we should know? (optional)</Label>
+                  <Textarea id="pb-notes" rows={2} maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} />
+                </div>
+
+                {slot && (
+                  <div className="rounded-md border bg-muted/40 p-3 text-sm" data-testid="booking-summary">
+                    {chosen.map((d) => (
+                      <p key={d.id} className="font-medium">{d.pet!.name} · {d.service?.label}{d.member ? " · included" : ""}</p>
+                    ))}
+                    <p className="text-muted-foreground">{several ? "Drop off" : ""}{several ? " " : ""}{dayOf(slot)} at {timeOf(slot)}</p>
+                    {!several && extras.length > 0 && <p className="text-muted-foreground">Extras: {extras.map((a) => a.name).join(", ")}</p>}
+                    <p className="mt-1">{allMembers ? "Included in your membership." : total !== null ? `Estimated total ${money(total.toFixed(2))}` : "We'll confirm the price on the day."}</p>
+                  </div>
                 )}
               </>
             )}
@@ -241,10 +271,10 @@ export function PortalBookingDialog({ token, open, onClose, onBooked }: { token?
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button
-            disabled={!pet || !serviceType || !slot || create.isPending}
-            onClick={() => pet && create.mutate({ token, petId: pet.id, serviceType, staffId: staffId === "any" ? null : Number(staffId), scheduledStart: new Date(slot), addOnIds, notes: notes.trim() || undefined, touch: readBookingTouch() })}
+            disabled={!ready || !slot || create.isPending}
+            onClick={() => ready && create.mutate({ token, dogs: dogsInput, staffId: staffInput, scheduledStart: new Date(slot), addOnIds: several ? [] : addOnIds, notes: notes.trim() || undefined, touch: readBookingTouch() })}
           >
-            {create.isPending ? "Booking…" : "Book"}
+            {create.isPending ? "Booking…" : several ? `Book ${chosen.length} dogs` : "Book"}
           </Button>
         </DialogFooter>
       </DialogContent>
