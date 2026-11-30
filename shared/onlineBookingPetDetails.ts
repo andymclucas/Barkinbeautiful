@@ -12,6 +12,9 @@
  * can make an online booking for that client's dog.
  */
 
+import { bandForWeight, type DogSizeBand } from "./dogSizeBand";
+import { petWeightUpdate } from "./petWeight";
+
 /** Breeds that mean "nobody recorded one": blank, or MoeGo's placeholder. */
 export function isUnknownBreed(breed: string | null | undefined): boolean {
   const b = (breed ?? "").trim().toLowerCase();
@@ -23,10 +26,38 @@ function hasWeight(weight: string | number | null | undefined): boolean {
   return weight !== null && weight !== undefined && Number.isFinite(n) && n > 0;
 }
 
-export type OnlineBookingPetFill = { breed?: string; weightKg?: string; weight?: string; dateOfBirth?: Date };
+export type OnlineBookingPetFill = {
+  breed?: string;
+  weightKg?: string;
+  weight?: string;
+  sizeBand?: DogSizeBand;
+  sizeBandSource?: "weighed";
+  dateOfBirth?: Date;
+};
+
+/**
+ * The weight columns for a dog an online booking creates: both weight
+ * columns AND the size band the weight falls in (ticket 0112, Lauren,
+ * 01/12/2026). Online bookings used to save the weight and no band, and
+ * re-pricing a booking needs the band, so changing such a dog's service
+ * in the edit dialog left the old price. Same rule as staff entry
+ * (petWeightUpdate).
+ */
+export function onlineBookingNewPetWeight(weightKg: number | null | undefined): {
+  weightKg: string | null;
+  weight: string | null;
+  sizeBand?: DogSizeBand;
+  sizeBandSource?: "weighed";
+} {
+  if (!hasWeight(weightKg)) return { weightKg: null, weight: null };
+  const update = petWeightUpdate(Number(weightKg));
+  return update.sizeBand
+    ? { weightKg: update.weightKg, weight: update.weight, sizeBand: update.sizeBand as DogSizeBand, sizeBandSource: "weighed" }
+    : { weightKg: update.weightKg, weight: update.weight };
+}
 
 export function onlineBookingPetFill(
-  existing: { breed: string | null | undefined; weightKg: string | number | null | undefined; dateOfBirth?: Date | null },
+  existing: { breed: string | null | undefined; weightKg: string | number | null | undefined; sizeBand?: string | null; dateOfBirth?: Date | null },
   typed: { breed: string | null | undefined; weightKg: number | null | undefined; dateOfBirth?: Date | null },
 ): OnlineBookingPetFill {
   const fill: OnlineBookingPetFill = {};
@@ -35,6 +66,13 @@ export function onlineBookingPetFill(
   if (!hasWeight(existing.weightKg) && hasWeight(typed.weightKg)) {
     fill.weightKg = String(typed.weightKg);
     fill.weight = String(typed.weightKg);
+    // A dog with no size on file takes the band its new weight falls in
+    // (ticket 0112). A band the salon already set is never touched.
+    const band = existing.sizeBand ? null : bandForWeight(typed.weightKg);
+    if (band) {
+      fill.sizeBand = band;
+      fill.sizeBandSource = "weighed";
+    }
   }
   if (!existing.dateOfBirth && typed.dateOfBirth) fill.dateOfBirth = typed.dateOfBirth;
   return fill;
