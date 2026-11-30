@@ -100,7 +100,7 @@ import { outstandingForInvoice } from "./invoicePaymentPosting";
 import { isMoegoInvoice, portalInvoicePayable } from "@shared/portalInvoicePay";
 import { normalizePetAlertLevel } from "../shared/petAlertStatus";
 import { CLIENT_PORTAL_ACCESS_TTL_MS, clientPortalLinkRenewal, createClientPortalToken, hashClientPortalToken, isClientPortalLinkExpired } from "../shared/clientPortalAccess";
-import { answerPortalMessage, isJustAcknowledgement, offerToModel, PORTAL_HANDOFF_LINE, unreadForClient, unreadForStaff, type PortalChatFacts, type PortalChatReply } from "../shared/portalChat";
+import { answerPortalMessage, isJustAcknowledgement, offerToModel, portalHandoffLine, unreadForClient, unreadForStaff, type PortalChatFacts, type PortalChatReply } from "../shared/portalChat";
 import { asksForPerson } from "../shared/supportChat";
 import { textableNumbers } from "../shared/textableNumbers";
 import { answerPortalWithModel } from "./portalAssistant";
@@ -19129,8 +19129,9 @@ const clientPortalRouter = router({
         return { success: true, handedOff: false };
       }
       let reply: PortalChatReply = wantsPerson
-        ? { body: PORTAL_HANDOFF_LINE, handedOff: true, intent: "needs_human" }
-        : answerPortalMessage(input.body, facts);
+        // Out of hours this says when the team is back (ticket 0113).
+        ? { body: portalHandoffLine(now), handedOff: true, intent: "needs_human" }
+        : answerPortalMessage(input.body, facts, now);
       if (!wantsPerson && offerToModel(input.body, reply.intent)) {
         const fromModel = await answerPortalWithModel(input.body, facts);
         if (fromModel) reply = { body: fromModel, handedOff: false, intent: "needs_human" };
