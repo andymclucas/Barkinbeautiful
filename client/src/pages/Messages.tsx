@@ -62,7 +62,6 @@ export default function Messages() {
   const { data: salonInfo } = trpc.settings.getTenantInfo.useQuery({});
   const SMS_TEMPLATES = useMemo(() => smsTemplates(clientSalonName(salonInfo?.name)), [salonInfo?.name]);
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
   const [composeOpen, setComposeOpen] = useState(false);
   const [showArchivedCalls, setShowArchivedCalls] = useState(false);
@@ -100,7 +99,14 @@ export default function Messages() {
   const smsCost = useMemo(() => calculateSmsCost(customBody), [customBody]);
   const [sending, setSending] = useState(false);
 
-  const { data: logs, refetch } = trpc.sms.getLogs.useQuery({ limit: 100 });
+  // The status filter is applied on the server, so "Failed" finds every
+  // failed text, not just the ones among the latest 100 (Andy, 30/11/2026).
+  const [statusFilter, setStatusFilter] = useState("all");
+  const historyRef = useRef<HTMLDivElement | null>(null);
+  const { data: logs, refetch } = trpc.sms.getLogs.useQuery({
+    limit: 100,
+    status: statusFilter === "all" ? undefined : (statusFilter as "sent" | "delivered" | "failed" | "pending" | "received"),
+  });
   // Typed into the box above the list; debounced so a search is one query
   // per pause rather than one per keystroke.
   const [threadSearch, setThreadSearch] = useState("");
@@ -897,9 +903,27 @@ export default function Messages() {
           {[
             { label: "Sent", value: stats?.sent ?? 0, icon: MessageSquare, colour: "text-blue-600 dark:text-blue-400" },
             { label: "Delivered", value: stats?.delivered ?? 0, icon: CheckCircle2, colour: "text-emerald-600 dark:text-emerald-400" },
-            { label: "Failed", value: stats?.failed ?? 0, icon: XCircle, colour: "text-red-600 dark:text-red-400" },
-          ].map(s => (
-            <Card key={s.label} className="py-0 sm:py-6">
+            { label: "Failed", value: stats?.failed ?? 0, icon: XCircle, colour: "text-red-600 dark:text-red-400", status: "failed" },
+          ].map((s: { label: string; value: number; icon: typeof XCircle; colour: string; status?: string }) => (
+            <Card
+              key={s.label}
+              className={`py-0 sm:py-6 ${s.status ? "cursor-pointer transition hover:border-red-300 hover:shadow-sm" : ""} ${s.status && statusFilter === s.status ? "border-red-400 ring-1 ring-red-300" : ""}`}
+              {...(s.status ? {
+                role: "button",
+                tabIndex: 0,
+                "aria-pressed": statusFilter === s.status,
+                title: statusFilter === s.status ? "Show every message again" : `Show only ${s.label.toLowerCase()} messages`,
+                onClick: () => {
+                  // Andy, 30/11/2026: "Make the failed messages clickable".
+                  // Opens SMS History on the failed ones; a second click clears it.
+                  setStatusFilter((f) => (f === s.status ? "all" : s.status!));
+                  setTimeout(() => historyRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+                },
+                onKeyDown: (e: { key: string; preventDefault: () => void; currentTarget: EventTarget }) => {
+                  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); (e.currentTarget as HTMLElement).click(); }
+                },
+              } : {})}
+            >
               <CardContent className="flex flex-col items-start gap-1 p-3 sm:flex-row sm:items-center sm:gap-3 sm:p-4">
                 <s.icon className={`h-5 w-5 sm:h-8 sm:w-8 ${s.colour}`} />
                 <div>
@@ -1298,7 +1322,7 @@ export default function Messages() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card ref={historyRef} className="scroll-mt-4">
           <CardHeader className="pb-2 pt-4 px-4">
             <div className="flex items-center justify-between">
               <CardTitle className="text-sm font-semibold">SMS History</CardTitle>
