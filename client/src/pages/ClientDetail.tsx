@@ -13,6 +13,8 @@ import { MembershipActions } from "@/pages/Memberships";
 import { nextBillingLine } from "@shared/membershipPause";
 import { brisbaneDateKey } from "@shared/localDateTime";
 import { VipMark } from "@/components/VipMark";
+import { MemberTierBanner, MemberTierLadder, MemberTierPill } from "@/components/MemberTierCard";
+import { clientMemberTier, groomCountLabel } from "@shared/memberTierCard";
 import DashboardLayout from "@/components/DashboardLayout";
 import { BookingWarnings } from "@/components/BookingWarnings";
 import { presenceKey } from "@shared/presence";
@@ -985,6 +987,10 @@ export default function ClientDetail() {
   // (shared/bookingCompanions.ts, Lauren 25/11/2026).
   const bookingFamilyCompanions = bookingCompanions(activePets, selectedBookingPet?.id ?? null);
   const activeMemberships = memberships.filter(m => m.status === "active");
+  // The member tier card (shared/memberTierCard.ts): the highest active
+  // tier, and how many grooms the client has completed with us.
+  const memberTier = clientMemberTier(memberships);
+  const memberGrooms = appointments.filter(a => a.workflowState === "complete").length;
   const bookingPetIds = Array.from(new Set([bookPetId, ...bookFamilyPetIds])).map(id => Number(id)).filter(id => Number.isInteger(id) && id > 0);
   // The dogs this booking is actually for, for the warning panel. Follows
   // the selection, so adding a family companion brings its warnings with it.
@@ -1386,13 +1392,18 @@ export default function ClientDetail() {
           }}
         />
         {/* Hero header */}
-        <div className="bg-card rounded-2xl border shadow-sm p-6">
+        <div className="bg-card rounded-2xl border shadow-sm overflow-hidden">
+          {/* The member's tier in metal across the top (Andy, 01/12/2026). */}
+          {memberTier && <MemberTierBanner tier={memberTier} grooms={memberGrooms} />}
+          <div className="p-6">
           <div className="flex items-start gap-5 flex-wrap">
-            {/* Avatar */}
-            <div className="h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
+            {/* Avatar, lifted onto the banner for a member. */}
+            <div className={`h-16 w-16 rounded-full flex-shrink-0 ${memberTier ? "relative z-10 -mt-14 bg-card ring-4 ring-card shadow-md" : ""}`}>
+            <div className="h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center">
               <span className="text-2xl font-bold text-primary">
                 {client.firstName[0]}{client.lastName[0]}
               </span>
+            </div>
             </div>
 
             {/* Name + contact */}
@@ -1411,6 +1422,7 @@ export default function ClientDetail() {
                 <h1 className="text-2xl font-bold font-display break-words">{client.firstName} {client.lastName}</h1>
                 {/* VIP on every member's profile (Andy, 12/11/2026). */}
                 {activeMemberships.length > 0 && <VipMark className="scale-125" />}
+                {memberTier && <MemberTierPill tier={memberTier} />}
                 <Badge className={
                   client.status === "active" ? "bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900/50" :
                   client.status === "blocked" ? "bg-red-100 dark:bg-red-950/50 text-red-800 dark:text-red-300 border-red-200 dark:border-red-900/50" :
@@ -1656,6 +1668,15 @@ export default function ClientDetail() {
             * includes four groomers, so it is not the right gate for
             * something that removes a record.
             */}
+          {memberTier && (
+            <div className="mt-5 border-t pt-4">
+              <div className="mb-3 flex items-baseline justify-between gap-2">
+                <p className="text-sm font-semibold">Membership tier</p>
+                <p className="text-xs text-muted-foreground">{groomCountLabel(memberGrooms)} with us</p>
+              </div>
+              <MemberTierLadder tier={memberTier} />
+            </div>
+          )}
           {isOwner && (
             <div className="mt-5 flex justify-end border-t pt-3">
               <Button
@@ -1669,6 +1690,7 @@ export default function ClientDetail() {
               </Button>
             </div>
           )}
+          </div>
         </div>
 
         {/* Straight under the client's own contact details.
