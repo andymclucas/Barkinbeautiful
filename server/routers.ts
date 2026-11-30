@@ -71,6 +71,7 @@ import { bandForWeight, type DogSizeBand } from "../shared/dogSizeBand";
 import { buildOnlineBookingNotes } from "../shared/onlineBookingPreview";
 import { buildOnlineBookingSlotStarts, isOfferedOnlineStart } from "../shared/onlineBookingSlots";
 import { groomerTakesDogWeight, groomerTakesOnlineStart, normaliseStartTimes } from "../shared/groomerOnlineHours";
+import { onOnlineRoster } from "../shared/staffOnlineSettings";
 import { planMembershipSeries } from "../shared/membershipSeries";
 import { busyForStaff } from "./staffBusy";
 import { addWeeks, gapsBetween, manualInterval, rebookInterval } from "../shared/rebook";
@@ -8279,6 +8280,33 @@ const staffRouter = router({
         portalStatus: staff.portalStatus,
         isActive: staff.isActive,
       }).from(staff).where(eq(staff.tenantId, tenantOf(ctx, input))).orderBy(asc(staff.name));
+    }),
+
+  /**
+   * Every groomer and bather with their own online booking settings, for
+   * the cards on the Staff page's Online booking tab (Andy, 30/11/2026).
+   * Saved through staff.update, which checks for a staff administrator.
+   */
+  onlineBookingRoster: protectedProcedure
+    .input(z.object({ tenantId: z.number().default(1) }))
+    .query(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) return [];
+      const rows = await db.select({
+        id: staff.id,
+        name: staff.name,
+        role: staff.role,
+        colourHex: staff.colourHex,
+        photoUrl: staff.onlineProfilePhotoUrl,
+        isActive: staff.isActive,
+        onlineBookable: staff.onlineBookable,
+        onlineServices: staff.onlineServices,
+        onlineMaxDogsPerSlot: staff.onlineMaxDogsPerSlot,
+        onlineMaxDogsPerDay: staff.onlineMaxDogsPerDay,
+        onlineMaxWeightKg: staff.onlineMaxWeightKg,
+        onlineStartTimes: staff.onlineStartTimes,
+      }).from(staff).where(eq(staff.tenantId, tenantOf(ctx, input))).orderBy(asc(staff.name));
+      return rows.filter(onOnlineRoster);
     }),
 
   create: protectedProcedure
