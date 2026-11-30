@@ -16578,6 +16578,16 @@ async function portalInvoiceOwedCents(
       .from(appointments).where(and(eq(appointments.id, invoice.appointmentId), eq(appointments.tenantId, tenantId))).limit(1);
     if (isMoegoInvoice(invoice.invoiceNumber, appt?.moego)) return null;
   }
+  /*
+   * A late-cancellation fee (LC-, ticket 0109) owes its own total. The
+   * bookings behind it are cancelled, and a cancelled booking bills
+   * nothing, so working it out from them would always read $0 and the
+   * client could never pay it. Paid by card, it is already marked paid.
+   */
+  if (String(invoice.invoiceNumber ?? "").startsWith("LC-")) {
+    const lcCents = Math.round(Number(invoice.total ?? 0) * 100);
+    return lcCents > 0 ? lcCents : null;
+  }
   const owed = await outstandingForInvoice(db, tenantId, invoice.id);
   const cents = owed === null ? Math.round(Number(invoice.total ?? 0) * 100) : Math.round(owed * 100);
   return portalInvoicePayable({ status: invoice.status, invoiceNumber: invoice.invoiceNumber, fromMoego: false, owedCents: cents })

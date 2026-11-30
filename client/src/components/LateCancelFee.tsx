@@ -54,17 +54,32 @@ export function LateFeePanel({ appointmentId }: { appointmentId: number }) {
   const { charge, pending } = useLateCancelFee();
   const s = status.data;
   if (!s) return null;
-  if (s.charged) {
-    return <p className="rounded-lg bg-muted/60 p-2 text-xs">Late-cancellation fee {s.charged.invoiceNumber}: ${Number(s.charged.total).toFixed(2)}, {s.charged.status === "paid" ? "paid" : "waiting for the client to pay"}.</p>;
+  const existing = s.existing.length > 0 && (
+    <p className="rounded-lg bg-muted/60 p-2 text-xs">
+      {s.existing.map((e) => `Late-cancellation fee ${e.invoiceNumber}: $${Number(e.total).toFixed(2)}, ${e.status === "paid" ? "paid" : "waiting for the client to pay"}`).join(". ")}.
+    </p>
+  );
+  if (s.retryable) {
+    return (
+      <div className="space-y-2">
+        {existing}
+        <Button size="sm" variant="outline" disabled={pending} onClick={() => { if (confirm("Try the open late-cancellation fee on their saved card again?")) charge(appointmentId); }}>
+          {pending ? "Charging..." : "Try the saved card again"}
+        </Button>
+      </div>
+    );
   }
-  if (!s.fee) return null;
+  if (!s.fee) return existing || null;
   return (
-    <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm dark:border-amber-800 dark:bg-amber-950/40">
-      <span className="text-xs">Cancelled late or a no-show? The full ${Number(s.fee).toFixed(2)} can be charged{s.hasCard ? " to their saved card" : " as an invoice in their portal"}.</span>
-      <Button size="sm" variant="outline" disabled={pending}
-        onClick={() => { if (confirm(`Charge the $${Number(s.fee).toFixed(2)} late-cancellation fee?`)) charge(appointmentId); }}>
-        {pending ? "Charging..." : "Charge fee"}
-      </Button>
+    <div className="space-y-2">
+      {existing}
+      <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm dark:border-amber-800 dark:bg-amber-950/40">
+        <span className="text-xs">Cancelled late or a no-show? The full ${Number(s.fee).toFixed(2)} can be charged{s.hasCard ? " to their saved card" : " as an invoice in their portal"}.</span>
+        <Button size="sm" variant="outline" disabled={pending}
+          onClick={() => { if (confirm(`Charge the $${Number(s.fee).toFixed(2)} late-cancellation fee?`)) charge(appointmentId); }}>
+          {pending ? "Charging..." : "Charge fee"}
+        </Button>
+      </div>
     </div>
   );
 }
