@@ -78,3 +78,46 @@ export function groomersByStart(
   }
   return [...byTime.values()].sort((a, b) => a.scheduledStart.getTime() - b.scheduledStart.getTime());
 }
+
+/**
+ * Whose turn it is when several groomers are free at the same time.
+ *
+ * Andy, 29/11/2026: "Share new clients around instead of Ash first". Until
+ * then the first on the page's list won every tie, and the list is in
+ * name order, so Ash was offered every new client she had room for.
+ *
+ * Two rules, in order:
+ *
+ * 1. Whoever has the fewest dogs in the diary that day goes first, so a
+ *    new client fills the lightest day rather than the first name.
+ * 2. Level on that, the turn rotates through `allGroomerIds` by the time
+ *    itself: each half hour starts one groomer further along. Most days
+ *    weeks out are level (nobody booked yet), so without this rule Ash
+ *    would still win nearly all of them.
+ *
+ * The answer depends only on the time and the day's diary, never on
+ * chance or on who asks. That is deliberate: the page lists a time "with
+ * Brooke" and then books it with Brooke, and "Find next available" has to
+ * name the same groomer the list does.
+ */
+export function shareAmongGroomers(input: {
+  /** The groomers free at this time. */
+  staffIds: readonly number[];
+  scheduledStart: Date;
+  /** Every groomer in the search, in the page's order: the rotation. */
+  allGroomerIds: readonly number[];
+  /** Bookings each groomer already has that day; missing means none. */
+  dayBookingCounts: ReadonlyMap<number, number>;
+}): number[] {
+  const size = input.allGroomerIds.length;
+  const halfHour = Math.floor(input.scheduledStart.getTime() / 1_800_000);
+  const turn = (staffId: number) => {
+    const position = input.allGroomerIds.indexOf(staffId);
+    if (position < 0 || size === 0) return size; // not in the rotation: last
+    return (((position - halfHour) % size) + size) % size;
+  };
+  return [...input.staffIds].sort((a, b) => {
+    const load = (input.dayBookingCounts.get(a) ?? 0) - (input.dayBookingCounts.get(b) ?? 0);
+    return load !== 0 ? load : turn(a) - turn(b);
+  });
+}
