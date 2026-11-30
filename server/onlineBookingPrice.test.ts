@@ -31,6 +31,16 @@ describe("a stranger is priced as a new client", () => {
     const out = estimateOnlineBookingPrice({ serviceType: "classic_groom", weightKg: 8, catalogue: TIERED });
     expect(out.known && out.disclaimer).toBe(ESTIMATE_DISCLAIMER);
   });
+
+  it("quotes a signed-in member their own tier (ticket 0111)", () => {
+    expect(estimateOnlineBookingPrice({ serviceType: "classic_groom", weightKg: 8, catalogue: TIERED, membershipTier: "Diamond" }))
+      .toMatchObject({ known: true, price: "110.00", newClientRate: false });
+    expect(estimateOnlineBookingPrice({ serviceType: "classic_groom", weightKg: 8, catalogue: TIERED, membershipTier: "bronze" }))
+      .toMatchObject({ known: true, price: "125.00" });
+    // No membership is the casual (New Client) rate, as at the counter.
+    expect(estimateOnlineBookingPrice({ serviceType: "classic_groom", weightKg: 8, catalogue: TIERED, membershipTier: null }))
+      .toMatchObject({ known: true, price: "145.00" });
+  });
 });
 
 describe("it refuses to guess when the catalogue cannot decide", () => {

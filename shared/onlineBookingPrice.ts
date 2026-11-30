@@ -135,6 +135,12 @@ export function estimateOnlineBookingPrice(input: {
    */
   sizeBand?: DogSizeBand | null;
   catalogue: readonly PriceCatalogueItem[];
+  /**
+   * The dog's own membership tier, for a client signed in to the portal
+   * (ticket 0111, Andy 30/11/2026: "Yes, their own tier"). Omitted on the
+   * public page, where nobody is known, so a stranger stays on New Client.
+   */
+  membershipTier?: string | null;
 }): OnlineBookingEstimate {
   const weighed = Number.isFinite(input.weightKg) && (input.weightKg ?? 0) > 0;
   if (!weighed && !input.sizeBand) {
@@ -159,7 +165,7 @@ export function estimateOnlineBookingPrice(input: {
    * like a bait and switch; a returning member books through the salon
    * or the portal, where their real tier is known.
    */
-  const tier = clientPriceTier({});
+  const tier = clientPriceTier({ membershipTier: input.membershipTier });
   const deshed = deshedEstimate(input.serviceType, sizeBand, options);
   if (deshed) return deshed;
   const candidates = sameTierCandidates(options, tier);
