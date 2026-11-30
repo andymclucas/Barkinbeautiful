@@ -5316,6 +5316,9 @@ const trackerRouter = router({
           workflowState: appointments.workflowState,
           scheduledStart: appointments.scheduledStart,
           estimatedPickupAt: appointments.estimatedPickupAt,
+          // For the 45-minute countdown once grooming starts (ticket 0115).
+          groomingStartedAt: appointments.groomingStartedAt,
+          stageStartedAt: appointments.stageStartedAt,
           serviceType: appointments.serviceType,
           petName: pets.name,
           petBreed: pets.breed,
