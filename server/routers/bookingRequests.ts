@@ -10,7 +10,7 @@
  * Restricted staff (groomers on their own diary) neither see nor approve.
  */
 import { z } from "zod";
-import { and, asc, eq, gt, inArray, notInArray } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, notInArray, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure, requireCallerTenant } from "../_core/trpc";
 import { getDb } from "../db";
@@ -18,6 +18,7 @@ import { appointments, clients, pets, staff } from "../../drizzle/schema";
 import { REQUEST_STALE_AFTER_MS } from "@shared/bookingRequests";
 import { brisbaneDateKey } from "@shared/localDateTime";
 import { calendarAppointmentHref } from "@shared/calendarDeepLink";
+import { summariseBookingSources } from "@shared/bookingSource";
 import { notifyBookingApproved } from "../bookingApproval";
 
 /** The one definition of an open request in SQL; the sidebar count uses it too. */
@@ -45,6 +46,8 @@ export const bookingRequestsRouter = router({
       serviceType: appointments.serviceType,
       price: appointments.price,
       notes: appointments.notes,
+      bookingSource: appointments.bookingSource,
+      bookingCampaign: appointments.bookingCampaign,
       createdAt: appointments.createdAt,
       clientId: appointments.clientId,
       clientFirstName: clients.firstName,
@@ -67,6 +70,26 @@ export const bookingRequestsRouter = router({
       ...r,
       calendarHref: calendarAppointmentHref(r.id, brisbaneDateKey(new Date(r.scheduledStart))),
     }));
+  }),
+
+  /**
+   * Where the last 30 days of online bookings came from (Andy, 30/11/2026:
+   * booking source tracking). Every online booking, approved or not.
+   * Grouped by the plain column, which ONLY_FULL_GROUP_BY accepts.
+   */
+  sourceSummary: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) return [];
+    const tenantId = requireCallerTenant(ctx);
+    const rows = await db.select({ source: appointments.bookingSource, n: sql<number>`COUNT(*)` })
+      .from(appointments)
+      .where(and(
+        eq(appointments.tenantId, tenantId),
+        eq(appointments.bookedOnline, true),
+        gt(appointments.createdAt, new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)),
+      ))
+      .groupBy(appointments.bookingSource);
+    return summariseBookingSources(rows.map((r) => ({ source: r.source, n: Number(r.n) })));
   }),
 
   /**

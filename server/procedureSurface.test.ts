@@ -685,7 +685,9 @@ describe("tRPC procedure surface", () => {
     // online booking cards on the Staff page. protectedProcedure.
     // 478 since 30/11/2026: portalPhoneSignIn.requestCode and redeemCode,
     // in PUBLIC.
-    expect(surface).toHaveLength(478);
+    // 479 since 30/11/2026: bookingRequests.sourceSummary, where online
+    // bookings came from. protectedProcedure, like the rest of that router.
+    expect(surface).toHaveLength(479);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 

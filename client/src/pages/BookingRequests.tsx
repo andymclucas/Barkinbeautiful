@@ -21,6 +21,7 @@ import { approvalToast } from "@shared/bookingRequests";
 export default function BookingRequests() {
   const utils = trpc.useUtils();
   const requests = trpc.bookingRequests.list.useQuery(undefined, { refetchInterval: 60000 });
+  const sources = trpc.bookingRequests.sourceSummary.useQuery();
   const approve = trpc.bookingRequests.approve.useMutation({
     onSuccess: (r) => {
       const t = approvalToast(r);
@@ -47,6 +48,14 @@ export default function BookingRequests() {
           </p>
         </div>
 
+        {/* Andy, 30/11/2026: booking source tracking, to see whether the ads turn into bookings. */}
+        {(sources.data?.length ?? 0) > 0 && (
+          <div className="rounded-lg border bg-card px-3 py-2 text-sm" data-testid="booking-sources">
+            <span className="font-medium">Online bookings, last 30 days: </span>
+            <span className="text-muted-foreground">{sources.data!.map((s) => `${s.source} ${s.n}`).join(" · ")}</span>
+          </div>
+        )}
+
         {requests.isLoading ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>
         ) : rows.length === 0 ? (
@@ -69,6 +78,7 @@ export default function BookingRequests() {
                       </p>
                       <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                         <Badge variant="secondary">{onlineBookingServiceLabel(r.serviceType ?? "")}</Badge>
+                        {r.bookingSource && <Badge variant="outline" title={r.bookingCampaign ?? undefined}>{r.bookingSource}{r.bookingCampaign ? ` · ${r.bookingCampaign}` : ""}</Badge>}
                         {r.staffName && <span>with {r.staffName}</span>}
                         {r.price && Number(r.price) > 0 && <span>· estimate ${Number(r.price).toFixed(2)}</span>}
                         <span>· requested {when(r.createdAt)}</span>

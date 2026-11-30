@@ -615,6 +615,10 @@ export const appointments = mysqlTable("appointments", {
    * rather than "up to 6 online bookings".
    */
   bookedOnline: boolean("booked_online").default(false).notNull(),
+  /** Where an online booking came from, e.g. "Meta ad" (shared/bookingSource.ts). NULL for older and staff bookings. Migration 0179. */
+  bookingSource: varchar("booking_source", { length: 100 }),
+  /** The ad's utm_campaign, or the referring host for "Other". Migration 0179. */
+  bookingCampaign: varchar("booking_campaign", { length: 150 }),
   sessionId: varchar("session_id", { length: 64 }),
   recurringGroupId: varchar("recurring_group_id", { length: 64 }),
   /**
