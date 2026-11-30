@@ -29,6 +29,8 @@ export const SECTION_BY_NAMESPACE: Readonly<Record<string, StaffSection>> = {
   // Approving clients' online booking requests (27/11/2026).
   bookingRequests: "appointments",
   appointmentAddOns: "appointments",
+  // The late-cancellation fee (ticket 0109): charged from a cancelled booking.
+  cancellationFees: "appointments",
   bookingPricing: "appointments",
   waitlist: "appointments",
 

@@ -141,6 +141,8 @@ import { calendarAppointmentFromSearch, calendarDateFromSearch } from "@shared/c
 import { isOpenBookingRequest } from "@shared/bookingRequests";
 import { calendarTextLabel, calendarTextRange, canSendMassText } from "@shared/calendarMassText";
 import { StaffAvatar } from "@/components/StaffAvatar";
+import { LateFeeOption, LateFeePanel, useLateCancelFee } from "@/components/LateCancelFee";
+import { isLateCancellation } from "@shared/lateCancellation";
 import { PetAvatar } from "@/components/PetAvatar";
 import { petHoverFacts } from "@shared/petHoverProfile";
 import { BlockoutDialog, type BlockoutEditing } from "@/components/BlockoutDialog";
@@ -1545,9 +1547,12 @@ export default function Calendar() {
    * reasonably fear here is that it touches the whole booking — so the
    * sentence says what happens to the other dogs before anything moves.
    */
-  const [confirmNotComing, setConfirmNotComing] = useState<{ id: number; name: string; message: string } | null>(null);
+  const [confirmNotComing, setConfirmNotComing] = useState<{ id: number; name: string; message: string; scheduledStart?: Date | string } | null>(null);
+  /* Ticket 0109: the late-cancellation fee tick in the two cancel dialogs. */
+  const [chargeLateFee, setChargeLateFee] = useState(true);
+  const lateFee = useLateCancelFee();
   /** The whole booking, about to be cancelled in one action. */
-  const [confirmWholeCancel, setConfirmWholeCancel] = useState<{ id: number; message: string } | null>(null);
+  const [confirmWholeCancel, setConfirmWholeCancel] = useState<{ id: number; message: string; scheduledStart?: Date | string } | null>(null);
   /** The blockout being edited, or null when creating a new one. */
   const [blockoutEditing, setBlockoutEditing] = useState<BlockoutEditing | null>(null);
   const [blockoutDefaultDate, setBlockoutDefaultDate] = useState("");
@@ -6295,6 +6300,10 @@ export default function Calendar() {
                   * which is liveSiblings and so has already dropped the
                   * cancelled dogs — the ones needing "Put back on".
                   */}
+                {/* Ticket 0109: a cancelled or no-show booking can be charged the late-cancellation fee. */}
+                {isNotComing(editAppt) && (
+                  <LateFeePanel appointmentId={editAppt.id} />
+                )}
                 {(() => {
                   const sessionDogs = editAppt.sessionId ? (sessionMap.get(editAppt.sessionId) ?? []) : [];
                   if (sessionDogs.length < 2) return null;
@@ -6341,10 +6350,11 @@ export default function Calendar() {
                             type="button" variant="outline"
                             className="h-10 w-full border-red-200 text-sm font-semibold text-red-600 hover:bg-red-50 hover:text-red-700 dark:border-red-900/50 dark:text-red-400 dark:hover:bg-red-950/40 dark:hover:text-red-300"
                             disabled={cancelWholeBookingMutation.isPending}
-                            onClick={() => setConfirmWholeCancel({
+                            onClick={() => { setChargeLateFee(true); setConfirmWholeCancel({
                               id: editAppt.id,
                               message: describeWholeBookingCancellation(plan),
-                            })}
+                              scheduledStart: editAppt.scheduledStart,
+                            }); }}
                           >
                             Cancel the whole booking ({plan.cancel.length} dogs)
                           </Button>
@@ -6365,9 +6375,11 @@ export default function Calendar() {
                                 disabled={workflowMutation.isPending}
                                 onClick={() => {
                                   if (row.action === "remove") {
+                                    setChargeLateFee(true);
                                     setConfirmNotComing({
                                       id: row.id,
                                       name: row.name,
+                                      scheduledStart: editAppt.scheduledStart,
                                       message: describeRemoval(
                                         row.name,
                                         rows.filter(r => r.coming && r.id !== row.id).map(r => r.name),
@@ -7354,13 +7366,18 @@ export default function Calendar() {
             Each is recorded as a cancellation, so it stays on the dogs&rsquo; history and can be
             undone one at a time from here.
           </p>
+          <LateFeeOption scheduledStart={confirmWholeCancel?.scheduledStart} checked={chargeLateFee} onChange={setChargeLateFee} />
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setConfirmWholeCancel(null)}>Keep booked</Button>
             <Button
               disabled={cancelWholeBookingMutation.isPending}
               onClick={() => {
                 if (!confirmWholeCancel) return;
-                cancelWholeBookingMutation.mutate({ appointmentId: confirmWholeCancel.id });
+                const target = confirmWholeCancel;
+                const withFee = chargeLateFee && !!target.scheduledStart && isLateCancellation({ scheduledStart: target.scheduledStart });
+                cancelWholeBookingMutation.mutate({ appointmentId: target.id }, {
+                  onSuccess: () => { if (withFee) lateFee.charge(target.id); },
+                });
               }}
             >
               {cancelWholeBookingMutation.isPending ? "Cancelling..." : "Cancel the booking"}
@@ -7381,16 +7398,20 @@ export default function Calendar() {
           <p className="text-xs text-muted-foreground">
             It is recorded as a cancellation, so it stays on {confirmNotComing?.name}&rsquo;s history and can be undone from here.
           </p>
+          <LateFeeOption scheduledStart={confirmNotComing?.scheduledStart} checked={chargeLateFee} onChange={setChargeLateFee} />
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setConfirmNotComing(null)}>Keep booked</Button>
             <Button
               disabled={workflowMutation.isPending}
               onClick={() => {
                 if (!confirmNotComing) return;
+                const notComing = confirmNotComing;
+                const withFee = chargeLateFee && !!notComing.scheduledStart && isLateCancellation({ scheduledStart: notComing.scheduledStart });
                 workflowMutation.mutate(
-                  { appointmentId: confirmNotComing.id, newState: "cancelled" },
+                  { appointmentId: notComing.id, newState: "cancelled" },
                   {
                     onSuccess: () => {
+                      if (withFee) lateFee.charge(notComing.id);
                       setConfirmNotComing(null);
                       /*
                        * The dialog closes rather than staying open on a
