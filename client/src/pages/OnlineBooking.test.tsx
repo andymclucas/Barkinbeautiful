@@ -74,7 +74,14 @@ describe("Online booking: Powered by Groomigo", () => {
       // The white-lettered drawing, because the page is always dark.
       const logo = mark.querySelector("img");
       expect(logo?.getAttribute("src")).toBe(GROOMIGO_LOGO_ON_DARK);
-      expect(logo?.getAttribute("alt")).toBe("Groomigo");
+      // The link carries the name; the logo inside it is decorative.
+      expect(logo?.getAttribute("alt")).toBe("");
+      // Opens Groomigo's website in a new tab (Andy, 01/12/2026).
+      expect(mark.tagName).toBe("A");
+      expect(mark).toHaveAttribute("href", "https://groomigo.com.au/");
+      expect(mark).toHaveAttribute("target", "_blank");
+      expect(mark).toHaveAttribute("rel", "noopener noreferrer");
+      expect(mark).toHaveAccessibleName(/Powered by Groomigo/);
     }
     // One in the page header, one in the footer.
     expect(marks[0].closest("header")).not.toBeNull();

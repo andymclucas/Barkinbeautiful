@@ -3,6 +3,7 @@ import { useParams } from "wouter";
 import { Dog, Phone, CheckCircle2, Circle, Clock } from "lucide-react";
 import { getActiveTimeZone } from "@/lib/timezone";
 import { clientFacingStage, stepStatus, stageIcon, stageColourFor, GROOMING_STEPS } from "@shared/groomingStage";
+import { GROOMIGO_WEBSITE_URL } from "@shared/const";
 
 export default function PetTracker() {
   const params = useParams<{ token: string }>();
@@ -170,7 +171,8 @@ export default function PetTracker() {
         </div>
 
         <p className="text-center text-xs text-muted-foreground">
-          This page updates automatically every 30 seconds. Powered by Groomigo.
+          This page updates automatically every 30 seconds. Powered by{" "}
+          <a href={GROOMIGO_WEBSITE_URL} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-foreground">Groomigo</a>.
         </p>
       </div>
     </div>

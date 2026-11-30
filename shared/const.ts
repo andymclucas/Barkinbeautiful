@@ -16,3 +16,9 @@ export const NOT_ADMIN_ERR_MSG = 'You do not have required permission (10002)';
 // Always prefer the configured VITE_APP_URL. Read it via `getAppBaseUrl()` in
 // server/appUrl.ts, which logs loudly whenever it has to fall back to this.
 export const PRODUCTION_APP_URL = "https://staff.barkinbeautiful.com.au";
+
+/**
+ * Groomigo's own website. Every "Powered by Groomigo" links here, in a new
+ * tab so nobody loses the page they were on (Andy, 01/12/2026).
+ */
+export const GROOMIGO_WEBSITE_URL = "https://groomigo.com.au/";

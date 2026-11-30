@@ -28,6 +28,7 @@ import { usePublicBrandTheme } from "@/hooks/usePublicBrandTheme";
 import { SalonLogo } from "@/components/SalonLogo";
 import { salonName } from "@shared/salonBrand";
 import { GroomigoLogo } from "@/components/GroomigoLogo";
+import { GROOMIGO_WEBSITE_URL } from "@shared/const";
 import { bookingMetaPixelId, bookingPrivacyUrl } from "@shared/metaPixel";
 import { loadMetaPixel, trackMetaPixel } from "@/lib/metaPixel";
 import { readBookingTouch } from "@/lib/bookingTouch";
@@ -48,10 +49,17 @@ const ANY_GROOMER = "any";
 
 function PoweredByGroomigo({ className = "" }: { className?: string }) {
   return (
-    <div className={`flex flex-col gap-1 ${className}`} data-testid="powered-by-groomigo">
+    <a
+      href={GROOMIGO_WEBSITE_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="Powered by Groomigo (opens the Groomigo website in a new tab)"
+      className={`flex flex-col gap-1 rounded-md outline-none transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:ring-violet-200 ${className}`}
+      data-testid="powered-by-groomigo"
+    >
       <span className="text-[11px] font-medium uppercase tracking-[0.18em] text-violet-200/80">Powered by</span>
-      <GroomigoLogo tone="on-dark" height={64} />
-    </div>
+      <GroomigoLogo tone="on-dark" height={64} alt="" />
+    </a>
   );
 }
 export default function OnlineBooking({ previewMode = false }: { previewMode?: boolean }) {
