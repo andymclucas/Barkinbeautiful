@@ -37,6 +37,20 @@ export function mobileMatchKey(mobile: string): string {
   return mobile.replace(/\D/g, "").slice(-9);
 }
 
+/**
+ * Every way the same Australian mobile is stored once its non-digits are
+ * stripped. Matching the whole stripped number against these, rather than
+ * its last nine digits, keeps an overseas number that happens to end the
+ * same way (a UK +44 7412 345678) from matching an 0412 345 678.
+ */
+export function mobileStoredForms(mobile: string): string[] {
+  const key = mobileMatchKey(mobile);
+  return [`0${key}`, `61${key}`, `0061${key}`, key];
+}
+
+/** A code is honoured only this long after it was texted (the text says 15 minutes). */
+export const PHONE_CODE_LIFETIME_MS = 15 * 60 * 1000;
+
 /** International form for Twilio. */
 export function mobileToE164(mobile: string): string {
   return `+61${mobileMatchKey(mobile)}`;
@@ -45,6 +59,8 @@ export function mobileToE164(mobile: string): string {
 export type PhoneSignInCandidate = {
   id: number;
   tenantId: number;
+  /** clients.status. A blocked client cannot open a portal by phone. */
+  status?: string | null;
   firstName: string | null;
   lastName: string | null;
   portalAccountStatus: string;
@@ -55,15 +71,16 @@ export type PhoneSignInCandidate = {
 
 /**
  * Who a mobile may sign in as. Not a client whose portal staff revoked,
- * not a held client, and not one who replied STOP (Twilio would refuse
- * the text anyway).
+ * not a blocked client, not a held client, and not one who replied STOP
+ * (Twilio would refuse the text anyway). Lapsed and inactive clients are
+ * in: they are exactly who the ads are bringing back.
  */
 export function phoneSignInAccounts<T extends PhoneSignInCandidate>(
   candidates: readonly T[],
   isHeld: (c: T) => boolean,
 ): T[] {
   return candidates
-    .filter((c) => c.portalAccountStatus !== "revoked" && !c.smsOptedOutAt && !isHeld(c))
+    .filter((c) => c.portalAccountStatus !== "revoked" && c.status !== "blocked" && !c.smsOptedOutAt && !isHeld(c))
     .sort((a, b) => a.tenantId - b.tenantId || a.id - b.id);
 }
 
