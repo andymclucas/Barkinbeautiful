@@ -13600,7 +13600,7 @@ async function listRescheduleSlots(input: { tenantId: number; staffId: number; s
  * figure, which is the honest outcome: an invented number becomes a
  * figure somebody was quoted.
  */
-async function estimateOnlineBookingPriceFor(input: { tenantId: number; serviceType: string; weightKg?: number; sizeBand?: DogSizeBand | null }) {
+async function estimateOnlineBookingPriceFor(input: { tenantId: number; serviceType: string; weightKg?: number; sizeBand?: DogSizeBand | null; membershipTier?: string | null }) {
   const db = await getDb();
   if (!db) return null;
   try {
@@ -13622,6 +13622,7 @@ async function estimateOnlineBookingPriceFor(input: { tenantId: number; serviceT
       weightKg: input.weightKg,
       sizeBand: input.sizeBand,
       catalogue,
+      membershipTier: input.membershipTier,
     });
   } catch (err) {
     // A pricing failure must not lose the booking. No price is recoverable
@@ -13632,7 +13633,7 @@ async function estimateOnlineBookingPriceFor(input: { tenantId: number; serviceT
 }
 
 /** Just the figure, for the column on the appointment row. */
-async function onlineBookingPriceFor(input: { tenantId: number; serviceType: string; weightKg?: number; sizeBand?: DogSizeBand | null }) {
+async function onlineBookingPriceFor(input: { tenantId: number; serviceType: string; weightKg?: number; sizeBand?: DogSizeBand | null; membershipTier?: string | null }) {
   const estimate = await estimateOnlineBookingPriceFor(input);
   return estimate?.known ? estimate.price : null;
 }
@@ -16725,6 +16726,20 @@ async function loadPortalBookingOptions(db: any, tenantId: number, clientId: num
     for (const row of listed) onAnyPlan.add(row.petId);
   }
 
+  /*
+   * Each dog's own active membership tier, so a member is quoted their rate
+   * rather than the New Client one (ticket 0111). The same per-dog rule the
+   * staff booking form uses (bookingPricing.forPets): "Only actual members
+   * get Bronze, everyone else pays Casual" (Andy, 13/10/2026).
+   */
+  const tierRows: Array<{ petId: number | null; tier: string }> = petIds.length
+    ? await db.select({ petId: memberships.petId, tier: memberships.tier }).from(memberships).where(and(
+      eq(memberships.tenantId, tenantId), inArray(memberships.petId, petIds), eq(memberships.status, "active"),
+    ))
+    : [];
+  const tierByPet = new Map<number, string>();
+  for (const r of tierRows) if (r.petId !== null) tierByPet.set(r.petId, r.tier);
+
   const dogs = petRows.map((p) => {
     const plan = (coverage.membershipByPetId as Record<number, { serviceType: string } | undefined>)[p.id];
     const planState: PlanState = plan ? "covered" : onAnyPlan.has(p.id) ? "on_plan_not_usable" : "none";
@@ -16736,6 +16751,7 @@ async function loadPortalBookingOptions(db: any, tenantId: number, clientId: num
       sizeBand: p.sizeBand ?? null,
       planState,
       memberService: plan ? memberServiceFor(plan.serviceType) : null,
+      membershipTier: tierByPet.get(p.id) ?? null,
     };
   });
 
@@ -16750,7 +16766,7 @@ async function loadPortalBookingOptions(db: any, tenantId: number, clientId: num
         serviceType,
         label: PORTAL_BOOKING_SERVICE_LABELS[serviceType],
         minutes: ONLINE_SERVICE_MINUTES[serviceType] ?? 60,
-        price: dog.planState === "covered" ? "0.00" : await onlineBookingPriceFor({ tenantId, serviceType, weightKg: dog.weightKg ?? undefined, sizeBand: dog.sizeBand }),
+        price: dog.planState === "covered" ? "0.00" : await onlineBookingPriceFor({ tenantId, serviceType, weightKg: dog.weightKg ?? undefined, sizeBand: dog.sizeBand, membershipTier: dog.membershipTier }),
       })),
     ),
   })));
@@ -18515,7 +18531,8 @@ const clientPortalRouter = router({
       // A member's groom is priced by the shared coverage rule, which
       // answers $0 for a covered dog (membershipBookingCoverage.test.ts).
       const coverage = await getAppointmentMembershipCoverage(db, tenantId, clientId, [pet.id], decision.serviceType);
-      const estimate = await onlineBookingPriceFor({ tenantId, serviceType: decision.serviceType, weightKg: pet.weightKg ?? undefined, sizeBand: pet.sizeBand });
+      // The dog's own tier, as quoted on the booking screen (ticket 0111).
+      const estimate = await onlineBookingPriceFor({ tenantId, serviceType: decision.serviceType, weightKg: pet.weightKg ?? undefined, sizeBand: pet.sizeBand, membershipTier: pet.membershipTier });
       const price = priceForCoveredAppointment(coverage.fullyCovered, estimate) ?? null;
       const notes = [input.notes?.trim(), "Booked by the client in the portal."].filter(Boolean).join("\n");
       const [result] = await db.insert(appointments).values({
