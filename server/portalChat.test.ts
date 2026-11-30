@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  answerPortalMessage, isJustAcknowledgement, requiresHuman, unreadForClient, unreadForStaff,
+  answerPortalMessage, isJustAcknowledgement, PORTAL_HANDOFF_LINE, portalHandoffLine, portalNextOpening, requiresHuman, unreadForClient, unreadForStaff,
   type PortalChatFacts,
 } from "../shared/portalChat";
 
@@ -165,5 +165,49 @@ describe("isJustAcknowledgement (Andy, 24/11/2026: no handoff reply to a thank-y
     "",
   ])("still hands %j to the team", (message) => {
     expect(isJustAcknowledgement(message)).toBe(false);
+  });
+});
+
+describe("after-hours handoff (ticket 0113)", () => {
+  // Brisbane is UTC+10. 01/12/2026 is a Tuesday.
+  const at = (iso: string) => new Date(iso);
+  const tue1005 = at("2026-12-01T00:05:00Z"); // Tue 10:05am, open
+  const tue0535 = at("2026-11-30T19:35:00Z"); // Tue 5:35am, before opening
+  const tue1730 = at("2026-12-01T07:30:00Z"); // Tue 5:30pm, after closing
+  const fri1800 = at("2026-12-04T08:00:00Z"); // Fri 6pm
+  const sun1000 = at("2026-12-06T00:00:00Z"); // Sun 10am
+
+  it("is the usual line while the team is in", () => {
+    expect(portalNextOpening(tue1005)).toBeNull();
+    expect(portalHandoffLine(tue1005)).toBe(PORTAL_HANDOFF_LINE);
+  });
+
+  it("says when the team is back, in Andy's wording", () => {
+    expect(portalHandoffLine(tue0535)).toBe("Thanks, I've passed this to the team. We're closed right now, so someone will reply after we open at 7:30am today.");
+    expect(portalNextOpening(tue1730)).toBe("at 7:30am tomorrow");
+    expect(portalNextOpening(fri1800)).toBe("at 7:30am on Tuesday");
+    expect(portalNextOpening(sun1000)).toBe("at 7:30am on Tuesday");
+  });
+
+  it("drops the leading Thanks when it follows another sentence", () => {
+    expect(portalHandoffLine(fri1800, { embedded: true })).toBe("I've passed this to the team. We're closed right now, so someone will reply after we open at 7:30am on Tuesday.");
+  });
+
+  it("is what a handed-off chat message gets out of hours", () => {
+    const r = answerPortalMessage("can I get a refund", facts, sun1000);
+    expect(r.handedOff).toBe(true);
+    expect(r.body).toContain("after we open at 7:30am on Tuesday");
+    expect(answerPortalMessage("can I get a refund", facts, tue1005).body).toBe(PORTAL_HANDOFF_LINE);
+  });
+
+  it("leaves automatic answers alone out of hours", () => {
+    const r = answerPortalMessage("when is my next appointment", facts, sun1000);
+    expect(r.handedOff).toBe(false);
+    expect(r.body).not.toContain("closed");
+  });
+
+  it("treats 5pm as closed and 7:30am as open", () => {
+    expect(portalNextOpening(at("2026-12-01T07:00:00Z"))).toBe("at 7:30am tomorrow");
+    expect(portalNextOpening(at("2026-11-30T21:30:00Z"))).toBeNull();
   });
 });

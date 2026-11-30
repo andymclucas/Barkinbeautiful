@@ -53,6 +53,61 @@ export type PortalChatIntent =
 const HANDOFF =
   "I've passed this to the team — someone from the salon will message you here as soon as they're available.";
 
+/**
+ * When the team answers portal messages (ticket 0113, Andy 01/12/2026:
+ * "Tue to Fri, 7:30am to 5pm"). Brisbane time, which has no daylight
+ * saving. Days are 0 = Sunday.
+ */
+export const PORTAL_REPLY_HOURS = { weekdays: [2, 3, 4, 5], openMinutes: 7 * 60 + 30, closeMinutes: 17 * 60 } as const;
+
+const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+function brisbaneClock(now: Date): { weekday: number; minutes: number } {
+  const shifted = new Date(now.getTime() + 10 * 3600000);
+  return { weekday: shifted.getUTCDay(), minutes: shifted.getUTCHours() * 60 + shifted.getUTCMinutes() };
+}
+
+function clockLabel(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}${m ? `:${String(m).padStart(2, "0")}` : ""}${h < 12 ? "am" : "pm"}`;
+}
+
+/**
+ * When the team is next in, as words: null while they are in now,
+ * otherwise "at 7:30am today", "at 7:30am tomorrow" or "at 7:30am on
+ * Tuesday".
+ */
+export function portalNextOpening(now: Date): string | null {
+  const { weekdays, openMinutes, closeMinutes } = PORTAL_REPLY_HOURS;
+  const { weekday, minutes } = brisbaneClock(now);
+  const openToday = (weekdays as readonly number[]).includes(weekday);
+  if (openToday && minutes >= openMinutes && minutes < closeMinutes) return null;
+  const at = `at ${clockLabel(openMinutes)}`;
+  if (openToday && minutes < openMinutes) return `${at} today`;
+  for (let ahead = 1; ahead <= 7; ahead++) {
+    const day = (weekday + ahead) % 7;
+    if ((weekdays as readonly number[]).includes(day)) return ahead === 1 ? `${at} tomorrow` : `${at} on ${WEEKDAY_NAMES[day]}`;
+  }
+  return null;
+}
+
+/**
+ * The handoff line for this moment. In hours it is the usual one. Out of
+ * hours it says the salon is closed and when someone will reply, so a
+ * client writing at 5:35am is not left waiting on "as soon as they're
+ * available" (Lauren, 01/12/2026). Andy chose the wording on 01/12/2026.
+ * `embedded` drops the leading "Thanks," when the line follows another
+ * sentence.
+ */
+export function portalHandoffLine(now: Date, options: { embedded?: boolean } = {}): string {
+  const next = portalNextOpening(now);
+  if (!next) return HANDOFF;
+  const line = `I've passed this to the team. We're closed right now, so someone will reply after we open ${next}.`;
+  return options.embedded ? line : `Thanks, ${line}`;
+}
+
 /** Anything in here is never answered automatically, whatever else matched. */
 const ALWAYS_HUMAN = [
   // money
@@ -116,10 +171,10 @@ export function isJustAcknowledgement(message: string): boolean {
   return words.every((w) => ACK_WORDS.has(w));
 }
 
-export function answerPortalMessage(message: string, facts: PortalChatFacts): PortalChatReply {
+export function answerPortalMessage(message: string, facts: PortalChatFacts, now: Date = new Date()): PortalChatReply {
   const text = message.toLowerCase().trim();
   const handoff = (intent: PortalChatIntent = "needs_human"): PortalChatReply => ({
-    body: HANDOFF, handedOff: true, intent,
+    body: portalHandoffLine(now), handedOff: true, intent,
   });
 
   if (!text) return handoff();
@@ -138,7 +193,7 @@ export function answerPortalMessage(message: string, facts: PortalChatFacts): Po
     const appt = facts.nextAppointment;
     if (!appt) {
       return {
-        body: `I can't see an upcoming visit booked for you at the moment. ${HANDOFF}`,
+        body: `I can't see an upcoming visit booked for you at the moment. ${portalHandoffLine(now, { embedded: true })}`,
         handedOff: true, intent: "next_appointment",
       };
     }
@@ -169,7 +224,7 @@ export function answerPortalMessage(message: string, facts: PortalChatFacts): Po
   if (has(text, ["membership", "member ship", "my plan", "subscription"])) {
     if (!facts.membershipNames.length) {
       return {
-        body: `I can't see an active membership on your account. ${HANDOFF}`,
+        body: `I can't see an active membership on your account. ${portalHandoffLine(now, { embedded: true })}`,
         handedOff: true, intent: "membership",
       };
     }
