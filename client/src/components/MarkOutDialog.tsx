@@ -2,6 +2,8 @@ import { AlertTriangle } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { SplitPaymentPanel } from "@/components/SplitPaymentPanel";
 import { markOutButton } from "@shared/markOutButton";
+import { toast } from "sonner";
+import { getActiveTimeZone } from "@/lib/timezone";
 
 /**
  * The board's "Mark as Out?" question, with the till in it.
@@ -27,6 +29,24 @@ export function MarkOutDialog({ appointmentId, petName, onCancel, onConfirm }: {
   const { data } = trpc.payments.forBooking.useQuery({ appointmentId });
   const own = data?.appointments.find((row) => row.appointmentId === appointmentId);
   const button = markOutButton(own ? own.outstanding : undefined, own ? own.total : undefined);
+  /*
+   * Ticket 0109 (Andy, 30/11/2026: "Suggest at pickup"): daycare after the
+   * 4-hour session, $10 an hour per dog, offered here before payment so it
+   * lands in what is owing. Staff leave it off when the groomer ran behind.
+   */
+  const utils = trpc.useUtils();
+  const daycare = trpc.appointmentAddOns.daycareOverstay.useQuery({ appointmentId });
+  const addDaycare = trpc.appointmentAddOns.addDaycareOverstay.useMutation({
+    onSuccess: (r) => {
+      toast.success(`Daycare added: $${Number(r.amount).toFixed(2)}`);
+      void utils.payments.forBooking.invalidate();
+      void utils.appointmentAddOns.daycareOverstay.invalidate();
+      void utils.appointmentAddOns.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const d = daycare.data;
+  const sessionEnded = d ? new Date(d.sessionEndedAt).toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit", timeZone: getActiveTimeZone() }) : "";
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={onCancel}>
@@ -47,6 +67,23 @@ export function MarkOutDialog({ appointmentId, petName, onCancel, onConfirm }: {
             Take payment here if it has not been taken yet, then mark the dog as picked up.
           </p>
         </div>
+
+        {d && d.available && (
+          d.already ? (
+            <p className="rounded-lg bg-muted/60 p-2 text-xs">Daycare after the 4-hour session is on this booking.</p>
+          ) : (
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-800 dark:bg-amber-950/40">
+              <span className="text-xs">The 4-hour session ended at {sessionEnded}. {d.label}: ${Number(d.amount).toFixed(2)} ($10 an hour). Leave it off if the groomer ran behind.</span>
+              <button
+                className="shrink-0 rounded-lg border bg-card px-3 py-1.5 text-xs font-semibold hover:bg-muted"
+                disabled={addDaycare.isPending}
+                onClick={() => addDaycare.mutate({ appointmentId })}
+              >
+                {addDaycare.isPending ? "Adding..." : `Add $${Number(d.amount).toFixed(2)}`}
+              </button>
+            </div>
+          )
+        )}
 
         <SplitPaymentPanel appointmentId={appointmentId} />
 
