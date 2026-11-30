@@ -1,4 +1,6 @@
 import { clientVisitDates, BRISBANE_TIME_ZONE } from "@shared/clientVisitDates";
+import { LateFeeOption, useLateCancelFee } from "@/components/LateCancelFee";
+import { isLateCancellation } from "@shared/lateCancellation";
 import { TextClientLink } from "@/components/TextClientLink";
 import { describeDeclineHistory } from "@shared/declineHistory";
 import { usualGroomerChangeQuestion } from "@shared/usualGroomerChange";
@@ -446,7 +448,10 @@ export default function ClientDetail() {
   // window.confirm — the same shape the calendar's Delete booking uses.
   const [confirmDeleteAppt, setConfirmDeleteAppt] = useState<{ id: number; label: string; petName: string | null; companions: string } | null>(null);
   const [confirmCancelAll, setConfirmCancelAll] = useState(false);
-  const [confirmCancelAppt, setConfirmCancelAppt] = useState<{ id: number; label: string; petName: string | null; together: string; togetherCount: number } | null>(null);
+  const [confirmCancelAppt, setConfirmCancelAppt] = useState<{ id: number; label: string; petName: string | null; together: string; togetherCount: number; scheduledStart?: Date | string } | null>(null);
+  /* Ticket 0109: the late-cancellation fee tick. */
+  const [chargeLateFee, setChargeLateFee] = useState(true);
+  const lateFee = useLateCancelFee();
   /*
    * Andy, 04/11/2026: "Add feature to be able to delete clients - just
    * in case there are duplicates etc." Owner-only and refuses the
@@ -2792,8 +2797,10 @@ export default function ClientDetail() {
                                 const together = appointments.filter(o => o.id !== a.id
                                   && new Date(o.scheduledStart).getTime() === new Date(a.scheduledStart).getTime()
                                   && canCancelFromClientPage({ scheduledStart: o.scheduledStart, status: o.status, workflowState: o.workflowState }, new Date()));
+                                setChargeLateFee(true);
                                 setConfirmCancelAppt({
                                 id: a.id,
+                                scheduledStart: a.scheduledStart,
                                 petName: a.petName,
                                 together: joinNames(together.map(o => o.petName)),
                                 togetherCount: together.length,
@@ -3733,13 +3740,19 @@ export default function ClientDetail() {
               ? " Cancelling the dogs together sends one text. Cancelling them one at a time sends one for each."
               : null}
           </p>
+          <LateFeeOption scheduledStart={confirmCancelAppt?.scheduledStart} checked={chargeLateFee} onChange={setChargeLateFee} />
           <DialogFooter className="flex-wrap gap-2">
             <Button variant="outline" onClick={() => setConfirmCancelAppt(null)}>Keep booked</Button>
             {(confirmCancelAppt?.togetherCount ?? 0) > 0 && (
               <Button
                 variant="outline"
                 disabled={cancelAppointment.isPending || cancelWholeBooking.isPending}
-                onClick={() => confirmCancelAppt && cancelAppointment.mutate({ appointmentId: confirmCancelAppt.id, newState: "cancelled" })}
+                onClick={() => {
+                  if (!confirmCancelAppt) return;
+                  const target = confirmCancelAppt;
+                  const withFee = chargeLateFee && !!target.scheduledStart && isLateCancellation({ scheduledStart: target.scheduledStart });
+                  cancelAppointment.mutate({ appointmentId: target.id, newState: "cancelled" }, { onSuccess: () => { if (withFee) lateFee.charge(target.id); } });
+                }}
               >
                 Just {confirmCancelAppt?.petName ?? "this dog"}
               </Button>
@@ -3748,8 +3761,11 @@ export default function ClientDetail() {
               disabled={cancelAppointment.isPending || cancelWholeBooking.isPending}
               onClick={() => {
                 if (!confirmCancelAppt) return;
-                if (confirmCancelAppt.togetherCount > 0) cancelWholeBooking.mutate({ appointmentId: confirmCancelAppt.id });
-                else cancelAppointment.mutate({ appointmentId: confirmCancelAppt.id, newState: "cancelled" });
+                const target = confirmCancelAppt;
+                const withFee = chargeLateFee && !!target.scheduledStart && isLateCancellation({ scheduledStart: target.scheduledStart });
+                const after = { onSuccess: () => { if (withFee) lateFee.charge(target.id); } };
+                if (target.togetherCount > 0) cancelWholeBooking.mutate({ appointmentId: target.id }, after);
+                else cancelAppointment.mutate({ appointmentId: target.id, newState: "cancelled" }, after);
               }}
             >
               {cancelAppointment.isPending || cancelWholeBooking.isPending

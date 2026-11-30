@@ -287,6 +287,8 @@ import { newClientFormRouter } from "./routers/newClientForm";
 import { clientPhotosRouter } from "./routers/clientPhotos";
 import { waitlistRouter } from "./routers/waitlist";
 import { portalPhoneSignInRouter } from "./routers/portalPhoneSignIn";
+import { cancellationFeesRouter } from "./routers/cancellationFees";
+import { isLateCancellation, lateCancellationFee, lateCancellationWarning } from "../shared/lateCancellation";
 import { bookingTouchSchema } from "../shared/bookingSource";
 import { bookingSourceFor } from "./bookingSourceHosts";
 import {
@@ -18174,7 +18176,12 @@ const clientPortalRouter = router({
     }),
 
   cancelAppointment: publicProcedure
-    .input(z.object({ token: z.string().optional(), appointmentId: z.number() }))
+    .input(z.object({
+      token: z.string().optional(),
+      appointmentId: z.number(),
+      /** The client saw the under-24-hours warning and confirmed (ticket 0109). */
+      acceptLateFee: z.boolean().optional(),
+    }))
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
@@ -18195,8 +18202,23 @@ const clientPortalRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "This appointment has already started or passed." });
       }
 
-      await db.update(appointments).set({ status: "cancelled", workflowState: "cancelled" }).where(eq(appointments.id, appt.id));
-      return { success: true };
+      /*
+       * Ticket 0109 (Andy, 30/11/2026: "Warn, then allow"). Inside 24 hours
+       * the full fee applies under the service agreement: the client must
+       * have seen that and confirmed, and staff find it noted on the
+       * booking, where the calendar offers the fee.
+       */
+      const late = isLateCancellation({ scheduledStart: appt.scheduledStart });
+      if (late && !input.acceptLateFee) {
+        const [priced] = await db.select({ price: appointments.price }).from(appointments).where(eq(appointments.id, appt.id)).limit(1);
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: lateCancellationWarning(lateCancellationFee([priced?.price])) });
+      }
+      const lateNote = "Cancelled by the client in the portal with less than 24 hours' notice. The late-cancellation fee applies: charge it from this booking on the calendar.";
+      await db.update(appointments).set({
+        status: "cancelled", workflowState: "cancelled",
+        ...(late ? { notes: sql`CONCAT_WS('\n', NULLIF(${appointments.notes}, ''), ${lateNote})` } : {}),
+      }).where(eq(appointments.id, appt.id));
+      return { success: true, late };
     }),
 
   listAvailableSlots: publicProcedure.input(z.object({ tenantId: z.number().default(1), staffId: z.number(), serviceType: z.string(), petWeightKg: z.coerce.number().optional(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), excludeAppointmentId: z.number() })).query(async ({ input }) => {
@@ -18990,6 +19012,8 @@ export const appRouter = router({
   bookingPricing: bookingPricingRouter,
   // Portal sign-in by a code texted to the client's mobile (ticket 0108).
   portalPhoneSignIn: portalPhoneSignInRouter,
+  // The late-cancellation fee (ticket 0109).
+  cancellationFees: cancellationFeesRouter,
 });
 
 export type AppRouter = typeof appRouter;

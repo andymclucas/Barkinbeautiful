@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { isLateCancellation, lateCancellationWarning } from "@shared/lateCancellation";
 import { PortalInstallTip } from "@/components/PortalInstallTip";
 import { PortalSignInLinkForm } from "@/components/PortalSignInLinkForm";
 import { useLocation, useParams } from "wouter";
@@ -1317,12 +1318,16 @@ export default function ClientPortal() {
     <DialogContent className="sm:max-w-sm">
       <DialogHeader><DialogTitle>Cancel this appointment?</DialogTitle></DialogHeader>
       {cancelTarget && <p className="text-sm text-muted-foreground py-2">{cancelTarget.petName}'s {(SERVICE_LABELS[cancelTarget.serviceType] ?? cancelTarget.serviceType).toLowerCase()} on {portalDateTime(cancelTarget.scheduledStart)} will be cancelled. This can't be undone from here — call the salon if you'd like to rebook.</p>}
+      {/* Ticket 0109: inside 24 hours the full fee applies (service agreement). */}
+      {cancelTarget && isLateCancellation({ scheduledStart: cancelTarget.scheduledStart }) && (
+        <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-800 dark:bg-amber-950/40">{lateCancellationWarning(null)}</p>
+      )}
       <DialogFooter>
         <Button variant="outline" onClick={() => setCancelTarget(null)}>Keep appointment</Button>
         <Button
           variant="destructive"
           disabled={cancelMutation.isPending}
-          onClick={() => cancelTarget && cancelMutation.mutate({ token, appointmentId: cancelTarget.id })}
+          onClick={() => cancelTarget && cancelMutation.mutate({ token, appointmentId: cancelTarget.id, acceptLateFee: isLateCancellation({ scheduledStart: cancelTarget.scheduledStart }) })}
         >
           {cancelMutation.isPending ? "Cancelling…" : "Yes, cancel it"}
         </Button>

@@ -687,7 +687,10 @@ describe("tRPC procedure surface", () => {
     // in PUBLIC.
     // 479 since 30/11/2026: bookingRequests.sourceSummary, where online
     // bookings came from. protectedProcedure, like the rest of that router.
-    expect(surface).toHaveLength(479);
+    // 481 since 30/11/2026: cancellationFees.status and charge, the
+    // late-cancellation fee (ticket 0109). protectedProcedure: money is the
+    // front desk's call, not a restricted groomer's.
+    expect(surface).toHaveLength(481);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 

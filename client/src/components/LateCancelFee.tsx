@@ -1,0 +1,70 @@
+import { toast } from "sonner";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import { isLateCancellation } from "@shared/lateCancellation";
+
+/**
+ * The late-cancellation fee on the staff screens (ticket 0109, Andy
+ * 30/11/2026: "Staff tick, then bill"). The server does the charging
+ * (server/routers/cancellationFees.ts); these are the two ways in.
+ */
+
+/** Charge the fee for a booking that has just been cancelled, with a toast either way. */
+export function useLateCancelFee() {
+  const utils = trpc.useUtils();
+  const charge = trpc.cancellationFees.charge.useMutation({
+    onSuccess: (r) => {
+      if (r.charged) toast.success(r.message);
+      else toast.message(r.message, { duration: 12000 });
+      void utils.cancellationFees.status.invalidate();
+    },
+    onError: (e) => toast.error(`Late-cancellation fee not charged: ${e.message}`),
+  });
+  return { charge: (appointmentId: number) => charge.mutate({ appointmentId }), pending: charge.isPending };
+}
+
+/**
+ * The tick in a cancel dialog. Shown only inside 24 hours; ticked by
+ * default there, and unticked by staff for a genuine emergency.
+ */
+export function LateFeeOption({ scheduledStart, checked, onChange }: {
+  scheduledStart: Date | string | null | undefined;
+  checked: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  if (!scheduledStart || !isLateCancellation({ scheduledStart })) return null;
+  return (
+    <label className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-sm dark:border-amber-800 dark:bg-amber-950/40">
+      <input type="checkbox" className="mt-0.5 h-4 w-4" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span>
+        <span className="font-medium">Charge the late-cancellation fee</span>
+        <span className="block text-xs text-muted-foreground">Less than 24 hours&rsquo; notice, so the full booked price applies under the service agreement. Charged to their saved card, or invoiced to their portal. Untick for a genuine emergency.</span>
+      </span>
+    </label>
+  );
+}
+
+/**
+ * On a booking that is already cancelled or a no-show: charge the fee, or
+ * say it was charged. Covers portal cancellations and no-shows marked on
+ * the board, which have no dialog of their own.
+ */
+export function LateFeePanel({ appointmentId }: { appointmentId: number }) {
+  const status = trpc.cancellationFees.status.useQuery({ appointmentId });
+  const { charge, pending } = useLateCancelFee();
+  const s = status.data;
+  if (!s) return null;
+  if (s.charged) {
+    return <p className="rounded-lg bg-muted/60 p-2 text-xs">Late-cancellation fee {s.charged.invoiceNumber}: ${Number(s.charged.total).toFixed(2)}, {s.charged.status === "paid" ? "paid" : "waiting for the client to pay"}.</p>;
+  }
+  if (!s.fee) return null;
+  return (
+    <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm dark:border-amber-800 dark:bg-amber-950/40">
+      <span className="text-xs">Cancelled late or a no-show? The full ${Number(s.fee).toFixed(2)} can be charged{s.hasCard ? " to their saved card" : " as an invoice in their portal"}.</span>
+      <Button size="sm" variant="outline" disabled={pending}
+        onClick={() => { if (confirm(`Charge the $${Number(s.fee).toFixed(2)} late-cancellation fee?`)) charge(appointmentId); }}>
+        {pending ? "Charging..." : "Charge fee"}
+      </Button>
+    </div>
+  );
+}

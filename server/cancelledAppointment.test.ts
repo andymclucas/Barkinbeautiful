@@ -113,8 +113,10 @@ describe("the rule has one copy", () => {
     // cancelled, because a cancelled dog was not being counted in its
     // groomer's day and so "arrives" wherever it is put back.
     expect(calendar.split("isCancelledAppointment(").length - 1).toBe(11);
-    // The stack picker's list asks the wider "not coming" question, once.
-    expect(calendar.split("isNotComing(").length - 1).toBe(1);
+    // The wider "not coming" question, twice: the stack picker's list, and
+    // (30/11/2026, ticket 0109) whether a booking can be charged the
+    // late-cancellation fee.
+    expect(calendar.split("isNotComing(").length - 1).toBe(2);
     expect(calendar).toContain("preservesOriginalSchedule(editAppt, editForm.workflowState)");
   });
 });
