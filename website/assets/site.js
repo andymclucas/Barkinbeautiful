@@ -24,6 +24,12 @@
     });
   }
 
+  // Looping product videos play muted on their own. For people who ask for
+  // reduced motion they stay paused on their poster, with controls to start.
+  document.querySelectorAll("video[data-loop]").forEach(function (v) {
+    if (reduce) { v.removeAttribute("autoplay"); v.pause(); v.controls = true; }
+  });
+
   // Close the phone menu after a link in it is chosen.
   document.querySelectorAll(".menu-panel a").forEach(function (a) {
     a.addEventListener("click", function () {
