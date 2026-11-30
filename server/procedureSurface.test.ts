@@ -675,7 +675,9 @@ describe("tRPC procedure surface", () => {
     // list under Close the salon. adminProcedure, like closeSalon.
     // 475 since 27/11/2026: bookingRequests.list and approve, the online
     // booking request inbox. protectedProcedure (owners and admins).
-    expect(surface).toHaveLength(475);
+    // 476 since 30/11/2026: staff.onlineBookingRoster, the per-person
+    // online booking cards on the Staff page. protectedProcedure.
+    expect(surface).toHaveLength(476);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 

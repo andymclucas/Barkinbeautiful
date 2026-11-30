@@ -15,6 +15,7 @@ import { Separator } from "@/components/ui/separator";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 import { StaffAvatar } from "@/components/StaffAvatar";
+import { StaffOnlineBookingCards } from "@/components/StaffOnlineBookingCards";
 import { BlockoutDialog, type BlockoutEditing } from "@/components/BlockoutDialog";
 import { blockoutDateKey, todayDateKey, addDaysToDateKey, blockoutIsPast } from "@shared/staffBlockouts";
 import { StaffAdminRightsDialog, type StaffRightsTarget } from "@/components/StaffAdminRightsDialog";
@@ -128,7 +129,7 @@ function OnlineBookingControls() {
       <div><Label>Slot interval (minutes)</Label><Input className="mt-1 bg-card" type="number" min="15" step="15" value={form.slotMinutes} onChange={e => setForm(p => ({ ...p, slotMinutes: e.target.value }))} /></div>
       <div><Label>Minimum notice (hours)</Label><Input className="mt-1 bg-card" type="number" min="0" value={form.leadHours} onChange={e => setForm(p => ({ ...p, leadHours: e.target.value }))} /></div>
     </div>
-    <div className="mt-4 flex items-center justify-between gap-3"><p className="text-xs text-muted-foreground">Set each groomer’s profile, services and capacity in their Staff profile before switching public booking on.</p><Button size="sm" onClick={() => save.mutate({ onlineBookingEnabled: form.enabled, membershipSignupEnabled: form.membershipSignup, waitlistSignupEnabled: form.waitlistSignup, onlineBathOnlyDailyLimit: Math.max(0, Number(form.bathLimit) || 0), onlineBathCapacityPerSlot: Math.max(1, Number(form.bathCapacity) || 1), onlineBookingSlotMinutes: Math.max(15, Number(form.slotMinutes) || 30), onlineBookingLeadHours: Math.max(0, Number(form.leadHours) || 0) })} disabled={save.isPending}>{save.isPending ? "Saving…" : "Save controls"}</Button></div>
+    <div className="mt-4 flex items-center justify-between gap-3"><p className="text-xs text-muted-foreground">Set each person’s online booking below before switching public booking on.</p><Button size="sm" onClick={() => save.mutate({ onlineBookingEnabled: form.enabled, membershipSignupEnabled: form.membershipSignup, waitlistSignupEnabled: form.waitlistSignup, onlineBathOnlyDailyLimit: Math.max(0, Number(form.bathLimit) || 0), onlineBathCapacityPerSlot: Math.max(1, Number(form.bathCapacity) || 1), onlineBookingSlotMinutes: Math.max(15, Number(form.slotMinutes) || 30), onlineBookingLeadHours: Math.max(0, Number(form.leadHours) || 0) })} disabled={save.isPending}>{save.isPending ? "Saving…" : "Save controls"}</Button></div>
   </section>;
 }
 
@@ -1083,6 +1084,7 @@ export default function Staff() {
 
         <TabsContent value="booking" className="mt-4">
           <OnlineBookingControls />
+          <div className="mt-6"><StaffOnlineBookingCards /></div>
         </TabsContent>
 
         <TabsContent value="blockout" className="mt-4">
