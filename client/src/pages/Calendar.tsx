@@ -141,6 +141,8 @@ import { calendarAppointmentFromSearch, calendarDateFromSearch } from "@shared/c
 import { isOpenBookingRequest } from "@shared/bookingRequests";
 import { calendarTextLabel, calendarTextRange, canSendMassText } from "@shared/calendarMassText";
 import { StaffAvatar } from "@/components/StaffAvatar";
+import { PetAvatar } from "@/components/PetAvatar";
+import { petHoverFacts } from "@shared/petHoverProfile";
 import { BlockoutDialog, type BlockoutEditing } from "@/components/BlockoutDialog";
 import { BookingPetPricing, type StagedAddOn } from "@/components/BookingPetPricing";
 import { NewClientQuickAdd } from "@/components/NewClientQuickAdd";
@@ -420,6 +422,9 @@ type Appt = {
   clientEmail?: string | null;
   petName: string | null;
   petBreed: string | null;
+  petWeightKg?: string | null;
+  petDateOfBirth?: Date | string | null;
+  petGender?: string | null;
   /** Who usually grooms this dog (pets.preferred_groomer_id). */
   petPreferredGroomerId?: number | null;
   /** The dog's shorthand codes, as stored: "✂5f, SENSITIVE". */
@@ -825,8 +830,19 @@ function ApptBlock({
     <Tooltip delayDuration={600}>
       <TooltipTrigger asChild>{block}</TooltipTrigger>
       <TooltipContent side="right" className="max-w-[260px] text-xs space-y-1 p-3">
-        <div className="font-semibold text-sm">{sharedAppointmentLabel}</div>
-        {appt.petBreed && <div className="text-muted-foreground">{appt.petBreed}</div>}
+        {/* Andy, 30/11/2026: "On hover, show the dog profile including
+            profile picture." The same photo the board shows, larger. */}
+        <div className="flex items-center gap-2.5">
+          <PetAvatar petId={appt.petId} petName={appt.petName} className="h-14 w-14 text-base" />
+          <div className="min-w-0">
+            <div className="font-semibold text-sm">{sharedAppointmentLabel}</div>
+            {appt.petBreed && <div className="text-muted-foreground">{appt.petBreed}</div>}
+            {(() => {
+              const facts = petHoverFacts({ weightKg: appt.petWeightKg, dateOfBirth: appt.petDateOfBirth, gender: appt.petGender });
+              return facts.length > 0 ? <div className="text-muted-foreground">{facts.join(" · ")}</div> : null;
+            })()}
+          </div>
+        </div>
         {/*
           * Andy, 04/11/2026: "Any important codes and notes need to show
           * on hover."
