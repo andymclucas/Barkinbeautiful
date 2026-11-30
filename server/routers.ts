@@ -16531,9 +16531,18 @@ async function buildClientPortalPayload(db: any, access: {
       salon: { name: access.salonName, phone: access.salonPhone, email: access.salonEmail },
       client: { firstName: access.clientFirstName, lastName: access.clientLastName, email: access.clientEmail, phone: access.clientPhone, address: access.clientAddress ?? null },
       pets: [], appointments: [], memberships: [], groomingCards: [],
-      storeCreditBalance: "0.00", invoices: [], payments: [],
+      storeCreditBalance: "0.00", invoices: [], payments: [], completedGrooms: 0,
     };
   }
+
+  // Every finished groom, for the member tier banner (01/12/2026). Counted
+  // here because the appointment list below stops at the latest 30.
+  const [groomCountRow] = await db.select({ n: sql<number>`COUNT(*)` }).from(appointments)
+    .where(and(
+      eq(appointments.clientId, access.clientId),
+      eq(appointments.tenantId, access.tenantId),
+      eq(appointments.workflowState, "complete"),
+    ));
 
   const [clientPets, clientAppointments, clientMemberships, clientReports, creditBalanceRow, clientInvoices, clientApptPayments, clientMembershipPayments] = await Promise.all([
     db.select({ id: pets.id, name: pets.name, breed: pets.breed, species: pets.species, status: pets.status })
@@ -16666,6 +16675,7 @@ async function buildClientPortalPayload(db: any, access: {
     memberships: clientMemberships,
     groomingCards: clientReports,
     storeCreditBalance: creditBalanceRow[0]?.total ?? "0.00",
+    completedGrooms: Number(groomCountRow?.n ?? 0),
     invoices: await withPortalPayability(db, access.tenantId, clientInvoices, access.clientId),
     payments: buildPaymentTimeline({
       invoices: clientInvoices,
