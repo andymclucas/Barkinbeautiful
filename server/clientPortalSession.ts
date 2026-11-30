@@ -150,6 +150,31 @@ export function signInCodeWindow(nowMs: number = Date.now()): number {
   return Math.floor(nowMs / SIGNIN_CODE_WINDOW_MS);
 }
 
+/**
+ * The code texted for a mobile sign-in (ticket 0108). Separate from the
+ * emailed code: a different prefix, and tied to the number and every
+ * account on it (shared/portalPhoneSignIn.ts phoneSignInClaim).
+ */
+export function phoneSignInCode(mobileKey: string, claim: string, windowIndex: number): string {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) throw new Error("Client portal sign-in requires JWT_SECRET");
+  const digest = createHmac("sha256", secret)
+    .update(`portal-phone-code|${mobileKey}|${claim}|${windowIndex}`)
+    .digest();
+  return String(digest.readUInt32BE(0) % 1_000_000).padStart(6, "0");
+}
+
+export function phoneSignInCodeMatches(mobileKey: string, claim: string, code: string, nowMs: number = Date.now()): boolean {
+  const typed = String(code ?? "").replace(/\D/g, "");
+  if (typed.length !== 6) return false;
+  const w = signInCodeWindow(nowMs);
+  return [w, w - 1].some((windowIndex) => {
+    const expected = Buffer.from(phoneSignInCode(mobileKey, claim, windowIndex));
+    const given = Buffer.from(typed);
+    return expected.length === given.length && timingSafeEqual(expected, given);
+  });
+}
+
 /** Does `code` match this client's current or previous window? Constant time. */
 export function signInCodeMatches(input: ClientPortalSignIn, code: string, nowMs: number = Date.now()): boolean {
   const typed = String(code ?? "").replace(/\D/g, "");

@@ -36,7 +36,8 @@ export type AutomatedSmsType =
   | "online_booking_request"
   | "photo_link"
   | "payment_failed"
-  | "rebook";
+  | "rebook"
+  | "portal_sign_in_code";
 
 /**
  * The automated texts a client may receive. Nothing else.
@@ -136,6 +137,15 @@ export const ALLOWED_AUTOMATED_SMS: ReadonlySet<AutomatedSmsType> = new Set<Auto
   // no toggle, which the Workflow board's dead "Add Walk-in" button cost
   // us earlier the same day.
   "rebook",
+
+  // Andy, 30/11/2026, ticket 0108: "Yes, start 0108" on "Build portal
+  // sign-in by phone number (a code by text) for existing clients?"
+  // Sent only when the client asks for it on the portal sign-in page,
+  // only to a number already on a client record, and throttled per
+  // number and per IP (server/routers/portalPhoneSignIn.ts). Not
+  // mirrored into sms_logs: that table is the Messages thread, and a
+  // live sign-in code has no business sitting where staff read.
+  "portal_sign_in_code",
 ]);
 
 export function automatedSmsAllowed(type: AutomatedSmsType): boolean {

@@ -49,10 +49,12 @@ describe("automatedSmsAllowed", () => {
    * to false, so this entry makes the Settings switch honest rather
    * than switching anything on.
    */
-  it("holds exactly these seven messages", () => {
+  it("holds exactly these eight messages", () => {
+    // portal_sign_in_code since 30/11/2026 (ticket 0108): sent only when a
+    // client asks for it on the portal sign-in page.
     expect([...ALLOWED_AUTOMATED_SMS]).toEqual([
       "ready_pickup", "missed_call", "confirmation", "reminder",
-      "cancellation", "reschedule", "rebook",
+      "cancellation", "reschedule", "rebook", "portal_sign_in_code",
     ]);
   });
 

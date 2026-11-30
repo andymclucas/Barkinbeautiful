@@ -51,6 +51,10 @@ describe("every namespace is classified on purpose", () => {
       // `protectedProcedure` already rejects restricted staff, and
       // /settings is closed to them by isStaffOperationRoute anyway.
       "automatedMessages",
+      // Client portal sign-in by a texted code, 30/11/2026 (ticket 0108).
+      // Two publicProcedures used by signed-out CLIENTS; no staff surface
+      // and nothing a staff permission could mean.
+      "portalPhoneSignIn",
     ];
     const unclassified = appRouterNamespaces().filter((ns) =>
       !(ns in SECTION_BY_NAMESPACE)

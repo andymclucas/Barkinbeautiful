@@ -166,6 +166,12 @@ const PUBLIC = [
   // figure has to appear before anyone has identified themselves.
   "onlineBookingRouter.priceEstimate",
   "onlineBookingRouter.validateSlot",
+  // Portal sign-in by a texted code (ticket 0108). Public because it is
+  // how a signed-out client gets in; only texts numbers already on a
+  // client record, answers the same either way, and is throttled per
+  // number and per IP (server/routers/portalPhoneSignIn.ts).
+  "portalPhoneSignInRouter.redeemCode",
+  "portalPhoneSignInRouter.requestCode",
   "salonSignupRouter.create",
   "salonSignupRouter.previewSlug",
   "salonSignupRouter.requestCode",
@@ -677,7 +683,9 @@ describe("tRPC procedure surface", () => {
     // booking request inbox. protectedProcedure (owners and admins).
     // 476 since 30/11/2026: staff.onlineBookingRoster, the per-person
     // online booking cards on the Staff page. protectedProcedure.
-    expect(surface).toHaveLength(476);
+    // 478 since 30/11/2026: portalPhoneSignIn.requestCode and redeemCode,
+    // in PUBLIC.
+    expect(surface).toHaveLength(478);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 
@@ -696,7 +704,8 @@ describe("tRPC procedure surface", () => {
     // 74 since 25/11/2026: newClientForm.submit.
     // 75 since 26/11/2026: onlineBooking.nextAvailable.
     // 76 since 26/11/2026: onlineBooking.listAvailableSlotsAnyGroomer.
-    expect(PUBLIC).toHaveLength(76);
+    // 78 since 30/11/2026: the two portal phone sign-in procedures.
+    expect(PUBLIC).toHaveLength(78);
   });
 
   it("exposes exactly these procedures to restricted staff", () => {

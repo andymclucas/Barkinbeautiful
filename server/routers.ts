@@ -286,6 +286,7 @@ import { membershipSignupRouter } from "./routers/membershipSignup";
 import { newClientFormRouter } from "./routers/newClientForm";
 import { clientPhotosRouter } from "./routers/clientPhotos";
 import { waitlistRouter } from "./routers/waitlist";
+import { portalPhoneSignInRouter } from "./routers/portalPhoneSignIn";
 import {
   requireApprovedStaffTenant,
   requireApprovedFamilyLinkStaff,
@@ -18954,6 +18955,8 @@ export const appRouter = router({
   clientPhotos: clientPhotosRouter,
   waitlist: waitlistRouter,
   bookingPricing: bookingPricingRouter,
+  // Portal sign-in by a code texted to the client's mobile (ticket 0108).
+  portalPhoneSignIn: portalPhoneSignInRouter,
 });
 
 export type AppRouter = typeof appRouter;
