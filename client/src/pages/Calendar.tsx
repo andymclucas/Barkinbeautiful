@@ -141,6 +141,8 @@ import { calendarAppointmentFromSearch, calendarDateFromSearch } from "@shared/c
 import { isOpenBookingRequest } from "@shared/bookingRequests";
 import { calendarTextLabel, calendarTextRange, canSendMassText } from "@shared/calendarMassText";
 import { StaffAvatar } from "@/components/StaffAvatar";
+import { useCalendarStyle } from "@/lib/calendarStyle";
+import { CalendarStylePreviewSwitch } from "@/components/CalendarStylePreviewSwitch";
 import { LateFeeOption, LateFeePanel, useLateCancelFee } from "@/components/LateCancelFee";
 import { isLateCancellation } from "@shared/lateCancellation";
 import { PetAvatar } from "@/components/PetAvatar";
@@ -577,6 +579,8 @@ function ApptBlock({
      its service colour, which is what makes a day readable to book. */
   const pay = appointmentPaymentDisplay((appt as any).paymentStatus, { isCancelled });
   const isVip = showsMembershipMark({ membershipId: appt.membershipId, isCancelled });
+  // PREVIEW (30/11/2026): candidate looks A and B, switched in the browser.
+  const [calStyle] = useCalendarStyle();
 
   /*
    * Density is computed HERE, not above the name and the stamps,
@@ -610,7 +614,7 @@ function ApptBlock({
          which an ordinary class cannot beat — without it, hovering a
          card buried under two others raised it to z-20 and left it
          exactly where it was, under siblings sitting at 21 and 22. */
-      className={`absolute rounded-[8px] text-[11px] group overflow-hidden select-none transition-[box-shadow,filter] duration-150 ease-out ${isCancelled ? "cursor-default opacity-95" : "cursor-grab active:cursor-grabbing hover:!z-[60] hover:!opacity-100 focus-visible:!z-[60] focus-visible:!opacity-100 hover:shadow-md hover:brightness-[0.98]"}`}
+      className={`absolute ${calStyle === "classic" ? "rounded-[8px]" : "rounded-[10px]"} text-[11px] group overflow-hidden select-none transition-[box-shadow,filter] duration-150 ease-out ${isCancelled ? "cursor-default opacity-95" : "cursor-grab active:cursor-grabbing hover:!z-[60] hover:!opacity-100 focus-visible:!z-[60] focus-visible:!opacity-100 hover:shadow-md hover:brightness-[0.98]"}`}
       style={{
         top,
         height,
@@ -628,14 +632,19 @@ function ApptBlock({
            30/10/2026), in a flat tint of the payment colour. */
         background: isCancelled
           ? "#f8fafc"
-          : pay.accent
-            ? `color-mix(in oklch, ${pay.accent} 13%, white)`
-            : `color-mix(in oklch, ${svc.border} 15%, white)`,
+          : calStyle === "a"
+            ? "#ffffff"
+            : pay.accent
+              ? `color-mix(in oklch, ${pay.accent} ${calStyle === "b" ? 16 : 13}%, white)`
+              : `color-mix(in oklch, ${svc.border} ${calStyle === "b" ? 18 : 15}%, white)`,
         /* The service colour does not vanish when a dog is paid — it
            moves to a spine, so the day can still be read by service
            after the money has come in. Only a paid or cancelled card
            needs one; an unpaid card IS the service colour. */
-        borderLeft: isCancelled ? "3px dashed #cbd5e1" : pay.accent ? `3px solid ${svc.border}` : undefined,
+        borderLeft: calStyle !== "classic" ? undefined : isCancelled ? "3px dashed #cbd5e1" : pay.accent ? `3px solid ${svc.border}` : undefined,
+        border: calStyle === "a"
+          ? (isCancelled ? "1px dashed #cbd5e1" : `1px solid ${pay.accent ? `color-mix(in oklch, ${pay.accent} 45%, white)` : "rgba(15,23,42,0.10)"}`)
+          : calStyle === "b" && isCancelled ? "1px dashed #cbd5e1" : undefined,
         /*
          * A cascaded card needs an edge, or a stack of them reads as
          * one wide card with a jumble of text in it. The shadow is
@@ -646,7 +655,9 @@ function ApptBlock({
           ? "none"
           : placement.covers > 0
             ? `-3px 0 8px -2px rgba(15,23,42,0.28), 0 0 0 1px rgba(255,255,255,0.9)`
-            : "0 0 0 1px rgba(255,255,255,0.9)",
+            : calStyle === "a"
+              ? "0 1px 2px rgba(15,23,42,0.06)"
+              : calStyle === "b" ? "none" : "0 0 0 1px rgba(255,255,255,0.9)",
         /*
          * Andy asked for opacity on the ones sitting over the top. Kept
          * mild on purpose: the card beneath shows through the overlap,
@@ -684,7 +695,10 @@ function ApptBlock({
           {stackCount}
         </div>
       )}
-      <div className="px-2 py-1 h-full overflow-hidden leading-tight">
+      <div className={`${calStyle === "b" ? "px-2.5 py-1.5" : "px-2 py-1"} h-full overflow-hidden leading-tight`}>
+        {calStyle === "a" && !isCancelled && (
+          <span aria-hidden="true" className="float-left mr-1.5 mt-[5px] h-2 w-2 rounded-full" style={{ background: svc.border }} />
+        )}
         {isCancelled && <div className="mb-1 inline-flex rounded-sm border border-border bg-card/70 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">Cancelled</div>}
         {(pay.label || isVip) && (
           /*
@@ -1358,6 +1372,7 @@ function GroomingReportPanel({ appt, onCopyToAll, copyFrom, onCopyApplied }: {
 
 // ── Main Component ────────────────────────────────────────────────────────────
 export default function Calendar() {
+  const [calendarStylePreview] = useCalendarStyle();
   // Identifies whose filter this is. auth.me is already fetched and cached
   // by the dashboard shell, so this costs nothing.
   const { user } = useAuth();
@@ -3845,6 +3860,17 @@ export default function Calendar() {
                           : load.state === "over" ? `${load.label} clips — ${Math.abs(load.remaining ?? 0)} over a ${load.capacity}-dog day`
                           : load.state === "full" ? `${load.label} clips — full`
                           : `${load.label} clips — room for ${load.remaining} more`;
+                        if (calendarStylePreview === "b" && load.state !== "unknown" && load.capacity) {
+                          const used = Math.max(0, load.capacity - (load.remaining ?? 0));
+                          const pct = Math.min(100, Math.round((used / load.capacity) * 100));
+                          const barColour = load.state === "over" ? "#E24B4A" : load.state === "full" ? "#EF9F27" : "#1D9E75";
+                          return (
+                            <div className="mt-1.5 w-full px-2" title={title}>
+                              <div className="flex justify-between text-[10px] tabular-nums text-muted-foreground"><span>clips</span><span>{load.label}</span></div>
+                              <div className="mt-0.5 h-1 w-full rounded-full bg-muted"><div className="h-1 rounded-full" style={{ width: `${pct}%`, background: barColour }} /></div>
+                            </div>
+                          );
+                        }
                         return (
                           <div className={`mt-1 inline-flex rounded-[6px] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${tone}`} title={title}>
                             {load.state === "unknown"
@@ -7355,6 +7381,7 @@ export default function Calendar() {
           })()}
         </DialogContent>
       </Dialog>
+      <CalendarStylePreviewSwitch />
       {/* ── The whole booking off, in one action and one text ── */}
       <Dialog open={!!confirmWholeCancel} onOpenChange={open => { if (!open) setConfirmWholeCancel(null); }}>
         <DialogContent className="max-w-sm">
