@@ -907,7 +907,11 @@ export default function Messages() {
           ].map((s: { label: string; value: number; icon: typeof XCircle; colour: string; status?: string }) => (
             <Card
               key={s.label}
-              className={`py-0 sm:py-6 ${s.status ? "cursor-pointer transition hover:border-red-300 hover:shadow-sm" : ""} ${s.status && statusFilter === s.status ? "border-red-400 ring-1 ring-red-300" : ""}`}
+              className={`py-0 sm:py-6 ${s.status ? "cursor-pointer" : ""}`}
+              /* Inline, not Tailwind: index.css sets every card's border and
+                 shadow outside the utility layer, so ring/border classes on a
+                 card never show (seen live, 30/11/2026). */
+              style={s.status && statusFilter === s.status ? { borderColor: "rgb(248 113 113)", boxShadow: "0 0 0 2px rgb(254 202 202)" } : undefined}
               {...(s.status ? {
                 role: "button",
                 tabIndex: 0,
@@ -929,6 +933,7 @@ export default function Messages() {
                 <div>
                   <div className="text-xl font-bold sm:text-2xl">{s.value}</div>
                   <div className="text-[11px] text-muted-foreground sm:text-xs">{s.label}</div>
+                  {s.status && statusFilter === s.status && <div className="text-[10px] font-medium text-red-600 dark:text-red-400">Showing below · click to clear</div>}
                 </div>
               </CardContent>
             </Card>
