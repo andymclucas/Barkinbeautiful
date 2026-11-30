@@ -204,8 +204,12 @@ const PUBLIC = [
 const OPERATIONAL = [
   "analyticsRouter.christmasCountdown",
   "appointmentAddOnsRouter.add",
+  // Daycare after the 4-hour session, at pickup (ticket 0109): whoever
+  // marks the dog out, like add.
+  "appointmentAddOnsRouter.addDaycareOverstay",
   "appointmentAddOnsRouter.addRetail",
   "appointmentAddOnsRouter.catalogue",
+  "appointmentAddOnsRouter.daycareOverstay",
   "appointmentAddOnsRouter.list",
   "appointmentAddOnsRouter.remove",
   "appointmentAddOnsRouter.setDone",
@@ -690,7 +694,9 @@ describe("tRPC procedure surface", () => {
     // 481 since 30/11/2026: cancellationFees.status and charge, the
     // late-cancellation fee (ticket 0109). protectedProcedure: money is the
     // front desk's call, not a restricted groomer's.
-    expect(surface).toHaveLength(481);
+    // 483 since 30/11/2026: appointmentAddOns.daycareOverstay and
+    // addDaycareOverstay, in OPERATIONAL (ticket 0109).
+    expect(surface).toHaveLength(483);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 
@@ -776,7 +782,9 @@ describe("tRPC procedure surface", () => {
     // 165 since 21/11/2026: calendarRouter.cancelAllUpcoming.
     // 166 since 23/11/2026: workflowRouter.getBoardVersion.
     // 167 since 25/11/2026: newClientFormRouter.sendLink.
-    expect(OPERATIONAL).toHaveLength(167);
+    // 169 since 30/11/2026: appointmentAddOns.daycareOverstay and
+    // addDaycareOverstay, daycare suggested at pickup (ticket 0109).
+    expect(OPERATIONAL).toHaveLength(169);
   });
 
   it("keeps the client list and pet creation reachable by staff", () => {

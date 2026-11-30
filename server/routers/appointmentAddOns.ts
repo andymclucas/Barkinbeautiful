@@ -21,6 +21,15 @@ import { requireApprovedStaffAppointmentAccess } from "../staffAccess";
 import { validateLineDiscount, MAX_DISCOUNT_REASON } from "../../shared/lineDiscount";
 import { describeStockWarning, isRetailLine, stockAfterSale } from "../../shared/retailSale";
 import { addOnRequiresManualPrice, addOnsTotal } from "../../shared/appointmentAddOns";
+import { DAYCARE_FREE_SESSION_MS, daycareOverstay, daycareOverstayLabel } from "../../shared/daycareOverstay";
+
+/** The salon's daycare extra (Barkin' Beautiful: "Daycare (per session)", priced each time). */
+async function daycareService(db: any, tenantId: number) {
+  const rows = await db.select({ id: pricingServices.id, name: pricingServices.name })
+    .from(pricingServices)
+    .where(and(eq(pricingServices.tenantId, tenantId), eq(pricingServices.catalogueType, "add_on"), eq(pricingServices.isActive, true)));
+  return rows.find((r: any) => /daycare/i.test(r.name)) ?? null;
+}
 import { carriesToRepeats, extrasCarriedToRepeat, seriesBookingsNeedingExtra, type CarriedExtra } from "../../shared/repeatBookingExtras";
 
 export const appointmentAddOnsRouter = router({
@@ -171,6 +180,61 @@ export const appointmentAddOnsRouter = router({
       });
 
       return { success: true, name: service.name, unitPrice };
+    }),
+
+  /**
+   * Daycare after the 4-hour session, suggested at pickup (ticket 0109,
+   * Andy 30/11/2026: "Suggest at pickup"; rule in shared/daycareOverstay.ts).
+   *
+   * Worked out from the booking time to NOW, because it is asked as the
+   * dog is being marked out. Staff choose to add it: the groomer running
+   * behind is theirs to judge, and the agreement says that is not charged.
+   */
+  daycareOverstay: operationalProcedure
+    .input(z.object({ tenantId: z.number().int().positive().default(1), appointmentId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return null;
+      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      const tenantId = tenantOf(ctx, input);
+      const [appt] = await db.select({ scheduledStart: appointments.scheduledStart })
+        .from(appointments).where(and(eq(appointments.id, input.appointmentId), eq(appointments.tenantId, tenantId))).limit(1);
+      if (!appt) return null;
+      const overstay = daycareOverstay({ scheduledStart: appt.scheduledStart, pickedUpAt: Date.now(), dogs: 1 });
+      if (!overstay) return null;
+      const service = await daycareService(db, tenantId);
+      const already = service
+        ? (await db.select({ id: appointmentAddOns.id }).from(appointmentAddOns).where(and(
+          eq(appointmentAddOns.appointmentId, input.appointmentId), eq(appointmentAddOns.pricingServiceId, service.id),
+        )).limit(1)).length > 0
+        : false;
+      return { ...overstay, label: daycareOverstayLabel(overstay), sessionEndedAt: new Date(new Date(appt.scheduledStart).getTime() + DAYCARE_FREE_SESSION_MS), already, available: !!service };
+    }),
+
+  addDaycareOverstay: operationalProcedure
+    .input(z.object({ tenantId: z.number().int().positive().default(1), appointmentId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Database unavailable" });
+      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      const tenantId = tenantOf(ctx, input);
+      const [appt] = await db.select({ scheduledStart: appointments.scheduledStart })
+        .from(appointments).where(and(eq(appointments.id, input.appointmentId), eq(appointments.tenantId, tenantId))).limit(1);
+      if (!appt) throw new TRPCError({ code: "NOT_FOUND", message: "Booking not found" });
+      const overstay = daycareOverstay({ scheduledStart: appt.scheduledStart, pickedUpAt: Date.now(), dogs: 1 });
+      if (!overstay) throw new TRPCError({ code: "BAD_REQUEST", message: "This dog is still inside the 4-hour session, so there is no daycare to add." });
+      const service = await daycareService(db, tenantId);
+      if (!service) throw new TRPCError({ code: "NOT_FOUND", message: "Add a Daycare extra to the price list first." });
+      const [existing] = await db.select({ id: appointmentAddOns.id }).from(appointmentAddOns).where(and(
+        eq(appointmentAddOns.appointmentId, input.appointmentId), eq(appointmentAddOns.pricingServiceId, service.id),
+      )).limit(1);
+      if (existing) throw new TRPCError({ code: "CONFLICT", message: "Daycare is already on this booking." });
+      await db.insert(appointmentAddOns).values({
+        tenantId, appointmentId: input.appointmentId, pricingServiceId: service.id,
+        name: `${service.name}: ${overstay.hours} hour${overstay.hours === 1 ? "" : "s"} after the 4-hour session`.slice(0, 255),
+        unitPrice: overstay.amount, quantity: 1, createdByUserId: ctx.user?.id ?? null,
+      });
+      return { success: true, ...overstay };
     }),
 
   /**
