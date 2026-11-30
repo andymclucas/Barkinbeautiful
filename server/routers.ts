@@ -1446,6 +1446,10 @@ const calendarRouter = router({
           clientEmail: clients.email,
           petName: pets.name,
           petBreed: pets.breed,
+          // The dog's profile on the calendar hover card (shared/petHoverProfile.ts).
+          petWeightKg: pets.weightKg,
+          petDateOfBirth: pets.dateOfBirth,
+          petGender: pets.gender,
           // Who usually grooms this dog, so moving a booking can ask before
           // taking it off them (shared/usualGroomerChange.ts).
           petPreferredGroomerId: pets.preferredGroomerId,
