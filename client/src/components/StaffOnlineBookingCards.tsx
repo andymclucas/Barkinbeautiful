@@ -34,7 +34,7 @@ export function StaffOnlineBookingCards() {
       {[{ title: "Groomers", people: groomers }, { title: "Bathers", people: bathers }].map((g) => g.people.length > 0 && (
         <div key={g.title} className="space-y-3">
           <h3 className="text-sm font-semibold text-muted-foreground">{g.title}</h3>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
             {g.people.map((m) => <StaffOnlineCard key={m.id} member={m as RosterMember} />)}
           </div>
         </div>
