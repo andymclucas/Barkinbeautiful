@@ -17,7 +17,7 @@ import { BruceAvatar } from "@/components/BruceAvatar";
 import { sortBookingsForBucket } from "@shared/bookingBuckets";
 import { clientFacingStage, isGroomInProgress, stageIcon, stageColourFor } from "@shared/groomingStage";
 import { GroomProgressBar } from "@/components/GroomProgressBar";
-import { CalendarDays, Dog, FileDown, MessageCircle, Send, X, Heart, Mail, Phone, Scissors, ShieldCheck, Wallet, History as HistoryIcon, PencilLine, XCircle, CreditCard, Loader2, TriangleAlert, Lock, ChevronRight, Sparkles } from "lucide-react";
+import { CalendarDays, Dog, FileDown, Send, X, Heart, Mail, Phone, Scissors, ShieldCheck, Wallet, History as HistoryIcon, PencilLine, XCircle, CreditCard, Loader2, TriangleAlert, Lock, ChevronRight, Sparkles } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -36,6 +36,7 @@ import { usePublicBrandTheme } from "@/hooks/usePublicBrandTheme";
 import { clientSalonName } from "@shared/salonBrand";
 import { AgreementGate, type GateAgreement } from "@/components/portal/AgreementGate";
 import { PortalContactsCard } from "@/components/portal/PortalContactsCard";
+import { PortalHeaderActions } from "@/components/portal/PortalHeaderActions";
 type PortalPet = { id: number; name: string; breed: string | null; species: string; status: string };
 type PortalAppointment = { id: number; scheduledStart: Date | string; scheduledEnd: Date | string; serviceType: string; status: string; workflowState: string; petId: number; petName: string; petWeightKg: string | number | null; staffId: number | null; staffName: string | null };
 type PortalMembership = { id: number; petId: number | null; name: string; tier: string; status: string; nextBillingDate: Date | string | null };
@@ -1127,7 +1128,7 @@ export default function ClientPortal() {
   const inSalon = data.appointments.filter(appointment => isGroomInProgress(appointment.workflowState));
 
   return <main className="min-h-screen bg-gradient-to-br from-pink-50 dark:from-pink-950/40 via-background to-violet-50 dark:to-violet-950/40 px-4 pb-28 pt-8"><div className="mx-auto max-w-4xl space-y-6">
-    <header className="rounded-2xl bg-primary p-6 text-primary-foreground"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-sm opacity-85">Welcome to</p><h1 className="font-display text-3xl font-bold">{data.salon.name}</h1><p className="mt-2 text-sm opacity-90">Hi {data.client.firstName}, here is a secure summary of your pets and grooming care.</p></div><div className="flex flex-wrap gap-2">{!isPreview && <Button variant="outline" className="gap-2 border-white/30 bg-white/10 text-primary-foreground hover:bg-white/20" onClick={() => setChatOpen(true)}><MessageCircle className="h-4 w-4" aria-hidden="true" />Messages</Button>}{!token && <Button variant="outline" className="border-white/30 bg-white/10 text-primary-foreground hover:bg-white/20" disabled={logout.isPending} onClick={() => logout.mutate()}>{logout.isPending ? "Signing out…" : "Sign out"}</Button>}</div></div></header>
+    <header className="rounded-2xl bg-primary p-6 text-primary-foreground"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-sm opacity-85">Welcome to</p><h1 className="font-display text-3xl font-bold">{data.salon.name}</h1><p className="mt-2 text-sm opacity-90">Hi {data.client.firstName}, here is a secure summary of your pets and grooming care.</p></div><PortalHeaderActions previewClientId={isPreview ? previewId : null} hasToken={Boolean(token)} signingOut={logout.isPending} onOpenMessages={() => setChatOpen(true)} onSignOut={() => logout.mutate()} onBackToClient={clientId => navigate(`/clients/${clientId}`)} /></div></header>
 
     <PortalMemberTier memberships={data.memberships} completedGrooms={data.completedGrooms ?? 0} />
 

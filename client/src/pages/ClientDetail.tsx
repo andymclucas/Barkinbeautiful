@@ -1416,7 +1416,7 @@ export default function ClientDetail() {
                 {option(
                   "View client portal",
                   "Their portal as they see it once they're set up. Read-only — changes nothing for them.",
-                  <Button size="sm" variant="outline" onClick={() => window.open(`/portal/preview/${clientId}`, "_blank", "noopener")}>
+                  <Button size="sm" variant="outline" onClick={() => navigate(`/portal/preview/${clientId}`)}>
                     View portal
                   </Button>,
                 )}
