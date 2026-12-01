@@ -64,9 +64,12 @@ describe("it hands anything risky to a human", () => {
     "I want a refund",
     "I'm really unhappy with the last cut",
   ];
+  // A time the salon is open, so the reply is the plain handoff line. Left
+  // to the real clock these failed every evening and weekend (ticket 0122).
+  const whileOpen = new Date("2026-12-01T00:05:00Z"); // Tue 10:05am Brisbane
   for (const message of mustEscalate) {
     it(`escalates: "${message}"`, () => {
-      const r = answerPortalMessage(message, facts);
+      const r = answerPortalMessage(message, facts, whileOpen);
       expect(r.handedOff).toBe(true);
       expect(r.body).toContain("someone from the salon will message you");
     });
