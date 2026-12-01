@@ -1,4 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+// The handoff line depends on the clock since ticket 0113 (out of hours it
+// says when the salon reopens). These tests were written for the in-hours
+// line, so they run at a fixed in-hours moment: Tuesday 10:05am Brisbane.
+// The after-hours tests pass their own times explicitly.
+beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-12-01T00:05:00Z")); });
+afterAll(() => { vi.useRealTimers(); });
 import {
   answerPortalMessage, isJustAcknowledgement, PORTAL_HANDOFF_LINE, portalHandoffLine, portalNextOpening, requiresHuman, unreadForClient, unreadForStaff,
   type PortalChatFacts,

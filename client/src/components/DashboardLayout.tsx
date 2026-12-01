@@ -80,6 +80,7 @@ import {
   Palette,
   Settings,
   Inbox,
+  Camera,
 } from "lucide-react";
 import { ComponentType, CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -538,6 +539,8 @@ function DashboardLayoutContent({
    * the owner's own photo was a 32px dot nobody ever saw. Top right is where
    * MoeGo puts them, and where every app the salon uses puts them.
    */
+  // A linked staff member with no photo yet is nudged to add one.
+  const needsOwnPhoto = Boolean(myStaff && !myStaff.photoUrl);
   const myStaffRoleLabel = myStaff?.role
     ? myStaff.role.charAt(0).toUpperCase() + myStaff.role.slice(1)
     : null;
@@ -594,12 +597,23 @@ function DashboardLayoutContent({
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button className="flex max-w-[15rem] items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-accent/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              <StaffAvatar
-                photoUrl={myStaff?.photoUrl}
-                name={myStaff?.name ?? user?.name}
-                colourHex={myStaff?.colourHex}
-                className="h-9 w-9 shrink-0"
-              />
+              {/* A small camera badge until the person has a photo (Andy,
+                  01/12/2026: "Give access for staff to add their profile
+                  pics"). They always could, from My profile; nobody had
+                  found it, so the menu now says so too. */}
+              <span className="relative shrink-0">
+                <StaffAvatar
+                  photoUrl={myStaff?.photoUrl}
+                  name={myStaff?.name ?? user?.name}
+                  colourHex={myStaff?.colourHex}
+                  className="h-9 w-9 shrink-0"
+                />
+                {needsOwnPhoto && (
+                  <span className="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-primary-foreground ring-2 ring-background" title="Add your photo" data-testid="add-photo-badge">
+                    <Camera className="h-2.5 w-2.5" aria-hidden="true" />
+                  </span>
+                )}
+              </span>
               {/* The name is worth the width on a desktop header and not
                   on a phone, where the photo alone identifies the account. */}
               <div className="hidden min-w-0 md:block">
@@ -613,6 +627,15 @@ function DashboardLayoutContent({
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
+            {needsOwnPhoto && (
+              <DropdownMenuItem
+                className="cursor-pointer font-medium text-primary"
+                onSelect={(e) => { e.preventDefault(); setProfileOpen(true); }}
+              >
+                <Camera className="mr-2 h-4 w-4" />
+                <span>Add your photo</span>
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem
               className="cursor-pointer"
               onSelect={(e) => { e.preventDefault(); setProfileOpen(true); }}
