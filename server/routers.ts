@@ -208,6 +208,7 @@ import { quoteWithLastPrice } from "@shared/regularLastPrice";
 import { planCreditCorrection } from "@shared/storeCreditCorrection";
 import { completionCreditDraw } from "@shared/storeCreditSpend";
 import { needsPriceTerms, WEIGHT_PRICE_TERMS_NOTE } from "@shared/portalSelfBooking";
+import { identifyPortalClient } from "./portalClientIdentity";
 import { loadLastPrices } from "./lastPrices";
 import { isDuplicateEntryError } from "./dbErrors";
 import { canSendPickupMessage, PICKUP_MESSAGE_TOO_EARLY } from "@shared/pickupMessage";
@@ -16917,30 +16918,16 @@ async function withPortalPayability<T extends { id: number; invoiceNumber: strin
 }
 
 async function resolvePortalClient(db: any, input: { token?: string }, req: any) {
-  if (input.token) {
-    const [access] = await db.select({
-      id: clientPortalAccess.id,
-      clientId: clientPortalAccess.clientId,
-      tenantId: clientPortalAccess.tenantId,
-      status: clientPortalAccess.status,
-      expiresAt: clientPortalAccess.expiresAt,
-    })
-      .from(clientPortalAccess)
-      .where(and(eq(clientPortalAccess.tokenHash, hashClientPortalToken(input.token)), eq(clientPortalAccess.status, "active")))
-      .limit(1);
-    if (!access || isClientPortalLinkExpired(access.expiresAt)) {
-      throw new TRPCError({ code: "UNAUTHORIZED", message: "This client portal link is invalid or has expired." });
-    }
-    return { clientId: access.clientId as number, tenantId: access.tenantId as number };
+  // The rule itself lives in server/portalClientIdentity.ts, shared with the
+  // portal's dog photo route (ticket 0120).
+  const result = await identifyPortalClient(db, input.token, req);
+  if (!result.ok) {
+    throw new TRPCError({
+      code: "UNAUTHORIZED",
+      message: result.reason === "link" ? "This client portal link is invalid or has expired." : "Please sign in to your client portal",
+    });
   }
-  const session = await readClientPortalSession(req);
-  if (!session) throw new TRPCError({ code: "UNAUTHORIZED", message: "Please sign in to your client portal" });
-  const [client] = await db.select({ id: clients.id, tenantId: clients.tenantId })
-    .from(clients)
-    .where(and(eq(clients.id, session.clientId), eq(clients.tenantId, session.tenantId), eq(clients.portalAccountStatus, "active"), eq(clients.portalSessionVersion, session.sessionVersion)))
-    .limit(1);
-  if (!client) throw new TRPCError({ code: "UNAUTHORIZED", message: "Please sign in to your client portal" });
-  return { clientId: client.id as number, tenantId: client.tenantId as number };
+  return result.identity;
 }
 
 /**

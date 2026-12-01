@@ -109,6 +109,38 @@ function portalDateTime(value: Date | string) {
  * disappears the moment a card is saved.
  */
 /**
+ * The salon's photo of a dog, beside its name in Your pets (ticket 0120,
+ * Lauren 01/12/2026: "Just want the dogs profile pics we have show up on
+ * their portal near their names"). Served by /api/portal/pets/:id/photo,
+ * which only answers for the signed-in client's own dogs; a staff preview
+ * uses the staff route. No photo, or one that fails, shows the dog's
+ * initial instead.
+ */
+export function PortalPetPhoto({ petId, petName, token, preview }: { petId: number; petName: string; token?: string; preview?: boolean }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-muted text-lg font-bold text-muted-foreground" aria-hidden="true">
+        {petName?.[0]?.toUpperCase() ?? "?"}
+      </div>
+    );
+  }
+  const src = preview
+    ? `/api/pets/${petId}/photo?v=thumb96`
+    : `/api/portal/pets/${petId}/photo${token ? `?token=${encodeURIComponent(token)}` : ""}`;
+  return (
+    <img
+      src={src}
+      alt={petName}
+      loading="lazy"
+      decoding="async"
+      className="h-14 w-14 shrink-0 rounded-full bg-muted object-cover"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+/**
  * The member tier banner and ladder, the same as on the client card (Andy,
  * 01/12/2026: "Add the same banner for membership members in their client
  * portal"). The highest ACTIVE membership's tier; nothing for a non-member.
@@ -1178,7 +1210,7 @@ export default function ClientPortal() {
       </Card>
     )}
 
-    <Card><CardHeader><CardTitle className="flex items-center gap-2"><Dog className="h-5 w-5 text-primary" /> Your pets</CardTitle></CardHeader><CardContent className="grid gap-3 sm:grid-cols-2">{data.pets.map(pet => <div key={pet.id} className="rounded-xl border bg-card p-4"><p className="font-semibold">{pet.name}</p><p className="text-sm text-muted-foreground">{pet.breed || pet.species}</p><Badge variant="outline" className="mt-2 capitalize">{pet.status}</Badge></div>)}</CardContent></Card>
+    <Card><CardHeader><CardTitle className="flex items-center gap-2"><Dog className="h-5 w-5 text-primary" /> Your pets</CardTitle></CardHeader><CardContent className="grid gap-3 sm:grid-cols-2">{data.pets.map(pet => <div key={pet.id} className="flex items-center gap-3 rounded-xl border bg-card p-4" data-testid="portal-pet"><PortalPetPhoto petId={pet.id} petName={pet.name} token={token ?? undefined} preview={isPreview} /><div className="min-w-0"><p className="font-semibold">{pet.name}</p><p className="text-sm text-muted-foreground">{pet.breed || pet.species}</p><Badge variant="outline" className="mt-2 capitalize">{pet.status}</Badge></div></div>)}</CardContent></Card>
 
     <Card>
       <CardHeader><CardTitle className="flex items-center gap-2"><CalendarDays className="h-5 w-5 text-primary" /> Upcoming appointments</CardTitle></CardHeader>

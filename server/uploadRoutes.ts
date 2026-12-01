@@ -1,4 +1,6 @@
 import { canReadProblemReports } from "@shared/issueReports";
+import { identifyPortalClient } from "./portalClientIdentity";
+import { portalMayShowPetPhoto } from "@shared/portalPetPhoto";
 import { Router } from "express";
 import { sdk } from "./_core/sdk";
 import { getDb } from "./db";
@@ -739,6 +741,64 @@ export function registerUploadRoutes(app: Router) {
     } catch (err: any) {
       console.error("[pets/:id/photo]", err);
       res.status(500).json({ error: err.message ?? "Failed to load photo" });
+    }
+  });
+
+  // GET /api/portal/pets/:id/photo — the same thumbnail, for the CLIENT
+  // PORTAL (ticket 0120, Lauren 01/12/2026: "Just want the dogs profile
+  // pics we have show up on their portal near their names"). The staff route
+  // above needs a staff login; this one needs the portal's own sign-in (its
+  // session cookie, or ?token= for a portal link) and serves only a dog that
+  // belongs to that client, in that salon, and is not archived. Anything else
+  // is a plain 404, so it cannot be used to find out which dog ids exist.
+  app.get("/api/portal/pets/:id/photo", async (req, res) => {
+    try {
+      const petId = Number(req.params.id);
+      if (!Number.isInteger(petId) || petId <= 0) { res.status(404).json({ error: "No photo" }); return; }
+      const db = await getDb();
+      if (!db) { res.status(503).json({ error: "Database unavailable" }); return; }
+      const token = typeof req.query.token === "string" ? req.query.token : undefined;
+      const who = await identifyPortalClient(db, token, req);
+      if (!who.ok) { res.status(401).json({ error: "Please sign in to your client portal" }); return; }
+      const [pet] = await db.select({ id: pets.id, clientId: pets.clientId, tenantId: pets.tenantId, status: pets.status, photoData: pets.photoData, photoContentType: pets.photoContentType })
+        .from(pets).where(eq(pets.id, petId)).limit(1);
+      if (!portalMayShowPetPhoto(pet, who.identity)) {
+        res.status(404).json({ error: "No photo" });
+        return;
+      }
+      const cached = getPetThumb(petId);
+      if (cached) {
+        res.set({ "Content-Type": "image/jpeg", "Cache-Control": PET_PHOTO_CACHE });
+        res.send(cached);
+        return;
+      }
+      const [gallery] = await db.select({ photoData: petPhotos.photoData, photoContentType: petPhotos.photoContentType })
+        .from(petPhotos)
+        .where(eq(petPhotos.petId, petId))
+        .orderBy(desc(petPhotos.takenAt))
+        .limit(1);
+      const chosen = choosePetPhoto({
+        newestGalleryPhoto: gallery ? { data: gallery.photoData, contentType: gallery.photoContentType } : null,
+        profilePhoto: { data: pet.photoData, contentType: pet.photoContentType },
+      });
+      if (!chosen.data) { res.status(404).json({ error: "No photo" }); return; }
+      const original = Buffer.from(chosen.data, "base64");
+      let thumb = original;
+      try {
+        thumb = await sharp(original, { failOn: "none" })
+          .rotate()
+          .resize({ width: PET_THUMB_PX, height: PET_THUMB_PX, fit: "cover", position: "attention" })
+          .jpeg({ quality: 72, mozjpeg: true })
+          .toBuffer();
+        setPetThumb(petId, thumb);
+      } catch (err) {
+        console.error("[portal/pets/:id/photo] resize failed, serving original", err);
+      }
+      res.set({ "Content-Type": "image/jpeg", "Cache-Control": PET_PHOTO_CACHE });
+      res.send(thumb);
+    } catch (err: any) {
+      console.error("[portal/pets/:id/photo]", err);
+      res.status(500).json({ error: "Failed to load photo" });
     }
   });
 
