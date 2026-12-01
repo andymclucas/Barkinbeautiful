@@ -7,7 +7,7 @@ const POPPINS_HREF = "https://fonts.googleapis.com/css2?family=Poppins:wght@400;
  * Loads Poppins for these pages only. The marketing site is set in it; the
  * staff app is not, so every other page is spared the download.
  */
-function usePoppins() {
+export function usePoppins() {
   useEffect(() => {
     if (document.querySelector(`link[href="${POPPINS_HREF}"]`)) return;
     const link = document.createElement("link");
