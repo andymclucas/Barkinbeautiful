@@ -60,9 +60,13 @@ export function GroomProgressBar({
       {/* The dog walks the bar. Decorative: the <ol> below carries the
           state for a screen reader, and a marker that announced itself
           would read out the current step a second time. */}
-      <div className="relative h-5" aria-hidden="true">
+      {/* Lifted clear of the bar (Andy, 01/12/2026: "Dog image overlaps on
+          mobile"). The current step is ringed 3px out (ring-2 plus a 1px
+          offset), so a dog standing at bottom-0 had its feet in the ring.
+          The row is taller by the same amount and the dog stands 5px up. */}
+      <div className="relative h-7" aria-hidden="true" data-testid="groom-dog-row">
         <GroomigoDogMark
-          className="absolute bottom-0 h-5 w-5 -translate-x-1/2 motion-safe:transition-[left,color] motion-safe:duration-700 motion-safe:ease-out"
+          className="absolute bottom-[5px] h-5 w-5 -translate-x-1/2 motion-safe:transition-[left,color] motion-safe:duration-700 motion-safe:ease-out"
           style={{ left, color: GROOMING_STEPS[stage.step].colour }}
           data-testid="groom-dog"
         />

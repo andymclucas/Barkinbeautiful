@@ -247,3 +247,13 @@ describe("the Groomigo dog that walks the bar", () => {
     }
   });
 });
+
+describe("GroomProgressBar dog marker on a phone (Andy, 01/12/2026)", () => {
+  it("stands the dog clear of the ringed current step", () => {
+    render(<GroomProgressBar workflowState="ready" petName="Elmer" />);
+    const dog = screen.getByTestId("groom-dog");
+    // The ring reaches 3px above the bar; the dog stands 5px up in a row tall enough to hold it.
+    expect(dog.getAttribute("class")).toContain("bottom-[5px]");
+    expect(screen.getByTestId("groom-dog-row").className).toContain("h-7");
+  });
+});
