@@ -443,6 +443,10 @@ const OPERATIONAL = [
   // ones most often at the counter — with an empty product picker on the
   // Shop panel. This is the same rows minus the margin.
   "retailRouter.sellable",
+  // Asked on every load by everyone signed in, so the layout knows whether
+  // to send the salon to /welcome. Reads its own salon's onboarding state;
+  // saving the steps is protectedProcedure (01/12/2026).
+  "salonOnboardingRouter.status",
   "salonsRouter.canAccess",
   "salonsRouter.mine",
   "searchRouter.everything",
@@ -705,7 +709,7 @@ describe("tRPC procedure surface", () => {
     // typed wrong (adminProcedure, the same as adding credit), and
     // calendar.setPaymentPlan, paid on the day or from store credit
     // (protectedProcedure: how a client pays is the front desk's).
-    expect(surface).toHaveLength(488);
+    expect(surface).toHaveLength(492);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 
@@ -793,7 +797,8 @@ describe("tRPC procedure surface", () => {
     // 167 since 25/11/2026: newClientFormRouter.sendLink.
     // 169 since 30/11/2026: appointmentAddOns.daycareOverstay and
     // addDaycareOverstay, daycare suggested at pickup (ticket 0109).
-    expect(OPERATIONAL).toHaveLength(169);
+    // 170 since 01/12/2026: salonOnboarding.status, read on every load.
+    expect(OPERATIONAL).toHaveLength(170);
   });
 
   it("keeps the client list and pet creation reachable by staff", () => {

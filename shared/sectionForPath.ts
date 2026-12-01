@@ -148,6 +148,9 @@ export const UNGATED_NAMESPACES: readonly string[] = [
   "pushSubscriptions",
   "trial",
   "salonSignup",
+  // The /welcome steps: the owner setting up their own salon, before any
+  // staff exist to hold a permission (01/12/2026).
+  "salonOnboarding",
   "sidebarCounts",
   "system",
   /**

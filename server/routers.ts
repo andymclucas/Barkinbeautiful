@@ -289,6 +289,7 @@ import { combineInvoice, combinedInvoiceNumber, type CombinableAppointment } fro
 import { bookingPricingRouter } from "./routers/bookingPricing";
 import { stripeConnectRouter } from "./routers/stripeConnect";
 import { salonSignupRouter } from "./routers/salonSignup";
+import { salonOnboardingRouter } from "./routers/salonOnboarding";
 import { trialRouter } from "./routers/trial";
 import { revenueTargetsRouter } from "./routers/revenueTargets";
 import { stripeCardsRouter } from "./routers/stripeCards";
@@ -19399,6 +19400,7 @@ export const appRouter = router({
   appointmentAddOns: appointmentAddOnsRouter,
   stripeConnect: stripeConnectRouter,
   salonSignup: salonSignupRouter,
+  salonOnboarding: salonOnboardingRouter,
   trial: trialRouter,
   revenueTargets: revenueTargetsRouter,
   workflowReview: workflowReviewRouter,

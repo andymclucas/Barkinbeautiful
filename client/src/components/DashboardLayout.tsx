@@ -295,6 +295,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     return saved ? parseInt(saved, 10) : DEFAULT_WIDTH;
   });
   const { loading, user } = useAuth();
+  // A new salon finishes /welcome before the app opens (Andy, 01/12/2026).
+  // Barkin' Beautiful and every salon that existed before are never sent.
+  const onboarding = trpc.salonOnboarding.status.useQuery(undefined, { enabled: Boolean(user), staleTime: 60_000 });
+  const mustOnboard = onboarding.data?.required === true;
   // "Groomigo — <salon>" in the browser tab. Here rather than at App level
   // because it reads the tenant, and the portal and tracker pages are opened
   // by clients who have no staff session.
@@ -315,14 +319,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       if (window.location.pathname !== "/login") window.location.href = "/login";
       return;
     }
+    if (mustOnboard) {
+      window.location.href = "/welcome";
+      return;
+    }
     if (user.role === "staff" && !isStaffOperationRoute(window.location.pathname)) {
       window.location.href = "/calendar";
     }
-  }, [loading, user]);
+  }, [loading, user, mustOnboard]);
 
   if (loading) return <DashboardLayoutSkeleton />;
 
-  if (!user) {
+  if (!user || mustOnboard) {
     return <DashboardLayoutSkeleton />;
   }
 

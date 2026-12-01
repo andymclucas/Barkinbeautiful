@@ -30,6 +30,21 @@ export const tenants = mysqlTable("tenants", {
    * gets an invoice without the line rather than an empty label.
    */
   abn: varchar("abn", { length: 20 }),
+  /**
+   * The /welcome steps a new salon finishes before it gets in (migration
+   * 0181, 01/12/2026). The legal entity the ABN is registered to, which is
+   * often not the trading name above.
+   */
+  legalName: varchar("legal_name", { length: 255 }),
+  gstRegistered: boolean("gst_registered"),
+  /** The owner's own mobile, for Groomigo to reach them. Not shown to clients. */
+  ownerMobile: varchar("owner_mobile", { length: 32 }),
+  /** What they were using before: shared/salonOnboarding.ts MIGRATION_SOURCES. */
+  migrationSource: varchar("migration_source", { length: 32 }),
+  /** none | self | done_for_you — see MIGRATION_PLANS. */
+  migrationPlan: varchar("migration_plan", { length: 32 }),
+  /** Null until /welcome is finished; the app stays closed until then. */
+  onboardedAt: timestamp("onboarded_at"),
   logoUrl: text("logo_url"),
   /**
    * Where a happy client is sent to leave a PUBLIC review — usually a Google
