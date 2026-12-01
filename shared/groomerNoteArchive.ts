@@ -95,6 +95,41 @@ export function describeStyle(note: ArchivableStyleNote): string {
 }
 
 /**
+ * The line the MoeGo imports wrote into every booking they created
+ * ("Imported from MoeGo 30/10/2026 — Diamond - Gold (up to 6wks) ..."). It
+ * is a record of where the booking came from, not a groomer's note, so it
+ * is kept off the dog's card and listed, folded, at the bottom of the
+ * client page instead (Andy, 01/12/2026: "Have the imported notes as a note
+ * that is hidden unless clicked on for all clients").
+ */
+const IMPORTED_MOEGO_LINE = /^\s*Imported from MoeGo\b/i;
+
+/** A note split into what a person wrote and any MoeGo import lines in it. */
+export function splitImportedNote(text: string | null | undefined): { own: string; imported: string[] } {
+  const lines = String(text ?? "").split(/\r?\n/);
+  const imported = lines.filter((l) => IMPORTED_MOEGO_LINE.test(l)).map((l) => l.trim());
+  const own = lines.filter((l) => !IMPORTED_MOEGO_LINE.test(l)).join("\n").trim();
+  return { own, imported };
+}
+
+export type ImportedNote = { key: string; petId: number | null; petName: string | null; when: Date; text: string };
+
+/** Every MoeGo import line on a client's bookings, newest booking first. */
+export function importedNotesForClient(
+  appointments: ReadonlyArray<ArchivableAppointment & { petName?: string | null }>,
+): ImportedNote[] {
+  const out: ImportedNote[] = [];
+  for (const a of appointments) {
+    const when = new Date(a.scheduledStart);
+    if (Number.isNaN(when.getTime())) continue;
+    splitImportedNote(a.notes).imported.forEach((text, i) => {
+      out.push({ key: `imported:${a.id}:${i}`, petId: a.petId, petName: a.petName ?? null, when, text });
+    });
+  }
+  return out.sort((x, y) => y.when.getTime() - x.when.getTime());
+}
+
+/**
  * One dog's notes, newest first.
  *
  * Skips appointments with no note rather than listing empty rows: a
@@ -114,7 +149,9 @@ export function noteArchiveForPet(
   const fromAppointments = appointments
     .filter((a) => a.petId === petId)
     .map((a): ArchivedNote | null => {
-      const note = String(a.notes ?? "").trim();
+      // MoeGo import lines are left out here; they are listed on their own
+      // (importedNotesForClient). A note a person added beside one stays.
+      const note = splitImportedNote(a.notes).own;
       const when = toDate(a.scheduledStart);
       if (!note || !when) return null;
       return {
@@ -166,7 +203,7 @@ export function petsWithNotes(
 ): Set<number> {
   const ids = new Set<number>();
   for (const a of appointments) {
-    if (a.petId !== null && String(a.notes ?? "").trim()) ids.add(a.petId);
+    if (a.petId !== null && splitImportedNote(a.notes).own) ids.add(a.petId);
   }
   for (const n of styleNotes) {
     if (String(n.note ?? "").trim() || String(n.warnings ?? "").trim() || describeStyle(n)) ids.add(n.petId);
