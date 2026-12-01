@@ -241,3 +241,26 @@ describe("BookingPetPricing", () => {
     });
   });
 });
+
+describe("BookingPetPricing: a regular non-member's last price (Andy, 01/12/2026)", () => {
+  it("starts a regular non-member at what they paid last time for the service", () => {
+    contextPets = [{ ...pet(100, "Cocoa"), lastPriceByService: { classic_groom: "110.00" } }];
+    const onPricesChange = vi.fn();
+    renderPricing({ priceByPetId: {}, onPricesChange });
+    expect(onPricesChange).toHaveBeenLastCalledWith({ "100": "110.00" });
+  });
+
+  it("uses the price list when the dog has no price for that service yet", () => {
+    contextPets = [{ ...pet(100, "Cocoa"), lastPriceByService: { fft: "88.00" } }];
+    const onPricesChange = vi.fn();
+    renderPricing({ priceByPetId: {}, onPricesChange });
+    expect(onPricesChange).toHaveBeenLastCalledWith({ "100": "145.00" });
+  });
+
+  it("keeps a member on their tier's price", () => {
+    contextPets = [{ ...pet(100, "Penny", "regular"), membershipTier: "bronze", lastPriceByService: { classic_groom: "90.00" } }];
+    const onPricesChange = vi.fn();
+    renderPricing({ priceByPetId: {}, onPricesChange });
+    expect(onPricesChange).toHaveBeenLastCalledWith({ "100": "125.00" });
+  });
+});

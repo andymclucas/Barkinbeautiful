@@ -19,6 +19,7 @@
  * unable to book. Both queries are scoped to the caller's own tenant and
  * refuse a client that is not theirs.
  */
+import { loadLastPrices } from "../lastPrices";
 import { z } from "zod";
 import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { router, operationalProcedure, tenantOf } from "../_core/trpc";
@@ -190,6 +191,10 @@ export const bookingPricingRouter = router({
         if (last) lastByPetId.set(petId, last);
       }
 
+      // Each dog's last price per service: a regular non-member is quoted
+      // what they paid last time (Andy, 01/12/2026, shared/regularLastPrice.ts).
+      const lastPrices = await loadLastPrices(db, tenantId, petIds);
+
       // The extras that went with those grooms, so Book again carries the
       // de-matt and the glands rather than just the cut.
       const lastAppointmentIds = Array.from(lastByPetId.values()).map((row: any) => row.id);
@@ -232,6 +237,7 @@ export const bookingPricingRouter = router({
             sizeBandSource: pet.sizeBandSource,
             membershipTier,
             tier: clientPriceTier({ membershipTier }),
+            lastPriceByService: membershipTier ? {} : (lastPrices.get(pet.id) ?? {}),
             last: last
               ? {
                   appointmentId: last.id,
