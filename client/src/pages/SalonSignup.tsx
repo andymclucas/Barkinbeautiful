@@ -1,6 +1,7 @@
 import { GroomigoLogo } from "@/components/GroomigoLogo";
 import { useEffect, useMemo, useState } from "react";
 import { TRIAL_DAYS } from "@shared/planEntitlements";
+import { GROOMIGO_TAGLINE } from "@shared/salonTitle";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 import { Loader2, Check, AlertCircle } from "lucide-react";
@@ -13,6 +14,12 @@ import {
   SLUG_PROBLEM_MESSAGES, PASSWORD_PROBLEM_MESSAGES, MIN_PASSWORD_LENGTH,
 } from "@shared/salonSignup";
 import { normaliseCode, isCompleteCode, CODE_LENGTH, CODE_TTL_MINUTES } from "@shared/signupVerification";
+
+/** The sign-in page's fields: white, with its thin border, not the app's tinted ones. */
+const FIELD_STYLE: React.CSSProperties = {
+  background: "var(--auth-card-bg)",
+  border: "1px solid var(--auth-field-border)",
+};
 
 /**
  * Starting a salon on Groomigo.
@@ -93,19 +100,41 @@ export default function SalonSignup() {
   useEffect(() => { document.title = "Start a salon — Groomigo"; }, []);
 
   return (
-    <div className="min-h-dvh bg-muted/30">
-      <div className="mx-auto flex min-h-dvh max-w-xl flex-col px-5 py-10">
+    // Dressed exactly as the sign-in page (Andy, 01/12/2026: "keep this
+    // page branded the same as all other Groomigo pages"): the same tinted
+    // gradient, grid, centred logo and tagline, and the form in the same
+    // white card. All of it reads the --auth-* tokens, so a change to the
+    // sign-in look carries here too.
+    <div className="relative min-h-dvh overflow-hidden" style={{ background: "var(--auth-page-gradient)" }}>
+      <div
+        className="pointer-events-none absolute inset-0 opacity-[0.055]"
+        style={{
+          backgroundImage: "linear-gradient(var(--auth-grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--auth-grid-line) 1px, transparent 1px)",
+          backgroundSize: "60px 60px",
+        }}
+      />
+      <div className="relative z-10 mx-auto flex min-h-dvh max-w-md flex-col px-4 py-10">
 
-        <div className="mb-8">
-          {/* Groomigo's own page, before there is any salon to brand it:
-              the same logo as the sign-in page (Andy, 01/12/2026). */}
-          <GroomigoLogo height={88} className="mb-6" />
-          <h1 className="text-2xl font-bold tracking-tight">Start your salon on Groomigo</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
+        <div className="mb-8 text-center">
+          <GroomigoLogo height={132} className="mx-auto" />
+          <p className="mt-3 text-sm italic" style={{ color: "var(--auth-text-faint)" }}>
+            {GROOMIGO_TAGLINE}
+          </p>
+        </div>
+
+        <div
+          className="rounded-2xl p-6 sm:p-8"
+          style={{
+            background: "var(--auth-card-bg)",
+            border: "1px solid var(--auth-card-border)",
+            boxShadow: "var(--auth-card-shadow)",
+          }}
+        >
+          <h1 className="mb-1 text-xl font-semibold text-foreground">Start your salon on Groomigo</h1>
+          <p className="mb-6 text-sm" style={{ color: "var(--auth-text-muted)" }}>
             {TRIAL_DAYS} days with everything switched on, including the workflow board. No card, and nothing
             to cancel if you decide against it.
           </p>
-        </div>
 
         <form
           className="space-y-5"
@@ -117,7 +146,7 @@ export default function SalonSignup() {
         >
           <div className="space-y-1.5">
             <Label htmlFor="salon">Salon name</Label>
-            <Input id="salon" autoFocus value={salonName} onChange={(e) => setSalonName(e.target.value)} placeholder="Paws &amp; Whiskers" autoComplete="organization" />
+            <Input style={FIELD_STYLE} id="salon" autoFocus value={salonName} onChange={(e) => setSalonName(e.target.value)} placeholder="Paws &amp; Whiskers" autoComplete="organization" />
             {localSlug && !slugShape && (
               <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 {checkingSlug
@@ -138,13 +167,13 @@ export default function SalonSignup() {
 
           <div className="space-y-1.5">
             <Label htmlFor="owner">Your name</Label>
-            <Input id="owner" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} placeholder="Jo Harding" autoComplete="name" />
+            <Input style={FIELD_STYLE} id="owner" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} placeholder="Jo Harding" autoComplete="name" />
           </div>
 
           <div className="space-y-1.5">
             <Label htmlFor="email">Email</Label>
             <div className="flex gap-2">
-              <Input
+              <Input style={FIELD_STYLE}
                 id="email" type="email" value={email} autoComplete="email"
                 placeholder="jo@pawsandwhiskers.com.au"
                 disabled={emailVerified}
@@ -175,7 +204,7 @@ export default function SalonSignup() {
               <div className="space-y-2 rounded-lg border bg-muted/40 p-3">
                 <Label htmlFor="code" className="text-xs">Enter the {CODE_LENGTH}-digit code we sent</Label>
                 <div className="flex gap-2">
-                  <Input
+                  <Input style={FIELD_STYLE}
                     id="code" inputMode="numeric" autoComplete="one-time-code"
                     className="font-mono tracking-[0.3em]" placeholder="000000"
                     value={code}
@@ -203,7 +232,7 @@ export default function SalonSignup() {
 
           <div className="space-y-1.5">
             <Label htmlFor="password">Password</Label>
-            <Input
+            <Input style={FIELD_STYLE}
               id="password" type="password" value={password} autoComplete="new-password"
               onChange={(e) => setPassword(e.target.value)} onBlur={() => setTouchedPassword(true)}
             />
@@ -222,7 +251,7 @@ export default function SalonSignup() {
 
           <div className="space-y-1.5">
             <Label htmlFor="phone">Salon phone <span className="font-normal text-muted-foreground">(optional)</span></Label>
-            <Input id="phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="07 3000 0000" autoComplete="tel" />
+            <Input style={FIELD_STYLE} id="phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="07 3000 0000" autoComplete="tel" />
           </div>
 
           <div className="pt-1">
@@ -236,14 +265,15 @@ export default function SalonSignup() {
           </div>
         </form>
 
-        <p className="mt-6 text-center text-xs text-muted-foreground">
+        <p className="mt-6 text-center text-xs" style={{ color: "var(--auth-text-muted)" }}>
           Already have a salon?{" "}
           <button type="button" className="font-semibold text-primary hover:underline" onClick={() => navigate("/login")}>
             Sign in
           </button>
         </p>
+        </div>
 
-        <div className="mt-auto pt-10 text-center text-xs text-muted-foreground">
+        <div className="mt-auto pt-10 text-center text-xs" style={{ color: "var(--auth-text-muted)" }}>
           Your clients&rsquo; details are yours. You can export the lot whenever you want, and nobody at
           another salon can ever see them.
         </div>
