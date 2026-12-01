@@ -204,7 +204,7 @@ export default function SalonOnboarding() {
 function Heading({ title, text }: { title: string; text: string }) {
   return (
     <div className="mb-2">
-      <h1 className="mb-1 text-xl font-semibold text-foreground">{title}</h1>
+      <h1 className="mb-2 text-[clamp(26px,5vw,34px)] text-foreground">{title}</h1>
       <p className="text-sm" style={{ color: "var(--auth-text-muted)" }}>{text}</p>
     </div>
   );
@@ -245,8 +245,8 @@ function Next({ blocker, pending, back, label = "Continue" }: { blocker: string 
   return (
     <div className="pt-2">
       <div className="flex gap-2">
-        {back && <Button type="button" variant="outline" onClick={back}>Back</Button>}
-        <Button type="submit" className="flex-1" disabled={Boolean(blocker) || pending}>
+        {back && <Button type="button" variant="outline" className="h-12 rounded-xl" onClick={back}>Back</Button>}
+        <Button type="submit" className="h-12 flex-1 rounded-xl text-[15px]" disabled={Boolean(blocker) || pending}>
           {pending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           {label}
         </Button>

@@ -95,15 +95,13 @@ export default function SalonSignup() {
 
   return (
     <GroomigoAuthShell
+      hero={{
+        title: <>Start your salon on <span className="gs-teal">Groomigo.</span></>,
+        lead: <>{TRIAL_DAYS} days with every feature switched on, including the workflow board. No card to start, and nothing to cancel.</>,
+      }}
       footer={<>Your clients&rsquo; details are yours. You can export the lot whenever you want, and nobody at
           another salon can ever see them.</>}
     >
-          <h1 className="mb-1 text-xl font-semibold text-foreground">Start your salon on Groomigo</h1>
-          <p className="mb-6 text-sm" style={{ color: "var(--auth-text-muted)" }}>
-            {TRIAL_DAYS} days with everything switched on, including the workflow board. No card, and nothing
-            to cancel if you decide against it.
-          </p>
-
         <form
           className="space-y-5"
           onSubmit={(e) => {
@@ -223,7 +221,7 @@ export default function SalonSignup() {
           </div>
 
           <div className="pt-1">
-            <Button type="submit" className="w-full" disabled={!canSubmit}>
+            <Button type="submit" className="h-12 w-full rounded-xl text-[15px]" disabled={!canSubmit}>
               {create.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {create.isPending ? "Setting up your salon…" : "Create my salon"}
             </Button>

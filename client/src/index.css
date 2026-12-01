@@ -1868,3 +1868,65 @@ textarea[data-slot="textarea"]:focus-visible,
   color: color-mix(in oklch, var(--brand-text) 60%, transparent);
 }
 
+
+/*
+ * Groomigo's own pages before there is a salon: sign-up and the /welcome
+ * steps. Andy, 01/12/2026: "The first screen when registering for Groomigo
+ * needs to look like this" — groomigo.com.au, the marketing site. So these
+ * take the site's tokens (website/assets/site.css): black, Groomigo teal
+ * #1FE3DF, Poppins. Scoped to .groomigo-site so nothing else in the app
+ * changes; @theme inline points at these names, so redefining them here
+ * repaints every shadcn control inside.
+ */
+.groomigo-site {
+  --background: #000000;
+  --foreground: #ffffff;
+  --card: #0b0f11;
+  --card-foreground: #ffffff;
+  --popover: #10161a;
+  --popover-foreground: #ffffff;
+  --primary: #1fe3df;
+  --primary-foreground: #001413;
+  --secondary: #10161a;
+  --secondary-foreground: #ffffff;
+  --muted: #10161a;
+  --muted-foreground: #9aa7ac;
+  --accent: #10161a;
+  --accent-foreground: #ffffff;
+  --border: #1c2529;
+  --input: #263236;
+  --ring: #1fe3df;
+  --auth-card-bg: #0b0f11;
+  --auth-card-border: #1c2529;
+  --auth-card-shadow: 0 30px 80px -30px rgba(31, 227, 223, 0.18);
+  --auth-field-border: #263236;
+  --auth-text-body: #b9c4c8;
+  --auth-text-muted: #9aa7ac;
+  --auth-text-faint: #7e8b90;
+  color-scheme: dark;
+  background: #000000;
+  color: #ffffff;
+  font-family: "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+}
+.groomigo-site h1,
+.groomigo-site h2 {
+  font-family: "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.06;
+  text-wrap: balance;
+}
+.groomigo-site .gs-teal {
+  color: #1fe3df;
+}
+.groomigo-site input,
+.groomigo-site select {
+  background: #10161a;
+  color: #ffffff;
+}
+.groomigo-site input::placeholder {
+  color: #5e6b70;
+}
+.groomigo-site button[data-slot="button"]:not([data-variant="outline"]) {
+  font-weight: 600;
+}
