@@ -1,4 +1,5 @@
 import { clientVisitDates, BRISBANE_TIME_ZONE } from "@shared/clientVisitDates";
+import { correctedCreditAmount } from "@shared/storeCreditCorrection";
 import { NewPortalMessageDialog } from "@/components/NewPortalMessageDialog";
 import { importedNotesForClient } from "@shared/groomerNoteArchive";
 import { LateFeeOption, useLateCancelFee } from "@/components/LateCancelFee";
@@ -232,6 +233,10 @@ function StoreCreditCard({ clientId, externalOpenSignal }: { clientId: number; e
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<"cash" | "bank_transfer" | "card" | "other">("bank_transfer");
   const [note, setNote] = useState("");
+  /* Correcting a credit that was typed wrong (Andy, 01/12/2026). */
+  const [editing, setEditing] = useState<{ id: number; current: number } | null>(null);
+  const [editAmount, setEditAmount] = useState("");
+  const [editReason, setEditReason] = useState("");
 
   // Lets the "Add Store Credit" item in the top Quick Actions dropdown open
   // this same dialog without needing its own separate implementation —
@@ -265,6 +270,16 @@ function StoreCreditCard({ clientId, externalOpenSignal }: { clientId: number; e
       setAddOpen(false);
       setAmount("");
       setNote("");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const correctCredit = trpc.storeCredit.correctCredit.useMutation({
+    onSuccess: (r) => {
+      toast.success(`Credit corrected to $${r.to.toFixed(2)}`);
+      utils.storeCredit.getBalance.invalidate({ clientId });
+      utils.storeCredit.getHistory.invalidate({ clientId });
+      setEditing(null);
     },
     onError: (e) => toast.error(e.message),
   });
@@ -317,15 +332,59 @@ function StoreCreditCard({ clientId, externalOpenSignal }: { clientId: number; e
                       {tx.note ? ` · ${tx.note}` : ""}
                     </div>
                   </div>
-                  <span className={`font-semibold ${Number(tx.amount) >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground"}`}>
-                    {Number(tx.amount) >= 0 ? "+" : ""}{Number(tx.amount).toFixed(2)}
-                  </span>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <span className={`font-semibold ${Number(tx.amount) >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground"}`}>
+                      {Number(tx.amount) >= 0 ? "+" : ""}{Number(tx.amount).toFixed(2)}
+                    </span>
+                    {tx.type === "credit_added" && (
+                      <Button
+                        variant="ghost" size="sm" className="h-7 w-7 p-0" aria-label="Correct this credit"
+                        title="Correct the amount"
+                        onClick={() => {
+                          const current = correctedCreditAmount(tx, history ?? []);
+                          setEditing({ id: tx.id, current });
+                          setEditAmount(current.toFixed(2));
+                          setEditReason("");
+                        }}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                  </div>
                 </div>
               ))
             )}
           </div>
         )}
       </CardContent>
+
+      <Dialog open={editing !== null} onOpenChange={(o) => { if (!o) setEditing(null); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader><DialogTitle>Correct store credit</DialogTitle></DialogHeader>
+          <div className="space-y-3 py-2">
+            <p className="text-sm text-muted-foreground">
+              This entry is ${editing?.current.toFixed(2)}. Enter the right amount; the difference is added to the history as a correction, and the balance updates.
+            </p>
+            <div className="space-y-1.5">
+              <Label htmlFor="sc-edit-amount">Right amount ($)</Label>
+              <Input id="sc-edit-amount" value={editAmount} onChange={(e) => setEditAmount(e.target.value)} inputMode="decimal" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="sc-edit-reason">Reason (optional)</Label>
+              <Input id="sc-edit-reason" value={editReason} onChange={(e) => setEditReason(e.target.value)} placeholder="e.g. Typed $2,970, should be $2,972" />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditing(null)}>Cancel</Button>
+            <Button
+              disabled={correctCredit.isPending || !editAmount.trim()}
+              onClick={() => editing && correctCredit.mutate({ transactionId: editing.id, amount: editAmount.trim(), reason: editReason.trim() || undefined })}
+            >
+              {correctCredit.isPending ? "Saving…" : "Save correction"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
         <DialogContent className="sm:max-w-md">

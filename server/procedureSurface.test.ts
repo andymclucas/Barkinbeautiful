@@ -701,7 +701,9 @@ describe("tRPC procedure surface", () => {
     // 486 since 01/12/2026: portalChat.portalStatusFor and startThread,
     // writing to any client's portal (ticket 0118). protectedProcedure: the
     // front desk's, not a restricted groomer's.
-    expect(surface).toHaveLength(486);
+    // 487 since 01/12/2026: storeCredit.correctCredit, an edit for a credit
+    // typed wrong. adminProcedure, the same as adding credit.
+    expect(surface).toHaveLength(487);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 
