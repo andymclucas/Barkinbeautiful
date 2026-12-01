@@ -121,3 +121,30 @@ describe("PetCodeCatalogue", () => {
     expect(update.mock.calls[0][0]).toMatchObject({ id: 3, isWarning: true });
   });
 });
+
+describe("PetCodeCatalogue search (ticket 0119)", () => {
+  const search = () => screen.getByLabelText("Search pet codes and warnings");
+
+  it("narrows both lists and their counts to what matches", () => {
+    render(<PetCodeCatalogue />);
+    fireEvent.change(search(), { target: { value: "blade" } });
+    expect(codesIn("pet-code-section-codes")).toEqual(["✂5f"]);
+    expect(screen.getByRole("tab", { name: /Warnings\s*0/ })).toBeInTheDocument();
+  });
+
+  it("finds a warning by its words", () => {
+    render(<PetCodeCatalogue />);
+    fireEvent.change(search(), { target: { value: "aggressive" } });
+    showWarnings();
+    expect(codesIn("pet-code-section-warnings")).toEqual(["DOG AGGRESSIVE"]);
+  });
+
+  it("offers to add what was searched for when nothing matches", () => {
+    render(<PetCodeCatalogue />);
+    fireEvent.change(search(), { target: { value: "file nails" } });
+    expect(screen.getByTestId("pet-code-no-match")).toHaveTextContent('Nothing matches "file nails"');
+    fireEvent.click(within(screen.getByTestId("pet-code-no-match")).getByRole("button", { name: /Add it/ }));
+    // The search box keeps it, and the new code's meaning starts with it.
+    expect(screen.getAllByDisplayValue("file nails")).toHaveLength(2);
+  });
+});
