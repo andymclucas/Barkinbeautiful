@@ -10,7 +10,7 @@
  * A client booking with Barkin' Beautiful arrives at a hostname that says
  * who they are, and that is the only signal available. So:
  *
- *   barkin-beautiful.groomigo.com   -> the slug, on the platform domain
+ *   barkin-beautiful.groomigo.com.au-> the slug, on the platform domain
  *   staff.barkinbeautiful.com.au    -> a salon's own domain, looked up
  *
  * ## This is caller-controlled input
@@ -34,7 +34,7 @@ const NEVER_A_TENANT = new Set(["localhost", "127.0.0.1", "[::1]", "0.0.0.0", ":
 
 /**
  * Subdomains of the platform domain that are the platform itself rather
- * than a salon. `app.groomigo.com` must not look up a salon called "app".
+ * than a salon. `app.groomigo.com.au` must not look up a salon called "app".
  */
 const RESERVED_SLUGS = new Set([
   "www", "app", "api", "admin", "staff", "status", "docs", "help", "support",
@@ -84,7 +84,7 @@ export function hostTenantKey(
   const platform = normaliseHost(platformDomain);
   if (platform && host !== platform && host.endsWith(`.${platform}`)) {
     const prefix = host.slice(0, -(platform.length + 1));
-    // Only a single label. `a.b.groomigo.com` is not salon "a.b"; it is
+    // Only a single label. `a.b.groomigo.com.au` is not salon "a.b"; it is
     // something unexpected, and guessing is worse than declining.
     if (!prefix || prefix.includes(".")) return null;
     if (RESERVED_SLUGS.has(prefix)) return null;

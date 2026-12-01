@@ -2,6 +2,7 @@ import { GroomigoLogo } from "@/components/GroomigoLogo";
 import { useEffect, useMemo, useState } from "react";
 import { TRIAL_DAYS } from "@shared/planEntitlements";
 import { GROOMIGO_TAGLINE } from "@shared/salonTitle";
+import { GROOMIGO_PLATFORM_DOMAIN } from "@shared/salonHosts";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 import { Loader2, Check, AlertCircle } from "lucide-react";
@@ -153,7 +154,7 @@ export default function SalonSignup() {
                   ? <Loader2 className="h-3 w-3 animate-spin" />
                   : <Check className="h-3 w-3 text-emerald-600" />}
                 <span>
-                  Your clients will book at <strong className="font-semibold text-foreground">{effectiveSlug}.groomigo.com</strong>
+                  Your clients will book at <strong className="font-semibold text-foreground">{effectiveSlug}.{GROOMIGO_PLATFORM_DOMAIN}</strong>
                   {slugCheck && !slugCheck.available && " — the plain one was taken, so we added a number"}
                 </span>
               </p>

@@ -20,7 +20,7 @@ import { hostTenantKey, normaliseHost } from "../shared/hostTenant";
 const CACHE_TTL_MS = 60_000;
 const cache = new Map<string, { tenantId: number | null; at: number }>();
 
-/** The platform domain salons get a subdomain of, e.g. groomigo.com. */
+/** The platform domain salons get a subdomain of, e.g. groomigo.com.au. */
 export function platformDomain(): string | null {
   return process.env.PLATFORM_DOMAIN?.trim() || null;
 }

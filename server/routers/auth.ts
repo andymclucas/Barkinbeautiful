@@ -1,4 +1,5 @@
 import { router, publicProcedure, protectedProcedure, operationalProcedure } from "../_core/trpc";
+import { getSalonStaffBaseUrl } from "../salonLinks";
 import { z } from "zod";
 import { serialiseStaffOrder, parseStaffOrder } from "../../shared/staffColumnOrder";
 import bcrypt from "bcryptjs";
@@ -12,7 +13,6 @@ import { TRPCError } from "@trpc/server";
 import crypto from "crypto";
 import { sendEmail } from "../email";
 import { isValidTimeZone } from "@shared/auditTimestamp";
-import { getAppBaseUrl } from "../appUrl";
 export const authRouter = router({
   // ── Who am I? ─────────────────────────────────────────────────────────────
   me: publicProcedure.query((opts) => opts.ctx.user ?? null),
@@ -135,7 +135,7 @@ export const authRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
 
       const [user] = await db
-        .select({ id: users.id, name: users.name, email: users.email, passwordHash: users.passwordHash })
+        .select({ id: users.id, name: users.name, email: users.email, passwordHash: users.passwordHash, tenantId: users.tenantId })
         .from(users)
         .where(eq(users.email, input.email.toLowerCase()))
         .limit(1);
@@ -158,7 +158,7 @@ export const authRouter = router({
         .set({ passwordResetTokenHash: tokenHash, passwordResetExpiresAt: expiresAt })
         .where(eq(users.id, user.id));
 
-      const resetLink = `${getAppBaseUrl()}/login?reset=${token}&email=${encodeURIComponent(input.email)}`;
+      const resetLink = `${await getSalonStaffBaseUrl(user.tenantId)}/login?reset=${token}&email=${encodeURIComponent(input.email)}`;
 
       await sendEmail({
         to: input.email,

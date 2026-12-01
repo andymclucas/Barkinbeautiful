@@ -133,7 +133,7 @@ export const stripeCardsRouter = router({
       // Refused here, before the link is handed out, when this salon
       // cannot take cards — not when the client opens it.
       await requireClientStripe(await requireOwnClient(ctx, input.clientId));
-      return { url: clientCardLink(input.clientId) };
+      return { url: await clientCardLink(input.clientId) };
     }),
 
   /**

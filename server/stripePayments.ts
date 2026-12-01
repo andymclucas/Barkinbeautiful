@@ -1,4 +1,5 @@
 import Stripe from "stripe";
+import { getSalonStaffBaseUrl } from "./salonLinks";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { clients, invoices, membershipLedgerEntries, membershipPayments, membershipPets, memberships, pets, stripeEvents, tenants } from "../drizzle/schema";
 import { getDb } from "./db";
@@ -735,7 +736,7 @@ export async function processStripeEvent(event: Stripe.Event) {
       reason: plan.reason,
       suspended: plan.suspend,
       retryAt: plan.retryAt,
-      appBaseUrl: getAppBaseUrl(),
+      appBaseUrl: await getSalonStaffBaseUrl(membership.tenantId),
     })).catch(() => undefined);
 
     // The client: nothing sent on the first failure (their portal shows

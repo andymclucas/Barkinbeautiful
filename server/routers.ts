@@ -1,4 +1,5 @@
 import { onlineBookingClientFill, onlineBookingPetFill } from "../shared/onlineBookingPetDetails";
+import { getSalonClientBaseUrl, getSalonStaffBaseUrl } from "./salonLinks";
 import { dateOfBirthFromAge } from "../shared/newClientForm";
 import { dateTimeFormat } from "@shared/intlCache";
 import { petPhotoDeletionVerdict } from "@shared/petPhotoDeletion";
@@ -397,7 +398,7 @@ async function notifyStaffOfAccessChange(db: any, input: {
       salonName: tenant?.name ?? "your salon",
       productName: PRODUCT_NAME,
       actorName: input.actorName,
-      signInUrl: getAppBaseUrl(),
+      signInUrl: await getSalonStaffBaseUrl(input.tenantId),
     });
     const { sendEmail } = await import("./email");
     return await sendEmail({ to, subject, html });
@@ -3914,7 +3915,7 @@ const calendarRouter = router({
           .where(eq(appointments.id, input.appointmentId))
           .limit(1);
         if (trackerRecipient?.phone) {
-          const trackerUrl = `${getPortalBaseUrl()}/track/${appt.trackerToken}`;
+          const trackerUrl = `${await getSalonClientBaseUrl(appt.tenantId)}/track/${appt.trackerToken}`;
           const body = buildPetTrackerSms({
             clientFirstName: trackerRecipient.firstName ?? "there",
             petName: trackerRecipient.petName ?? "your dog",
@@ -8855,7 +8856,7 @@ const staffRouter = router({
         detail: `${member.name} (${member.role})`,
       });
 
-      const invitationLink = `${getAppBaseUrl()}/staff-invite/${invitation.token}`;
+      const invitationLink = `${await getSalonStaffBaseUrl(member.tenantId)}/staff-invite/${invitation.token}`;
       const { sendEmail } = await import("./email");
       const emailSent = await sendEmail({
         to: email,
@@ -12742,8 +12743,7 @@ const groomingReportsRouter = router({
         if (report) {
           const { ensureGroomingShareToken } = await import("./groomingShare");
           const { groomingShareUrl } = await import("@shared/groomingShareToken");
-          const { getAppBaseUrl } = await import("./appUrl");
-          shareUrl = groomingShareUrl(getPortalBaseUrl(), await ensureGroomingShareToken(db, report.id, report.tenantId));
+          shareUrl = groomingShareUrl(await getSalonClientBaseUrl(report.tenantId), await ensureGroomingShareToken(db, report.id, report.tenantId));
         }
       } catch (err) {
         console.error("[emailReport] could not mint share link", err);
@@ -12771,9 +12771,8 @@ const groomingReportsRouter = router({
       if (!report) throw new Error("No grooming card has been started for this appointment");
       const { ensureGroomingShareToken } = await import("./groomingShare");
       const token = await ensureGroomingShareToken(db, report.id, report.tenantId);
-      const { getAppBaseUrl } = await import("./appUrl");
       const { groomingShareUrl } = await import("@shared/groomingShareToken");
-      return { token, url: groomingShareUrl(getPortalBaseUrl(), token) };
+      return { token, url: groomingShareUrl(await getSalonClientBaseUrl(report.tenantId), token) };
     }),
 
   /**
@@ -13008,7 +13007,7 @@ const settingsRouter = router({
         .limit(1);
       // The New Client Form's public address, on the CLIENT host, for staff
       // to share (25/11/2026). Already public: it is a page anyone may open.
-      return t ? { ...t, newClientFormUrl: `${getPortalBaseUrl()}/new-client` } : null;
+      return t ? { ...t, newClientFormUrl: `${await getSalonClientBaseUrl(input.tenantId)}/new-client` } : null;
     }),
 
   getTenantInfo: operationalProcedure
@@ -13229,7 +13228,7 @@ const stripeBillingRouter = router({
          preview — and CLAUDE.md section 8 requires client-facing links to
          come from the helper. This is the STAFF path, so it returns to the
          staff screen they started on. */
-      const base = getAppBaseUrl();
+      const base = await getSalonStaffBaseUrl(invoice.tenantId);
       return createInvoiceCheckout({
         invoiceId: invoice.id, invoiceNumber: invoice.invoiceNumber, totalCents: Math.round(Number(invoice.total) * 100),
         clientId: invoice.clientId, clientName: `${invoice.clientFirstName} ${invoice.clientLastName}`.trim(), clientEmail: invoice.clientEmail,
@@ -14622,7 +14621,7 @@ const emailCampaignsRouter = router({
 
       let sent = 0;
       // The client clicks this, so it belongs on the client host.
-      const unsubscribeBaseUrl = getPortalBaseUrl();
+      const unsubscribeBaseUrl = await getSalonClientBaseUrl(tenantOf(ctx, input));
 
       for (const recipient of eligible) {
         if (!recipient.email) continue;
@@ -15572,6 +15571,7 @@ const smsRouter = router({
        * the rows still pending rather than texting the first half twice.
        */
       const needsCardLink = usesCardLink(body);
+      const clientBase = await getSalonClientBaseUrl(tenantOf(ctx, input));
       const needsAgreementLink = usesAgreementLink(body);
       for (const row of pending) {
         let perRecipient = body;
@@ -15583,7 +15583,7 @@ const smsRouter = router({
             renderError = "No client on this recipient row, so no agreement link could be made";
           } else {
             try {
-              const rendered = renderMassTextBody(body, { agreementLink: agreementLinkUrl(getPortalBaseUrl(), row.clientId as number) });
+              const rendered = renderMassTextBody(body, { agreementLink: agreementLinkUrl(clientBase, row.clientId as number) });
               if (rendered.ok) perRecipient = rendered.body;
               else renderError = rendered.error;
             } catch (error) {
@@ -15612,8 +15612,8 @@ const smsRouter = router({
              * way.
              */
             const rendered = renderMassTextBody(body, {
-              cardLink: clientCardLink(row.clientId as number),
-              agreementLink: needsAgreementLink ? agreementLinkUrl(getPortalBaseUrl(), row.clientId as number) : null,
+              cardLink: await clientCardLink(row.clientId as number),
+              agreementLink: needsAgreementLink ? agreementLinkUrl(clientBase, row.clientId as number) : null,
             });
             if (rendered.ok) perRecipient = rendered.body;
             else renderError = rendered.error;
@@ -17233,7 +17233,7 @@ const clientPortalRouter = router({
       // base while the setup link a hundred lines below already used the
       // portal one. Two portal links, two different hosts, and the moment
       // VITE_PORTAL_URL is set they diverge for real.
-      const baseUrl = getPortalBaseUrl();
+      const baseUrl = await getSalonClientBaseUrl(client.tenantId);
       return {
         portalUrl: `${baseUrl}/portal/${access.token}`,
         expiresAt: access.expiresAt,
@@ -17289,7 +17289,7 @@ const clientPortalRouter = router({
       }
 
       // The CLIENT's host, not the staff one — see getPortalBaseUrl.
-      const baseUrl = getPortalBaseUrl();
+      const baseUrl = await getSalonClientBaseUrl(client.tenantId);
       const greeting = client.firstName ? `Hi ${client.firstName},` : "Hi,";
       let portalUrl: string;
       let mode: "account" | "link";
@@ -17411,7 +17411,7 @@ const clientPortalRouter = router({
       // The CLIENT's host: this link is opened by a customer, and
       // sending them to the staff sign-in is what left Holly Lucas
       // trying to log in at the wrong door for a morning.
-      const baseUrl = getPortalBaseUrl();
+      const baseUrl = await getSalonClientBaseUrl(client.tenantId);
       const setupUrl = `${baseUrl}/portal/setup/${setup.token}`;
 
       const { sendEmail } = await import("./email");
@@ -17709,7 +17709,7 @@ const clientPortalRouter = router({
         firstName: sample?.firstName ?? "Jane",
         salonName: clientSalonName(await loadSalonName(db, tenantId)),
         salonPhone: null,
-        setupUrl: `${getPortalBaseUrl()}/portal/setup/…`,
+        setupUrl: `${await getSalonClientBaseUrl(tenantId)}/portal/setup/…`,
         expiresAt: new Date(Date.now() + CLIENT_PORTAL_ACCESS_TTL_MS),
         agreementTitles: ["Service Agreement"],
       });
@@ -17942,7 +17942,7 @@ const clientPortalRouter = router({
             .from(tenants).where(eq(tenants.id, client.tenantId)).limit(1);
           const allSet = portalAllSetEmail({
             firstName: client.firstName,
-            signInUrl: `${getPortalBaseUrl()}/portal/login`,
+            signInUrl: `${await getSalonClientBaseUrl(client.tenantId)}/portal/login`,
             loginEmail,
             salonName: clientSalonName(salon?.name),
             salonPhone: salon?.phone ?? null,
@@ -18001,7 +18001,7 @@ const clientPortalRouter = router({
       const [salon] = await db.select({ name: tenants.name, email: tenants.email }).from(tenants).where(eq(tenants.id, client.tenantId)).limit(1);
       const email = portalSignInEmail({
         firstName: client.firstName,
-        signInUrl: `${getPortalBaseUrl()}/portal/signin/${token}`,
+        signInUrl: `${await getSalonClientBaseUrl(client.tenantId)}/portal/signin/${token}`,
         salonName: clientSalonName(salon?.name),
         code,
       });
@@ -18145,7 +18145,7 @@ const clientPortalRouter = router({
         updatedAt: new Date(),
       }).where(and(eq(clients.id, client.id), eq(clients.portalAccountStatus, "active")));
 
-      const resetUrl = `${getPortalBaseUrl()}/portal/setup/${setup.token}`;
+      const resetUrl = `${await getSalonClientBaseUrl(client.tenantId)}/portal/setup/${setup.token}`;
       const [salon] = await db.select({ name: tenants.name, email: tenants.email }).from(tenants).where(eq(tenants.id, client.tenantId)).limit(1);
       const email = portalPasswordResetEmail({ firstName: client.firstName, resetUrl, expiresAt, salonName: salon?.name ?? null });
       const { sendEmail } = await import("./email");
@@ -19082,7 +19082,7 @@ const clientPortalRouter = router({
       const [client] = await db.select({ firstName: clients.firstName, lastName: clients.lastName, email: clients.email })
         .from(clients).where(eq(clients.id, clientId)).limit(1);
       const [salon] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
-      const base = getPortalBaseUrl();
+      const base = await getSalonClientBaseUrl(tenantId);
       const names = bill.dogs.map((d) => d.petName).join(" & ");
       const checkout = await createPortalAppointmentCheckout({
         tenantId,
@@ -19133,7 +19133,7 @@ const clientPortalRouter = router({
       }
       const [client] = await db.select({ firstName: clients.firstName, lastName: clients.lastName, email: clients.email })
         .from(clients).where(eq(clients.id, clientId)).limit(1);
-      const base = getPortalBaseUrl();
+      const base = await getSalonClientBaseUrl(tenantId);
       const checkout = await createInvoiceCheckout({
         invoiceId: invoice.id,
         invoiceNumber: invoice.invoiceNumber,

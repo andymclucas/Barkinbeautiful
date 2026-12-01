@@ -20,13 +20,13 @@
  * decline is worth retrying all live in shared/stripeBilling.ts where they
  * can be tested without a Stripe key.
  */
+import { getSalonClientBaseUrl } from "./salonLinks";
 import type Stripe from "stripe";
 import { and, eq, inArray, isNotNull, isNull, ne, notInArray, or } from "drizzle-orm";
 import { clients, memberships } from "../drizzle/schema";
 import { getDb } from "./db";
 import { notifyOwner } from "./ownerNotification";
 import { requireClientStripe, tenantIdOfClient } from "./clientStripe";
-import { getPortalBaseUrl } from "./appUrl";
 import { cardLinkUrl } from "./cardLinkToken";
 import { toStripeCents, stripeRecurring, type StripeFailureDetail, STAFF_RETRY_METADATA_KEY, SCHEDULED_RETRY_METADATA_KEY } from "@shared/stripeBilling";
 import { resolveChargePlan } from "@shared/membershipBillingCycle";
@@ -81,7 +81,7 @@ export async function createCardSetupLink(clientId: number) {
   const customerId = await ensureStripeCustomer(clientId);
   // The CLIENT returns to this after saving a card, so it is a client
   // page and belongs on the client host.
-  const base = getPortalBaseUrl();
+  const base = await getSalonClientBaseUrl(tenantId);
   const session = await stripe.checkout.sessions.create({
     mode: "setup",
     customer: customerId,
@@ -115,8 +115,8 @@ export async function createCardSetupLink(clientId: number) {
  * the client clicks. About 65 characters, always fresh. See
  * server/cardLinkToken.ts and the /card/:token route.
  */
-export function clientCardLink(clientId: number): string {
-  return cardLinkUrl(getPortalBaseUrl(), clientId);
+export async function clientCardLink(clientId: number): Promise<string> {
+  return cardLinkUrl(await getSalonClientBaseUrl(await tenantIdOfClient(clientId)), clientId);
 }
 
 /**
@@ -160,13 +160,13 @@ export async function emailCardSetupLink(clientId: number) {
 
   /* The emailed link is a link for a CLIENT, so it is the short one
      that outlives a Stripe session. See clientCardLink. */
-  const link = { url: clientCardLink(clientId) };
+  const link = { url: await clientCardLink(clientId) };
   const { subject, html } = buildCardLinkEmail({
     firstName: client.firstName,
     url: link.url,
     replacingExistingCard: Boolean(client.existingPaymentMethodId),
     // So the short link on our own client host passes the email's check.
-    ownBaseUrl: getPortalBaseUrl(),
+    ownBaseUrl: await getSalonClientBaseUrl(client.tenantId),
   });
 
   const { sendEmail } = await import("./email");

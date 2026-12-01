@@ -34,12 +34,12 @@
  * hosted page for cards, invoices and cancelling — which means this app
  * never touches a card number, and the PCI surface stays zero.
  */
+import { getSalonStaffBaseUrl } from "./salonLinks";
 import type Stripe from "stripe";
 import { eq } from "drizzle-orm";
 import { getDb } from "./db";
 import { tenants } from "../drizzle/schema";
 import { isPlatformBillingOpen, priceIdForPlan, requirePlatformStripeClient, type SalonPlan } from "./platformStripe";
-import { getAppBaseUrl } from "./appUrl";
 import { forgetTrialState } from "./trialState";
 import {
   planForPriceId, platformSubscriptionMetadata, salonStatusFromStripe,
@@ -128,7 +128,7 @@ export async function createPlatformSubscriptionCheckout(input: {
 
   const customerId = await ensurePlatformCustomer(input.tenantId);
   const stripe = requirePlatformStripeClient();
-  const base = getAppBaseUrl();
+  const base = await getSalonStaffBaseUrl(input.tenantId);
   const metadata = platformSubscriptionMetadata(input.tenantId);
 
   const session = await stripe.checkout.sessions.create({
@@ -162,7 +162,7 @@ export async function createPlatformBillingPortal(tenantId: number): Promise<{ u
   const stripe = requirePlatformStripeClient();
   const session = await stripe.billingPortal.sessions.create({
     customer: tenant.platformStripeCustomerId,
-    return_url: `${getAppBaseUrl()}/settings?tab=billing`,
+    return_url: `${await getSalonStaffBaseUrl(tenantId)}/settings?tab=billing`,
   });
   return { url: session.url };
 }
