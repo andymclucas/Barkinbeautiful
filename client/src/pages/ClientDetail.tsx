@@ -292,7 +292,7 @@ function StoreCreditCard({ clientId, externalOpenSignal }: { clientId: number; e
           <span className="text-sm text-muted-foreground">available</span>
         </div>
         <p className="text-xs text-muted-foreground mt-1">
-          Automatically applied to each appointment's cost as it's completed, until used up.
+          Taken automatically from bookings set to pay by store credit. For anything else, choose Store credit when taking payment.
         </p>
         <button
           className="text-sm text-primary font-medium mt-3 flex items-center gap-1"

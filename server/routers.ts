@@ -204,6 +204,7 @@ import { onlineBookingNewPetWeight } from "@shared/onlineBookingPetDetails";
 import { collidesWithFamily, followOnFitsSalonDay, planFamilyPlacement, portalBookingDogs, type FamilyPlacement } from "@shared/portalFamilyPlacement";
 import { ONLINE_BOOKING_CLOSE_MINUTES } from "@shared/onlineBookingSlots";
 import { quoteWithLastPrice } from "@shared/regularLastPrice";
+import { completionCreditDraw } from "@shared/storeCreditSpend";
 import { loadLastPrices } from "./lastPrices";
 import { isDuplicateEntryError } from "./dbErrors";
 import { canSendPickupMessage, PICKUP_MESSAGE_TOO_EARLY } from "@shared/pickupMessage";
@@ -1387,6 +1388,10 @@ const calendarRouter = router({
           serviceType: appointments.serviceType,
           notes: appointments.notes,
           price: appointments.price,
+          /* Paid from store credit (migration 0180), and which repeat it
+             belongs to, for the edit panel's Payment choice. */
+          payWithStoreCredit: appointments.payWithStoreCredit,
+          recurringGroupId: appointments.recurringGroupId,
           /* So the calendar can show at a glance which dogs are settled.
              Named explicitly rather than relying on a bare select — the
              column has existed for a long time, it simply was not asked
@@ -2502,6 +2507,8 @@ const calendarRouter = router({
        * booked with no price.
        */
       priceByPetId: z.record(z.string(), z.string()).optional(),
+      /** Every visit in the series is paid from the client's store credit. */
+      payWithStoreCredit: z.boolean().optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       { const lengthProblem = bookingLengthProblem(input.scheduledStart, input.scheduledEnd); if (lengthProblem) throw new TRPCError({ code: "BAD_REQUEST", message: lengthProblem }); }
@@ -2631,6 +2638,7 @@ const calendarRouter = router({
             workflowState: "scheduled",
             status: "confirmed",
             recurringGroupId,
+            payWithStoreCredit: input.payWithStoreCredit ? true : null,
           });
         }
         created.push({ scheduledStart: occurrenceStart, petCount: petIds.length });
@@ -3134,6 +3142,8 @@ const calendarRouter = router({
         unitPrice: z.number().min(0).max(10000).optional(),
       })).max(20)).optional(),
       membershipId: z.number().optional(),
+      /** Paid from the client's store credit when it is completed. */
+      payWithStoreCredit: z.boolean().optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       { const lengthProblem = bookingLengthProblem(input.scheduledStart, input.scheduledEnd); if (lengthProblem) throw new TRPCError({ code: "BAD_REQUEST", message: lengthProblem }); }
@@ -3258,6 +3268,7 @@ const calendarRouter = router({
           sessionId,
           workflowState: "scheduled",
           status: "confirmed",
+          payWithStoreCredit: input.payWithStoreCredit ? true : null,
         });
 
         // Extras are charged even on a membership groom — the weekly
@@ -3752,7 +3763,9 @@ const calendarRouter = router({
       //    again. Skipping when the booking already has a payment makes
       //    it idempotent, and also stops it doubling up with a
       //    store-credit payment somebody took at the counter.
-      if (input.newState === "complete" && appt.workflowState !== "complete" && appt.price && Number(appt.price) > 0) {
+      // Only a booking set to be paid from store credit draws it (Andy,
+      // 01/12/2026, shared/storeCreditSpend.ts completionCreditDraw).
+      if (input.newState === "complete" && appt.workflowState !== "complete" && appt.price && Number(appt.price) > 0 && Number(appt.payWithStoreCredit)) {
         const [takenRow] = await db.select({ n: sql<number>`COUNT(*)` })
           .from(appointmentPayments)
           .where(eq(appointmentPayments.appointmentId, appt.id));
@@ -3763,15 +3776,20 @@ const calendarRouter = router({
           .where(and(eq(storeCreditTransactions.tenantId, appt.tenantId), eq(storeCreditTransactions.clientId, appt.clientId)));
         const availableBalance = Number(balanceRow?.total ?? 0);
 
-        if (availableBalance > 0 && !alreadyPaidSomething) {
-          const deduction = Math.min(availableBalance, Number(appt.price));
+        const deduction = completionCreditDraw({
+          payWithStoreCredit: appt.payWithStoreCredit,
+          price: appt.price,
+          balance: availableBalance,
+          alreadyPaid: alreadyPaidSomething,
+        });
+        if (deduction > 0) {
           await db.insert(storeCreditTransactions).values({
             tenantId: appt.tenantId,
             clientId: appt.clientId,
             amount: (-deduction).toFixed(2),
             type: "appointment_deduction",
             appointmentId: appt.id,
-            note: `Auto-deducted on appointment completion`,
+            note: `Paid from store credit on completion`,
           });
           // The other half of the same movement. Without it the balance
           // goes down and nothing says the groom was paid.
@@ -3781,7 +3799,7 @@ const calendarRouter = router({
             clientId: appt.clientId,
             amount: deduction.toFixed(2),
             method: "store_credit",
-            note: "Store credit applied automatically on completion",
+            note: "Paid from store credit (booked to use it)",
           });
         }
       }
@@ -4088,6 +4106,39 @@ const calendarRouter = router({
       }
       await db.update(appointments).set(updates).where(eq(appointments.id, input.appointmentId));
       return { success: true };
+    }),
+
+  /**
+   * Whether a booking is paid from store credit or on the day (Andy,
+   * 01/12/2026). "series" also sets every later visit in the same repeat
+   * that has not happened yet. protectedProcedure: how a client pays is the
+   * front desk's call, not a restricted groomer's.
+   */
+  setPaymentPlan: protectedProcedure
+    .input(z.object({
+      appointmentId: z.number().int().positive(),
+      payWithStoreCredit: z.boolean(),
+      scope: z.enum(["this", "series"]).default("this"),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new Error("DB unavailable");
+      const tenantId = requireCallerTenant(ctx);
+      const [appt] = await db.select({ id: appointments.id, recurringGroupId: appointments.recurringGroupId, scheduledStart: appointments.scheduledStart })
+        .from(appointments).where(and(eq(appointments.id, input.appointmentId), eq(appointments.tenantId, tenantId))).limit(1);
+      if (!appt) throw new TRPCError({ code: "NOT_FOUND", message: "Appointment not found" });
+      const value = input.payWithStoreCredit ? true : null;
+      const where = input.scope === "series" && appt.recurringGroupId
+        ? and(
+          eq(appointments.tenantId, tenantId),
+          eq(appointments.recurringGroupId, appt.recurringGroupId),
+          gte(appointments.scheduledStart, appt.scheduledStart),
+          notInArray(appointments.workflowState, ["complete", "cancelled", "no_show"]),
+        )
+        : and(eq(appointments.id, appt.id), eq(appointments.tenantId, tenantId));
+      const result = await db.update(appointments).set({ payWithStoreCredit: value, updatedAt: new Date() }).where(where);
+      const changed = Number((result as any)?.[0]?.affectedRows ?? (result as any)?.affectedRows ?? 1);
+      return { success: true, changed };
     }),
 
   deleteAppointment: operationalProcedure
