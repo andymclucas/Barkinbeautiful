@@ -1,7 +1,6 @@
-import { GroomigoLogo } from "@/components/GroomigoLogo";
+import { AUTH_FIELD_STYLE as FIELD_STYLE, GroomigoAuthShell } from "@/components/GroomigoAuthShell";
 import { useEffect, useMemo, useState } from "react";
 import { TRIAL_DAYS } from "@shared/planEntitlements";
-import { GROOMIGO_TAGLINE } from "@shared/salonTitle";
 import { GROOMIGO_PLATFORM_DOMAIN } from "@shared/salonHosts";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -15,12 +14,6 @@ import {
   SLUG_PROBLEM_MESSAGES, PASSWORD_PROBLEM_MESSAGES, MIN_PASSWORD_LENGTH,
 } from "@shared/salonSignup";
 import { normaliseCode, isCompleteCode, CODE_LENGTH, CODE_TTL_MINUTES } from "@shared/signupVerification";
-
-/** The sign-in page's fields: white, with its thin border, not the app's tinted ones. */
-const FIELD_STYLE: React.CSSProperties = {
-  background: "var(--auth-card-bg)",
-  border: "1px solid var(--auth-field-border)",
-};
 
 /**
  * Starting a salon on Groomigo.
@@ -72,11 +65,11 @@ export default function SalonSignup() {
 
   const create = trpc.salonSignup.create.useMutation({
     onSuccess: (r) => {
-      toast.success(`${r.salonName} is set up`, { description: "You are signed in — have a look around." });
+      toast.success(`${r.salonName} is created`, { description: "A few details about the business, and you are in." });
       // Hard navigation, not a client-side route change: the session
       // cookie was only just set, and every query on the next page needs
       // the request that carries it.
-      window.location.href = "/";
+      window.location.href = "/welcome";
     },
     onError: (e) => toast.error("Could not create the salon", { description: e.message }),
   });
@@ -101,36 +94,10 @@ export default function SalonSignup() {
   useEffect(() => { document.title = "Start a salon — Groomigo"; }, []);
 
   return (
-    // Dressed exactly as the sign-in page (Andy, 01/12/2026: "keep this
-    // page branded the same as all other Groomigo pages"): the same tinted
-    // gradient, grid, centred logo and tagline, and the form in the same
-    // white card. All of it reads the --auth-* tokens, so a change to the
-    // sign-in look carries here too.
-    <div className="relative min-h-dvh overflow-hidden" style={{ background: "var(--auth-page-gradient)" }}>
-      <div
-        className="pointer-events-none absolute inset-0 opacity-[0.055]"
-        style={{
-          backgroundImage: "linear-gradient(var(--auth-grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--auth-grid-line) 1px, transparent 1px)",
-          backgroundSize: "60px 60px",
-        }}
-      />
-      <div className="relative z-10 mx-auto flex min-h-dvh max-w-md flex-col px-4 py-10">
-
-        <div className="mb-8 text-center">
-          <GroomigoLogo height={132} className="mx-auto" />
-          <p className="mt-3 text-sm italic" style={{ color: "var(--auth-text-faint)" }}>
-            {GROOMIGO_TAGLINE}
-          </p>
-        </div>
-
-        <div
-          className="rounded-2xl p-6 sm:p-8"
-          style={{
-            background: "var(--auth-card-bg)",
-            border: "1px solid var(--auth-card-border)",
-            boxShadow: "var(--auth-card-shadow)",
-          }}
-        >
+    <GroomigoAuthShell
+      footer={<>Your clients&rsquo; details are yours. You can export the lot whenever you want, and nobody at
+          another salon can ever see them.</>}
+    >
           <h1 className="mb-1 text-xl font-semibold text-foreground">Start your salon on Groomigo</h1>
           <p className="mb-6 text-sm" style={{ color: "var(--auth-text-muted)" }}>
             {TRIAL_DAYS} days with everything switched on, including the workflow board. No card, and nothing
@@ -272,14 +239,6 @@ export default function SalonSignup() {
             Sign in
           </button>
         </p>
-        </div>
-
-        <div className="mt-auto pt-10 text-center text-xs" style={{ color: "var(--auth-text-muted)" }}>
-          Your clients&rsquo; details are yours. You can export the lot whenever you want, and nobody at
-          another salon can ever see them.
-        </div>
-
-      </div>
-    </div>
+    </GroomigoAuthShell>
   );
 }

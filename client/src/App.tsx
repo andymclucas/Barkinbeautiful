@@ -61,6 +61,7 @@ const AgreementSign = lazyPage(() => import("./pages/AgreementSign"));
 const WaitlistJoin = lazyPage(() => import("./pages/WaitlistJoin"));
 const Login = lazyPage(() => import("./pages/Login"));
 const SalonSignup = lazyPage(() => import("./pages/SalonSignup"));
+const SalonOnboarding = lazyPage(() => import("./pages/SalonOnboarding"));
 const StaffInvitationAccept = lazyPage(() => import("./pages/StaffInvitationAccept"));
 const ClientPortal = lazyPage(() => import("./pages/ClientPortal"));
 const GroomingCard = lazyPage(() => import("./pages/GroomingCard"));
@@ -129,6 +130,8 @@ function Router() {
       <Route path="/login" component={Login} />
       {/* Public, and the only route that creates a salon. */}
       <Route path="/signup" component={SalonSignup} />
+      {/* Signed in, but before the app: the steps a new salon finishes first. */}
+      <Route path="/welcome" component={SalonOnboarding} />
       <Route path="/staff-invite/:token" component={StaffInvitationAccept} />
       <Route path="/book" component={OnlineBookingPublic} />
       <Route path="/join" component={MembershipSignup} />
