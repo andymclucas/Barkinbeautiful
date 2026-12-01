@@ -698,7 +698,10 @@ describe("tRPC procedure surface", () => {
     // addDaycareOverstay, in OPERATIONAL (ticket 0109).
     // 484 since 01/12/2026: bookingRequests.history, every online booking
     // whatever became of it. protectedProcedure, like the rest of the page.
-    expect(surface).toHaveLength(484);
+    // 486 since 01/12/2026: portalChat.portalStatusFor and startThread,
+    // writing to any client's portal (ticket 0118). protectedProcedure: the
+    // front desk's, not a restricted groomer's.
+    expect(surface).toHaveLength(486);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 
