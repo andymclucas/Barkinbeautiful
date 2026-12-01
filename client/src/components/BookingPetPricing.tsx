@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { quoteWithLastPrice } from "@shared/regularLastPrice";
 import { toast } from "sonner";
 import { Dog, Plus, RotateCcw, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -161,6 +162,13 @@ export function BookingPetPricing(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [petRows, serviceType, ownServiceKey, catalogue, props.durationMinutes]);
 
+  /** The starting figure for one dog: its tier's list price, or a regular's last price. */
+  const quoteFor = (row: (typeof petRows)[number], listPrice: string | null) => quoteWithLastPrice({
+    membershipTier: row.pet?.membershipTier ?? null,
+    lastPrice: (row.pet as { lastPriceByService?: Record<string, string> } | undefined)?.lastPriceByService?.[serviceOf(row.petId)] ?? null,
+    listPrice,
+  });
+
   // What the dropdown lists.
   const shownOptionsByPetId = useMemo(() => {
     if (applicableOnly) return optionsByPetId;
@@ -190,7 +198,7 @@ export function BookingPetPricing(props: Props) {
   // rate depends on it. A groom does not: moving its end time must not
   // wipe a figure somebody typed.
   const signatureFor = (service: string) =>
-    `${service}|${petRows.map((r) => `${r.petId}:${r.band ?? ""}:${r.tier}`).join(",")}|${catalogue.length}`
+    `${service}|${petRows.map((r) => `${r.petId}:${r.band ?? ""}:${r.tier}:${(r.pet as { lastPriceByService?: Record<string, string> } | undefined)?.lastPriceByService?.[serviceOf(r.petId)] ?? ""}`).join(",")}|${catalogue.length}`
     + (service === "daycare" ? `|${props.durationMinutes ?? ""}` : "");
   const signature = signatureFor(serviceType);
   const lastSignature = useRef<string>("");
@@ -208,7 +216,10 @@ export function BookingPetPricing(props: Props) {
       // No catalogue price for this size and service leaves the box empty
       // rather than borrowing another tier's figure. Quoting a first-timer
       // the members' rate loses $35 a groom and nobody would notice.
-      if (option?.priceAud) next[String(row.petId)] = option.priceAud;
+      // A regular non-member starts at what they paid last time for this
+      // service (Andy, 01/12/2026, shared/regularLastPrice.ts).
+      const price = quoteFor(row, option?.priceAud ?? null);
+      if (price) next[String(row.petId)] = price;
     }
     props.onPricesChange(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -232,7 +243,8 @@ export function BookingPetPricing(props: Props) {
     for (const row of changed) {
       const option = pickDefaultPriceOption(optionsByPetId[String(row.petId)] ?? [], row.tier);
       // As above: no listed price leaves the box empty, never another service's figure.
-      if (option?.priceAud) next[String(row.petId)] = option.priceAud;
+      const price = quoteFor(row, option?.priceAud ?? null);
+      if (price) next[String(row.petId)] = price;
       else delete next[String(row.petId)];
     }
     props.onPricesChange(next);

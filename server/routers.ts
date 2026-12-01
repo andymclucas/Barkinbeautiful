@@ -203,6 +203,8 @@ import { petWeightUpdate } from "@shared/petWeight";
 import { onlineBookingNewPetWeight } from "@shared/onlineBookingPetDetails";
 import { collidesWithFamily, followOnFitsSalonDay, planFamilyPlacement, portalBookingDogs, type FamilyPlacement } from "@shared/portalFamilyPlacement";
 import { ONLINE_BOOKING_CLOSE_MINUTES } from "@shared/onlineBookingSlots";
+import { quoteWithLastPrice } from "@shared/regularLastPrice";
+import { loadLastPrices } from "./lastPrices";
 import { canSendPickupMessage, PICKUP_MESSAGE_TOO_EARLY } from "@shared/pickupMessage";
 import { pickupPrompt, pickupSendDecision } from "@shared/pickupGroup";
 import { retentionRows } from "@shared/clientRetention";
@@ -16887,7 +16889,10 @@ async function loadPortalBookingOptions(db: any, tenantId: number, clientId: num
   });
 
   // Estimates from the salon's own catalogue, per dog and service; null
-  // when the catalogue has no figure, and the screen then shows none.
+  // when the catalogue has no figure, and the screen then shows none. A
+  // regular non-member is quoted what that dog last paid for the service
+  // (Andy, 01/12/2026, shared/regularLastPrice.ts).
+  const lastPrices = await loadLastPrices(db, tenantId, dogs.map((d) => d.id));
   const services = await Promise.all(dogs.map(async (dog) => ({
     petId: dog.id,
     // A dog with neither a weight nor a size cannot be priced or checked
@@ -16897,7 +16902,11 @@ async function loadPortalBookingOptions(db: any, tenantId: number, clientId: num
         serviceType,
         label: PORTAL_BOOKING_SERVICE_LABELS[serviceType],
         minutes: ONLINE_SERVICE_MINUTES[serviceType] ?? 60,
-        price: dog.planState === "covered" ? "0.00" : await onlineBookingPriceFor({ tenantId, serviceType, weightKg: dog.weightKg ?? undefined, sizeBand: dog.sizeBand, membershipTier: dog.membershipTier }),
+        price: dog.planState === "covered" ? "0.00" : quoteWithLastPrice({
+          membershipTier: dog.membershipTier,
+          lastPrice: lastPrices.get(dog.id)?.[serviceType] ?? null,
+          listPrice: await onlineBookingPriceFor({ tenantId, serviceType, weightKg: dog.weightKg ?? undefined, sizeBand: dog.sizeBand, membershipTier: dog.membershipTier }),
+        }),
       })),
     ),
   })));
@@ -18692,7 +18701,12 @@ const clientPortalRouter = router({
         // Asked per dog, so each dog is priced as it would be booked alone.
         const coverage = await getAppointmentMembershipCoverage(db, tenantId, clientId, [dog.pet.id], dog.serviceType);
         // The dog's own tier, as quoted on the booking screen (ticket 0111).
-        const estimate = await onlineBookingPriceFor({ tenantId, serviceType: dog.serviceType, weightKg: dog.pet.weightKg ?? undefined, sizeBand: dog.pet.sizeBand, membershipTier: dog.pet.membershipTier });
+        // The figure the client was shown: their tier's, or a regular's last
+        // price (shared/regularLastPrice.ts), from the same options.
+        // A member's figure stays the tier's own; coverage decides the $0.
+        const shown = dog.member ? undefined : options.services.find((s: { petId: number }) => s.petId === dog.pet.id)?.services
+          .find((x: { serviceType: string }) => x.serviceType === dog.serviceType)?.price;
+        const estimate = shown ?? await onlineBookingPriceFor({ tenantId, serviceType: dog.serviceType, weightKg: dog.pet.weightKg ?? undefined, sizeBand: dog.pet.sizeBand, membershipTier: dog.pet.membershipTier });
         priced.push({ placement, dog, price: priceForCoveredAppointment(coverage.fullyCovered, estimate) ?? null, membershipId: coverage.membershipByPetId[dog.pet.id]?.id ?? null });
       }
       const made: Array<{ appointmentId: number; placement: FamilyPlacement; price: string | null; dog: (typeof family.dogs)[number] }> = [];
