@@ -25,6 +25,7 @@
  * leaves the building, it cannot be unsent, and it can change a client's
  * saved email address on the way past.
  */
+import { getSalonClientBaseUrl } from "../salonLinks";
 import { dateTimeFormat } from "@shared/intlCache";
 import { clientMoneyAccountFor } from "../clientStripe";
 import { z } from "zod";
@@ -53,7 +54,6 @@ import { buildInvoiceEmail, allocatePayments, type InvoiceEmailLine } from "@sha
 import { INVOICE_EMAIL_ENABLED, INVOICE_EMAIL_HELD_MESSAGE } from "@shared/invoiceEmailGate";
 import { createInvoiceCheckout } from "../stripePayments";
 import { outstandingForInvoice } from "../invoicePaymentPosting";
-import { getAppBaseUrl, getPortalBaseUrl } from "../appUrl";
 import { addOnsTotal, isUsableBilledOverride, countsTowardBooking } from "@shared/appointmentAddOns";
 import { requireApprovedStaffAppointmentAccess } from "../staffAccess";
 import { loadBillableTotals, refreshPaymentStatus } from "../billableTotals";
@@ -804,7 +804,7 @@ export const paymentsRouter = router({
         if (owedCents > 0) {
           try {
             // The client opens this pay link, so it is a client page.
-            const base = getPortalBaseUrl();
+            const base = await getSalonClientBaseUrl(tenantId);
             const checkout = await createInvoiceCheckout({
               invoiceId: bill.id,
               invoiceNumber: bill.invoiceNumber,
@@ -1028,7 +1028,7 @@ export const paymentsRouter = router({
       if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Appointment not found" });
       /* Staff copy this and send it, so it is the short link rather
          than a raw Stripe session that dies in 24 hours. */
-      return { url: clientCardLink(row.clientId), clientId: row.clientId };
+      return { url: await clientCardLink(row.clientId), clientId: row.clientId };
     }),
 
   /**

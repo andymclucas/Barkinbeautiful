@@ -21,7 +21,6 @@ import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { readCardLinkToken } from "../cardLinkToken";
 import { createCardSetupLink } from "../stripeCards";
-import { getPortalBaseUrl } from "../appUrl";
 import { portalHostRedirect } from "../portalHostRedirect";
 import { registerResendWebhook } from "../emailEvents";
 import {
@@ -1137,14 +1136,17 @@ async function startServer() {
          signature" to somebody who followed a link from their own
          groomer reads as an accusation. */
       console.warn(`[card-link] refused a link: ${result.reason}`);
-      return res.redirect(302, `${getPortalBaseUrl()}/portal/card-link-expired`);
+      // Relative, so the client stays on whichever salon's address the
+      // link was sent on; the host redirect still moves Barkin'
+      // Beautiful's to its client host.
+      return res.redirect(302, "/portal/card-link-expired");
     }
     try {
       const link = await createCardSetupLink(result.clientId);
       return res.redirect(302, link.url);
     } catch (error) {
       console.error(`[card-link] could not make a Stripe session for client ${result.clientId}:`, error);
-      return res.redirect(302, `${getPortalBaseUrl()}/portal/card-link-expired`);
+      return res.redirect(302, "/portal/card-link-expired");
     }
   });
 

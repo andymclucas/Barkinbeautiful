@@ -32,6 +32,7 @@
  * client page; two copies of a setup link, the first already dead, is
  * exactly the confusing email this is trying not to send.
  */
+import { getSalonClientBaseUrl } from "./salonLinks";
 import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, ne, notInArray, sql } from "drizzle-orm";
 import { appointments, clients, emailCampaigns, emailCampaignSends, emailUnsubscribes, tenants } from "../drizzle/schema";
 import { createClientPortalToken } from "@shared/clientPortalAccess";
@@ -45,7 +46,6 @@ import {
   type PortalInviteCandidate,
   type PortalInviteScope,
 } from "@shared/portalInviteAudience";
-import { getPortalBaseUrl } from "./appUrl";
 import { loadPendingAgreements } from "./portalAgreements";
 import { clientSalonName, salonPortalLabel } from "@shared/salonBrand";
 
@@ -315,7 +315,7 @@ async function processCampaign(
   const [tenant] = await db.select({ name: tenants.name, phone: tenants.phone, email: tenants.email })
     .from(tenants).where(eq(tenants.id, tenantId)).limit(1);
   const salonName = clientSalonName(tenant?.name);
-  const baseUrl = getPortalBaseUrl();
+  const baseUrl = await getSalonClientBaseUrl(tenantId);
 
   for (;;) {
     const [row] = await db.select({ id: emailCampaignSends.id, clientId: emailCampaignSends.clientId, email: emailCampaignSends.email })

@@ -2,7 +2,7 @@
  * Turning what a salon types into a tenant we can actually create.
  *
  * The slug is the part that bites. It becomes a hostname —
- * <slug>.groomigo.com — so it has to survive DNS, be unique forever, and
+ * <slug>.groomigo.com.au — so it has to survive DNS, be unique forever, and
  * not collide with the platform's own subdomains. A salon called
  * "Paws & Whiskers" should get "paws-and-whiskers" without being asked
  * to think about any of that.

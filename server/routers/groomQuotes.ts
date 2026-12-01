@@ -42,6 +42,7 @@
  * before it ever looks at extras. Both were real holes; see
  * requireQuotableAppointment.
  */
+import { getSalonClientBaseUrl } from "../salonLinks";
 import { z } from "zod";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
@@ -53,7 +54,6 @@ import {
 import { requireApprovedStaffAppointmentAccess, requireApprovedStaffTenant } from "../staffAccess";
 import { countInvoicesCovering } from "../invoiceCoverage";
 import { sendSms } from "../sms";
-import { getPortalBaseUrl } from "../appUrl";
 import { createQuoteToken, hashQuoteToken, QUOTE_TOKEN_PATTERN } from "../quoteToken";
 import {
   canQuoteInWorkflowState, canTransitionQuote, isQuoteExpired, quoteExpiresAt,
@@ -338,7 +338,7 @@ export const groomQuotesRouter = router({
         ));
       assertOneRow(claimed, "That quote has already been sent or withdrawn");
 
-      const url = quoteUrl(getPortalBaseUrl(), token);
+      const url = quoteUrl(await getSalonClientBaseUrl(tenantId), token);
       const body = quoteRequestSms({
         salonName: salon?.name ?? "Your groomer",
         petName: petRow?.name ?? "your dog",

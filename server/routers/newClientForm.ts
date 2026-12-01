@@ -28,6 +28,7 @@
  *  - Everything a stranger typed is HTML-escaped before it goes into the
  *    owner's email, and line breaks are stripped from the subject.
  */
+import { getSalonClientBaseUrl } from "../salonLinks";
 import { z } from "zod";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
@@ -47,7 +48,6 @@ import {
   phoneMatchForms,
 } from "@shared/newClientForm";
 import { notifyOwner } from "../ownerNotification";
-import { getPortalBaseUrl } from "../appUrl";
 import { sendSms } from "../sms";
 import { sendEmail } from "../email";
 
@@ -224,7 +224,7 @@ export const newClientFormRouter = router({
       const [salon] = await db.select({ name: tenants.name, phone: tenants.phone, email: tenants.email })
         .from(tenants).where(eq(tenants.id, tenantId)).limit(1);
       const salonDisplay = clientSalonName(salon?.name);
-      const url = `${getPortalBaseUrl()}/new-client`;
+      const url = `${await getSalonClientBaseUrl(tenantId)}/new-client`;
 
       if (input.channel === "sms") {
         const digits = input.to.replace(/\D/g, "");

@@ -27,6 +27,7 @@
  * `publicProcedure` for the two the client touches, which are reached by
  * a token and nothing else.
  */
+import { getSalonClientBaseUrl } from "../salonLinks";
 import { z } from "zod";
 import { and, asc, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
@@ -40,7 +41,6 @@ import {
 import { requireApprovedStaffTenant } from "../staffAccess";
 import { loadVipMembers } from "../vipMembers";
 import { sendSms } from "../sms";
-import { getPortalBaseUrl } from "../appUrl";
 import { nanoid } from "nanoid";
 import { departedBookingMessage } from "@shared/petBookable";
 import { brisbaneDateKey } from "@shared/localDateTime";
@@ -600,7 +600,7 @@ export const waitlistRouter = router({
           salonName: salon?.name ?? "Your groomer",
           petName: entry.petName,
           whenLabel: label,
-          url: waitlistOfferUrl(getPortalBaseUrl(), token),
+          url: waitlistOfferUrl(await getSalonClientBaseUrl(tenantId), token),
         });
         const result = await sendSms(entry.phone, body, { tenantId, trigger: "staff" });
         // Logged either way, so the conversation shows the salon tried

@@ -240,9 +240,29 @@ describe("which helper each link is built from", () => {
     // The mirror image: moving these would send a groomer accepting an
     // invitation, or an owner resetting their own password, to a host
     // their session does not exist on.
+    // Since 01/12/2026 through the salon's own staff address: Barkin'
+    // Beautiful's is still VITE_APP_URL, another salon's is Groomigo's door.
     const routers = code("server/routers.ts");
-    expect(routers).toContain("`${getAppBaseUrl()}/staff-invite/");
-    expect(code("server/routers/auth.ts")).toContain("`${getAppBaseUrl()}/login?reset=");
+    expect(routers).toContain("`${await getSalonStaffBaseUrl(member.tenantId)}/staff-invite/");
+    expect(code("server/routers/auth.ts")).toContain("`${await getSalonStaffBaseUrl(user.tenantId)}/login?reset=");
+  });
+
+  it("builds every salon's client links on that salon's own address", () => {
+    /*
+     * Andy, 01/12/2026: another salon's clients must not be sent to
+     * Barkin' Beautiful's address. getPortalBaseUrl() IS that address, so
+     * a link file calling it directly has skipped the per-salon rule in
+     * shared/salonHosts.ts. Delegation, counted per file.
+     */
+    const files = [
+      ...CLIENT_LINK_FILES,
+      "server/failedPaymentClientEmail.ts", "server/portalInviteCampaign.ts", "server/rebookReminders.ts",
+      "server/routers/groomQuotes.ts", "server/routers/newClientForm.ts", "server/_core/index.ts",
+    ];
+    for (const file of files) {
+      expect(code(file), file).not.toMatch(/getPortalBaseUrl\(\)/);
+    }
+    expect(code("server/routers.ts").match(/getSalonClientBaseUrl\(/g)?.length).toBeGreaterThanOrEqual(15);
   });
 
   it("pins the files still allowed to mint a staff-host link", () => {
@@ -255,10 +275,7 @@ describe("which helper each link is built from", () => {
     const allowed = new Set([
       "server/_core/index.ts",            // the voicemail .wav Twilio fetches
       "server/portalHostRedirect.ts",     // needs both, to compare them
-      "server/routers.ts",                // sign-in URL, staff invite, staff invoice checkout
-      "server/routers/auth.ts",           // STAFF password reset, to /login
       "server/sms.ts",                    // Twilio status callback, server to server
-      "server/stripeConnectAccounts.ts",  // Stripe onboarding, done by the owner
     ]);
     const files = [
       ...CLIENT_LINK_FILES,

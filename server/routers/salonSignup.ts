@@ -13,6 +13,7 @@
  * is somebody to ask. Signup failing because Stripe was slow would be a
  * poor first impression.
  */
+import { getPlatformBaseUrl } from "../salonLinks";
 import { z } from "zod";
 import { trialEndsAfter, TRIAL_DAYS } from "@shared/planEntitlements";
 import bcrypt from "bcryptjs";
@@ -34,7 +35,6 @@ import {
   CODE_STATE_MESSAGES, CODE_LENGTH, MAX_ATTEMPTS,
 } from "@shared/signupVerification";
 import { sendEmail } from "../email";
-import { getAppBaseUrl } from "../appUrl";
 import crypto from "node:crypto";
 
 const ONE_YEAR_MS = 1000 * 60 * 60 * 24 * 365;
@@ -118,7 +118,7 @@ export const salonSignupRouter = router({
         set: { codeHash, expiresAt: codeExpiry(), attempts: 0, verifiedAt: null, requestedFrom: ip.slice(0, 64) },
       });
 
-      const mail = buildVerificationEmail(code, `${getAppBaseUrl()}/groomigo-logo-on-light-v1.png`);
+      const mail = buildVerificationEmail(code, `${getPlatformBaseUrl()}/groomigo-logo-on-light-v1.png`);
       const sent = await sendEmail({ to: email, subject: mail.subject, html: mail.html, fromName: SIGNUP_EMAIL_FROM_NAME });
       if (!sent) {
         // Resend unconfigured, or it refused. Said out loud rather than

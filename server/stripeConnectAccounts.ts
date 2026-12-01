@@ -10,12 +10,12 @@
  * salon with no account, or one part way through, keeps taking payments
  * exactly as it does today — see chargesOnConnectedAccount.
  */
+import { getSalonStaffBaseUrl } from "./salonLinks";
 import { eq } from "drizzle-orm";
 import type Stripe from "stripe";
 import { requireStripeClient } from "./stripeClient";
 import { getDb } from "./db";
 import { tenants } from "../drizzle/schema";
-import { getAppBaseUrl } from "./appUrl";
 import { connectState, type ConnectState } from "../shared/stripeConnect";
 
 export type ConnectStatus = {
@@ -120,7 +120,7 @@ export async function ensureConnectedAccount(tenantId: number): Promise<string> 
 export async function createOnboardingLink(tenantId: number): Promise<string> {
   const accountId = await ensureConnectedAccount(tenantId);
   const stripe = requireStripeClient();
-  const base = getAppBaseUrl();
+  const base = await getSalonStaffBaseUrl(tenantId);
   const link = await stripe.accountLinks.create({
     account: accountId,
     // Stripe sends them here if the link expired before they finished.

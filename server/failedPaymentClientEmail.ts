@@ -16,12 +16,12 @@
  * read from the membership's own failure count (clientPortal
  * getMyPaymentMethod), so there is nothing to send and nothing to repeat.
  */
+import { getSalonClientBaseUrl } from "./salonLinks";
 import { and, eq } from "drizzle-orm";
 import { clients, tenants } from "../drizzle/schema";
 import type { ClientFailureNotice } from "@shared/stripeBilling";
 import type { MembershipBillingCycle } from "@shared/membershipBillingCycle";
 import { clientSalonName } from "@shared/salonBrand";
-import { getPortalBaseUrl } from "./appUrl";
 import { buildClientFailedPaymentEmail, buildClientPaymentRetryEmail, sendEmail } from "./email";
 import type { getDb } from "./db";
 
@@ -73,7 +73,7 @@ export async function emailClientAboutFailedPayment(
         pricePerCycle: input.pricePerCycle,
         billingCycle: cycle,
         retryDate,
-        portalUrl: `${getPortalBaseUrl()}/portal/login`,
+        portalUrl: `${await getSalonClientBaseUrl(input.tenantId)}/portal/login`,
         businessName,
         businessPhone: tenant?.phone,
         businessEmail: tenant?.email,

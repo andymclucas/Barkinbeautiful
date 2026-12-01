@@ -1,10 +1,10 @@
+import { getSalonClientBaseUrl } from "./salonLinks";
 import { dateTimeFormat } from "@shared/intlCache";
 import type { Request, Response } from "express";
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, notInArray } from "drizzle-orm";
 import { getDb } from "./db";
 import { appointments, clients, memberships, pets, smsLogs, tenants } from "../drizzle/schema";
 import { sendSms } from "./sms";
-import { getAppBaseUrl } from "./appUrl";
 import { intervalWeeksForTier } from "../shared/membershipPackages";
 import { gapsBetween, rebookInterval } from "../shared/rebook";
 import { dayInZone } from "../shared/calendarDay";
@@ -213,7 +213,7 @@ export async function rebookReminderHandler(req: Request, res: Response) {
       // A link to a page that refuses bookings is the dead-link failure
       // client-messaging-safety exists to prevent, so it is only included
       // when the salon's online booking is actually on.
-      const bookingUrl = salon.onlineBookingEnabled ? `${getAppBaseUrl()}/book` : null;
+      const bookingUrl = salon.onlineBookingEnabled ? `${await getSalonClientBaseUrl(salon.id)}/book` : null;
 
       const candidates = await gatherRebookCandidates(db, salon.id, now, timeZone);
 

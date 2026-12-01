@@ -19,6 +19,7 @@
  * stops there: enough for the client to know the link is theirs, nothing
  * a stranger with a guessed token could use.
  */
+import { getSalonClientBaseUrl } from "../salonLinks";
 import { z } from "zod";
 import { and, desc, eq } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
@@ -27,7 +28,6 @@ import { getDb } from "../db";
 import { clients, tenants, pets, clientPhotoRequests, clientPhotos, smsLogs } from "../../drizzle/schema";
 import { requireApprovedStaffTenant } from "../staffAccess";
 import { sendSms } from "../sms";
-import { getPortalBaseUrl } from "../appUrl";
 import {
   createClientPhotoToken,
   hashClientPhotoToken,
@@ -95,7 +95,7 @@ export const clientPhotosRouter = router({
       });
       const requestId = (created as any).insertId as number;
 
-      const url = clientPhotoUrl(getPortalBaseUrl(), token);
+      const url = clientPhotoUrl(await getSalonClientBaseUrl(tenantId), token);
       const body = photoRequestSms(client.salonName ?? "Your groomer", url);
       const result = await sendSms(client.phone, body, { tenantId, trigger: "staff" });
 
