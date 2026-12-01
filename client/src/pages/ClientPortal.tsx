@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { WEIGHT_PRICE_TERMS } from "@shared/portalSelfBooking";
 import { MemberTierBanner, MemberTierLadder } from "@/components/MemberTierCard";
 import { clientMemberTier, groomCountLabel } from "@shared/memberTierCard";
 import { isLateCancellation, lateCancellationWarning } from "@shared/lateCancellation";
@@ -915,6 +916,8 @@ function TodaysBillCard({ token, readOnly }: { token?: string; readOnly?: boolea
             <span>To pay today</span><span className="tabular-nums">{money(data.owed)}</span>
           </li>
         </ul>
+        {/* Andy, 01/12/2026: the weight-and-price terms, here as well as at booking. */}
+        <p className="text-xs text-muted-foreground" data-testid="todays-bill-terms">{WEIGHT_PRICE_TERMS}</p>
         {!data.ready ? (
           <p className="text-sm text-muted-foreground">Your bill for today isn't finished yet. Check back after your groom, or pay at the counter.</p>
         ) : (

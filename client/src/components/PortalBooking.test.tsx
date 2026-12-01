@@ -71,10 +71,11 @@ describe("PortalBookingDialog", () => {
     await u.click(screen.getByRole("button", { name: /Bath and dry/ }));
     await u.type(screen.getByLabelText("Date"), "2026-12-02");
     await u.click(screen.getByRole("button", { name: "10:00 am" }));
-    await u.click(screen.getByRole("checkbox"));
+    await u.click(screen.getByRole("checkbox", { name: /Teeth clean/ }));
     expect(screen.getByText("Estimated total $60.00")).toBeInTheDocument();
+    await u.click(screen.getByRole("checkbox", { name: /price may change on the day/ }));
     await u.click(screen.getByRole("button", { name: "Book" }));
-    expect(createBooking).toHaveBeenCalledWith(expect.objectContaining({ dogs: [{ petId: 2, serviceType: "bath_only" }], addOnIds: [9], staffId: null }));
+    expect(createBooking).toHaveBeenCalledWith(expect.objectContaining({ dogs: [{ petId: 2, serviceType: "bath_only" }], addOnIds: [9], staffId: null, acceptedPriceTerms: true }));
   });
 
   it("jumps to the next free time with one press", async () => {
@@ -87,6 +88,7 @@ describe("PortalBookingDialog", () => {
     await u.click(screen.getByRole("button", { name: "Book next available" }));
     expect(nextAvailable).toHaveBeenCalledWith(expect.objectContaining({ dogs: [{ petId: 2, serviceType: "classic_groom" }], staffId: null }));
     expect(await screen.findByText(/Wednesday 9 December at 11:00 am/)).toBeInTheDocument();
+    await u.click(screen.getByRole("checkbox", { name: /price may change on the day/ }));
     await u.click(screen.getByRole("button", { name: "Book" }));
     expect(createBooking).toHaveBeenCalledWith(expect.objectContaining({ dogs: [{ petId: 2, serviceType: "classic_groom" }], scheduledStart: new Date("2026-12-09T01:00:00.000Z") }));
   });
@@ -108,11 +110,37 @@ describe("PortalBookingDialog", () => {
     expect(screen.getByTestId("booking-summary")).toHaveTextContent("Penny · Styled groom · included");
     expect(screen.getByTestId("booking-summary")).toHaveTextContent("Louie · Classic groom");
     expect(screen.getByText("Estimated total $85.00")).toBeInTheDocument();
+    await u.click(screen.getByRole("checkbox", { name: /price may change on the day/ }));
     await u.click(screen.getByRole("button", { name: "Book 2 dogs" }));
     expect(createBooking).toHaveBeenCalledWith(expect.objectContaining({
       dogs: [{ petId: 1, serviceType: "styled_groom" }, { petId: 2, serviceType: "classic_groom" }],
       addOnIds: [],
     }));
+  });
+
+  it("asks a priced booking to agree the price can change with the dog's weight (Andy, 01/12/2026)", async () => {
+    g.__slots = [{ scheduledStart: "2026-12-02T00:00:00.000Z", scheduledEnd: "2026-12-02T02:00:00.000Z", durationMinutes: 120 }];
+    render(<PortalBookingDialog open onClose={() => {}} onBooked={() => {}} />);
+    const u = user();
+    await u.click(screen.getByRole("button", { name: "Louie" }));
+    await u.click(screen.getByRole("button", { name: /Classic groom/ }));
+    await u.type(screen.getByLabelText("Date"), "2026-12-02");
+    await u.click(screen.getByRole("button", { name: "10:00 am" }));
+    expect(screen.getByTestId("price-terms")).toHaveTextContent("weight and coat at their last visit");
+    expect(screen.getByRole("button", { name: "Book" })).toBeDisabled();
+    await u.click(screen.getByRole("checkbox", { name: /price may change on the day/ }));
+    expect(screen.getByRole("button", { name: "Book" })).toBeEnabled();
+  });
+
+  it("does not ask a member whose groom is covered", async () => {
+    g.__slots = [{ scheduledStart: "2026-12-02T00:00:00.000Z", scheduledEnd: "2026-12-02T02:30:00.000Z", durationMinutes: 150 }];
+    render(<PortalBookingDialog open onClose={() => {}} onBooked={() => {}} />);
+    const u = user();
+    await u.click(screen.getByRole("button", { name: "Penny" }));
+    await u.type(screen.getByLabelText("Date"), "2026-12-02");
+    await u.click(screen.getByRole("button", { name: "10:00 am" }));
+    expect(screen.queryByTestId("price-terms")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Book" })).toBeEnabled();
   });
 
   it("will not book a pair when one of the dogs cannot be booked online", async () => {

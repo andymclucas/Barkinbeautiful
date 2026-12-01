@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { DateField } from "@/components/DateField";
 import { getActiveTimeZone } from "@/lib/timezone";
 import { brisbaneDateKey } from "@shared/localDateTime";
-import { MEMBER_EXTRAS_MESSAGE, PLAN_NOT_USABLE_MESSAGE } from "@shared/portalSelfBooking";
+import { MEMBER_EXTRAS_MESSAGE, needsPriceTerms, PLAN_NOT_USABLE_MESSAGE, WEIGHT_PRICE_TERMS, WEIGHT_PRICE_TERMS_AGREE } from "@shared/portalSelfBooking";
 import { portalBookingTotal } from "@shared/portalFamilyPlacement";
 
 /**
@@ -71,10 +71,11 @@ export function PortalBookingDialog({ token, open, onClose, onBooked }: { token?
   const [slot, setSlot] = useState("");
   const [addOnIds, setAddOnIds] = useState<number[]>([]);
   const [notes, setNotes] = useState("");
+  const [agreed, setAgreed] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    setPetIds([]); setServices({}); setStaffId("any"); setDate(""); setSlot(""); setAddOnIds([]); setNotes("");
+    setPetIds([]); setServices({}); setStaffId("any"); setDate(""); setSlot(""); setAddOnIds([]); setNotes(""); setAgreed(false);
   }, [open]);
 
   const data = options.data;
@@ -143,6 +144,8 @@ export function PortalBookingDialog({ token, open, onClose, onBooked }: { token?
   const extras = useMemo(() => (data?.addOns ?? []).filter((a) => addOnIds.includes(a.id)), [data?.addOns, addOnIds]);
   const total = portalBookingTotal(chosen.map((d) => ({ price: d.service?.price ?? null, member: d.member })), several ? [] : extras);
   const allMembers = chosen.length > 0 && chosen.every((d) => d.member);
+  // A priced booking needs the weight-and-price terms ticked (Andy, 01/12/2026).
+  const termsNeeded = needsPriceTerms(chosen);
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -264,6 +267,16 @@ export function PortalBookingDialog({ token, open, onClose, onBooked }: { token?
                     <p className="mt-1">{allMembers ? "Included in your membership." : total !== null ? `Estimated total ${money(total.toFixed(2))}` : "We'll confirm the price on the day."}</p>
                   </div>
                 )}
+
+                {slot && termsNeeded && (
+                  <div className="space-y-2 rounded-md border p-3 text-sm" data-testid="price-terms">
+                    <p className="text-muted-foreground">{WEIGHT_PRICE_TERMS}</p>
+                    <label className="flex items-start gap-2">
+                      <input type="checkbox" className="mt-0.5 h-4 w-4" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+                      <span>{WEIGHT_PRICE_TERMS_AGREE}</span>
+                    </label>
+                  </div>
+                )}
               </>
             )}
           </div>
@@ -271,8 +284,8 @@ export function PortalBookingDialog({ token, open, onClose, onBooked }: { token?
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button
-            disabled={!ready || !slot || create.isPending}
-            onClick={() => ready && create.mutate({ token, dogs: dogsInput, staffId: staffInput, scheduledStart: new Date(slot), addOnIds: several ? [] : addOnIds, notes: notes.trim() || undefined, touch: readBookingTouch() })}
+            disabled={!ready || !slot || create.isPending || (termsNeeded && !agreed)}
+            onClick={() => ready && create.mutate({ token, dogs: dogsInput, staffId: staffInput, scheduledStart: new Date(slot), addOnIds: several ? [] : addOnIds, notes: notes.trim() || undefined, touch: readBookingTouch(), acceptedPriceTerms: termsNeeded ? agreed : undefined })}
           >
             {create.isPending ? "Booking…" : several ? `Book ${chosen.length} dogs` : "Book"}
           </Button>
