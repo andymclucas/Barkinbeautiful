@@ -1,4 +1,5 @@
 import { useTimezoneSync } from "@/lib/timezone";
+import { moveSalonTo } from "@shared/salonHosts";
 import { SalonLogo } from "@/components/SalonLogo";
 import { GroomigoLogo, sidebarLogoTone } from "@/components/GroomigoLogo";
 import { isStaffOperationRoute } from "@shared/staffRoutes";
@@ -299,6 +300,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   // Barkin' Beautiful and every salon that existed before are never sent.
   const onboarding = trpc.salonOnboarding.status.useQuery(undefined, { enabled: Boolean(user), staleTime: 60_000 });
   const mustOnboard = onboarding.data?.required === true;
+  // Any salon but Barkin' Beautiful belongs on app.groomigo.com.au, not
+  // Barkin' Beautiful's address (shared/salonHosts.ts moveSalonTo).
+  const moveTo = typeof window === "undefined" ? null : moveSalonTo({
+    moveTo: onboarding.data?.moveTo, currentHost: window.location.host,
+    currentPath: window.location.pathname + window.location.search,
+  });
   // "Groomigo — <salon>" in the browser tab. Here rather than at App level
   // because it reads the tenant, and the portal and tracker pages are opened
   // by clients who have no staff session.
@@ -319,6 +326,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       if (window.location.pathname !== "/login") window.location.href = "/login";
       return;
     }
+    if (moveTo) {
+      window.location.href = moveTo;
+      return;
+    }
     if (mustOnboard) {
       window.location.href = "/welcome";
       return;
@@ -326,11 +337,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     if (user.role === "staff" && !isStaffOperationRoute(window.location.pathname)) {
       window.location.href = "/calendar";
     }
-  }, [loading, user, mustOnboard]);
+  }, [loading, user, mustOnboard, moveTo]);
 
   if (loading) return <DashboardLayoutSkeleton />;
 
-  if (!user || mustOnboard) {
+  if (!user || mustOnboard || moveTo) {
     return <DashboardLayoutSkeleton />;
   }
 

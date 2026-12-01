@@ -14,6 +14,7 @@ import {
   type BusinessDetails, type MigrationPlan, type MigrationSource, type OnboardingStep, type OwnerDetails,
 } from "@shared/salonOnboarding";
 import { IMPORT_PAGE_PATH, MIGRATION_GUIDES } from "@shared/migrationGuides";
+import { moveSalonTo } from "@shared/salonHosts";
 
 /**
  * The steps a new salon finishes before it gets into Groomigo, straight
@@ -40,6 +41,8 @@ export default function SalonOnboarding() {
   const data = status.data;
   useEffect(() => {
     if (!data) return;
+    const move = moveSalonTo({ moveTo: data.moveTo, currentHost: window.location.host, currentPath: "/welcome" });
+    if (move) { window.location.href = move; return; }
     if (!data.required) { window.location.href = "/"; return; }
     if (business === null) setBusiness(data.business);
     if (owner === null) setOwner({ name: data.owner.name, mobile: data.owner.mobile });

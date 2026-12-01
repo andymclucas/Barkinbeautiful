@@ -402,9 +402,13 @@ export default function Login() {
             </p>
           </div>
 
-          <p className="text-center text-xs mt-4" style={{ color: "var(--auth-text-muted)" }}>
-            Barkin Beautiful Grooming Studio &amp; Playgroup
-          </p>
+          {/* Barkin' Beautiful's own name, on its own address only. On
+              app.groomigo.com.au this is every other salon's sign-in. */}
+          {typeof window !== "undefined" && window.location.hostname.endsWith("barkinbeautiful.com.au") && (
+            <p className="text-center text-xs mt-4" style={{ color: "var(--auth-text-muted)" }}>
+              Barkin Beautiful Grooming Studio &amp; Playgroup
+            </p>
+          )}
           </>
           )}
 
