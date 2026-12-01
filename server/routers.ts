@@ -9153,7 +9153,10 @@ const staffRouter = router({
       if (!db) throw new Error("DB unavailable");
       const [member] = await db.select({ id: staff.id, portalStatus: staff.portalStatus })
         .from(staff).where(eq(staff.userId, ctx.user.id)).limit(1);
-      if (!member || member.portalStatus !== "approved") {
+      // An administrator's own row (the owner's is "not_invited": nobody
+      // invites the owner) may set its photo too (01/12/2026). Restricted
+      // staff still need approval first.
+      if (!member || (member.portalStatus !== "approved" && ctx.user.role !== "admin")) {
         throw new Error("Your staff access is awaiting administrator approval");
       }
       await db.update(staff)
