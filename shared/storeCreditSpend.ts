@@ -118,3 +118,30 @@ export function describeCreditShortfall(
       : null,
   };
 }
+
+/**
+ * How much store credit a booking draws when it is marked complete.
+ *
+ * Andy, 01/12/2026: a booking can be set to be paid from the client's
+ * store credit (a prepaid year of grooms, booked as a repeat series), and
+ * only those draw it ("Only ones marked store credit"). A booking paid on
+ * the day, like a fortnightly bath the client pays for when she is in,
+ * leaves the credit alone. Before this every finished booking took from
+ * any credit the client had.
+ *
+ * Draws the price, or whatever credit is left when that is less, and
+ * nothing when a payment is already recorded on the booking (finishing it
+ * twice, or credit taken at the counter first).
+ */
+export function completionCreditDraw(input: {
+  payWithStoreCredit: boolean | number | null | undefined;
+  price: string | number | null | undefined;
+  balance: number;
+  alreadyPaid: boolean;
+}): number {
+  if (!Number(input.payWithStoreCredit)) return 0;
+  if (input.alreadyPaid) return 0;
+  const price = Number(input.price ?? 0);
+  if (!Number.isFinite(price) || price <= 0 || input.balance <= 0) return 0;
+  return Math.round(Math.min(price, input.balance) * 100) / 100;
+}

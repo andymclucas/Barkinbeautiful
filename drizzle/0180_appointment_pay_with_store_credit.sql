@@ -1,0 +1,11 @@
+-- A booking paid from the client's store credit (Andy, 01/12/2026: "Add in
+-- a function to be able to set up the recurring appts and use store credit
+-- as the payment method"). When such a booking is marked complete, its
+-- price is taken from the client's credit. Bookings without it are paid at
+-- the counter, and no longer draw credit on their own (Andy chose "Only
+-- ones marked store credit").
+--
+-- Nullable with no default: older bookings, and code that does not know the
+-- column, keep inserting without it, and NULL means "pay on the day".
+-- Apply BEFORE the code that reads it merges (CLAUDE.md section 6).
+ALTER TABLE `appointments` ADD `pay_with_store_credit` boolean;

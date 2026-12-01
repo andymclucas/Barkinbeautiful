@@ -619,6 +619,8 @@ export const appointments = mysqlTable("appointments", {
   bookingSource: varchar("booking_source", { length: 100 }),
   /** The ad's utm_campaign, or the referring host for "Other". Migration 0179. */
   bookingCampaign: varchar("booking_campaign", { length: 150 }),
+  /** Paid from the client's store credit when completed; NULL = pay on the day. Migration 0180. */
+  payWithStoreCredit: boolean("pay_with_store_credit"),
   sessionId: varchar("session_id", { length: 64 }),
   recurringGroupId: varchar("recurring_group_id", { length: 64 }),
   /**

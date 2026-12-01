@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  spendsStoreCredit, creditEntryForPayment, reversalEntryForPayment,
+  spendsStoreCredit, creditEntryForPayment, reversalEntryForPayment, completionCreditDraw,
   describeCreditShortfall,
 } from "@shared/storeCreditSpend";
 
@@ -104,5 +104,23 @@ describe("describeCreditShortfall", () => {
   it("treats missing figures as zero rather than NaN", () => {
     expect(describeCreditShortfall(NaN, 50).remaining).toBe(-50);
     expect(describeCreditShortfall(50, NaN).remaining).toBe(50);
+  });
+});
+
+describe("completionCreditDraw (Andy, 01/12/2026: only bookings marked store credit)", () => {
+  it("draws the price from credit for a booking set to use it", () => {
+    expect(completionCreditDraw({ payWithStoreCredit: true, price: "161.78", balance: 2912, alreadyPaid: false })).toBe(161.78);
+  });
+  it("leaves the credit alone for a booking paid on the day", () => {
+    expect(completionCreditDraw({ payWithStoreCredit: null, price: "60.00", balance: 2912, alreadyPaid: false })).toBe(0);
+    expect(completionCreditDraw({ payWithStoreCredit: 0, price: "60.00", balance: 2912, alreadyPaid: false })).toBe(0);
+  });
+  it("takes only what is left when the credit runs short", () => {
+    expect(completionCreditDraw({ payWithStoreCredit: 1, price: "161.78", balance: 100.5, alreadyPaid: false })).toBe(100.5);
+  });
+  it("draws nothing when already paid, free, or out of credit", () => {
+    expect(completionCreditDraw({ payWithStoreCredit: true, price: "161.78", balance: 2912, alreadyPaid: true })).toBe(0);
+    expect(completionCreditDraw({ payWithStoreCredit: true, price: "0.00", balance: 2912, alreadyPaid: false })).toBe(0);
+    expect(completionCreditDraw({ payWithStoreCredit: true, price: "161.78", balance: 0, alreadyPaid: false })).toBe(0);
   });
 });
