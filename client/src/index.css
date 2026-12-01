@@ -1879,6 +1879,9 @@ textarea[data-slot="textarea"]:focus-visible,
  * repaints every shadcn control inside.
  */
 .groomigo-site {
+  /* Solid buttons are painted from the salon's brand; these pages are Groomigo's. */
+  --brand-primary: #1fe3df;
+  --brand-text: #1fe3df;
   --background: #000000;
   --foreground: #ffffff;
   --card: #0b0f11;
@@ -1903,6 +1906,13 @@ textarea[data-slot="textarea"]:focus-visible,
   --auth-text-body: #b9c4c8;
   --auth-text-muted: #9aa7ac;
   --auth-text-faint: #7e8b90;
+  --auth-page-gradient: radial-gradient(1200px 800px at 50% -10%, rgba(31, 227, 223, 0.14), rgba(31, 227, 223, 0.03) 55%, transparent 75%), #000000;
+  --auth-grid-line: rgba(255, 255, 255, 0.5);
+  --auth-field-border-focus: rgba(31, 227, 223, 0.7);
+  --auth-text-brand: #1fe3df;
+  --auth-text-brand-mid: rgba(31, 227, 223, 0.8);
+  --auth-text-brand-soft: rgba(31, 227, 223, 0.7);
+  --auth-text-brand-faint: rgba(31, 227, 223, 0.5);
   color-scheme: dark;
   background: #000000;
   color: #ffffff;

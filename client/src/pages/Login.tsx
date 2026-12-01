@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { GroomigoLogo } from "@/components/GroomigoLogo";
+import { usePoppins } from "@/components/GroomigoAuthShell";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,7 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [logoHovered, setLogoHovered] = useState(false);
   const [mounted, setMounted] = useState(false);
+  usePoppins();
   const [forgotOpen, setForgotOpen] = useState(false);
   const [forgotEmail, setForgotEmail] = useState("");
   const [forgotSent, setForgotSent] = useState(false);
@@ -127,9 +129,14 @@ export default function Login() {
 
   return (
     <div
-      className="min-h-screen flex flex-col items-center justify-center p-4 relative overflow-hidden"
+      // Dark, as groomigo.com.au (Andy, 01/12/2026: "Make the sign-in page
+      // dark too"). .groomigo-site in index.css carries the site's tokens.
+      className="groomigo-site min-h-screen flex flex-col items-center justify-center p-4 relative overflow-hidden"
       style={{
         background: "var(--auth-page-gradient)",
+        // min-h-screen computes to 0 here; on the old light page nobody
+        // could see the body showing through beneath, on black they can.
+        minHeight: "100dvh",
       }}
     >
       {/* Animated background grid */}
@@ -142,8 +149,8 @@ export default function Login() {
       />
 
       {/* Ambient glow blobs */}
-      <div className="absolute top-1/4 left-1/4 w-96 h-96 rounded-full opacity-10 blur-3xl pointer-events-none" style={{ background: "radial-gradient(circle, var(--color-violet-400) 0%, transparent 70%)" }} />
-      <div className="absolute bottom-1/4 right-1/4 w-80 h-80 rounded-full opacity-[0.08] blur-3xl pointer-events-none" style={{ background: "radial-gradient(circle, var(--color-violet-200) 0%, transparent 70%)" }} />
+      <div className="absolute top-1/4 left-1/4 w-96 h-96 rounded-full opacity-10 blur-3xl pointer-events-none" style={{ background: "radial-gradient(circle, #1fe3df 0%, transparent 70%)" }} />
+      <div className="absolute bottom-1/4 right-1/4 w-80 h-80 rounded-full opacity-[0.08] blur-3xl pointer-events-none" style={{ background: "radial-gradient(circle, #5cedea 0%, transparent 70%)" }} />
 
       <div className="relative w-full max-w-md z-10">
 
@@ -157,14 +164,14 @@ export default function Login() {
               transition: "transform 0.35s cubic-bezier(0.23,1,0.32,1), filter 0.35s ease",
               transform: logoHovered ? "scale(1.12)" : "scale(1)",
               filter: logoHovered
-                ? "drop-shadow(0 0 12px var(--color-violet-600)) drop-shadow(0 0 30px color-mix(in oklch, var(--color-violet-600) 67%, transparent)) drop-shadow(0 0 60px color-mix(in oklch, var(--color-violet-600) 27%, transparent)) brightness(1.15)"
-                : "drop-shadow(0 2px 8px rgba(124,58,237,0.14)) brightness(1)",
+                ? "drop-shadow(0 0 12px rgba(31,227,223,.9)) drop-shadow(0 0 30px rgba(31,227,223,.5)) drop-shadow(0 0 60px rgba(31,227,223,.2)) brightness(1.1)"
+                : "drop-shadow(0 2px 8px rgba(31,227,223,0.14)) brightness(1)",
             }}
           >
             {/* The logo carries the word itself now, in ink that shows on
                 this light screen. The old drawing's lettering was white, so
                 "Groomigo" had been typed again underneath it. */}
-            <GroomigoLogo height={132} />
+            <GroomigoLogo tone="on-dark" height={132} />
           </div>
           <p className="mt-3 text-sm italic" style={{ color: "var(--auth-text-faint)" }}>
             {GROOMIGO_TAGLINE}
@@ -178,7 +185,7 @@ export default function Login() {
             background: "var(--auth-card-bg)",
             backdropFilter: "blur(24px)",
             border: "1px solid var(--auth-card-border)",
-            boxShadow: "0 24px 48px -20px rgba(76,29,149,0.18), inset 0 1px 0 rgba(124,58,237,0.06)",
+            boxShadow: "var(--auth-card-shadow)",
             borderRadius: "1rem",
             padding: "2rem",
           }}
@@ -201,7 +208,7 @@ export default function Login() {
               </div>
             ) : (
               <>
-                <h2 className="text-xl font-semibold text-foreground mb-1">Set a new password</h2>
+                <h2 className="text-[28px] text-foreground mb-1">Set a new password</h2>
                 <p className="text-sm mb-6" style={{ color: "var(--auth-text-muted)" }}>
                   Choose a new password for <strong className="text-foreground">{resetParams.email}</strong>
                 </p>
@@ -262,7 +269,7 @@ export default function Login() {
             )
           ) : (
           <>
-          <h2 className="text-xl font-semibold text-foreground mb-1">Sign in</h2>
+          <h2 className="text-[34px] text-foreground mb-1">Sign in</h2>
           <p className="text-sm mb-6" style={{ color: "var(--auth-text-muted)" }}>Enter your credentials to access the dashboard</p>
 
           <form onSubmit={handleSubmit} className="space-y-5">
@@ -281,7 +288,7 @@ export default function Login() {
                 style={{
                   background: "var(--auth-card-bg)",
                   border: emailFocused ? "1px solid var(--auth-field-border-focus)" : "1px solid var(--auth-field-border)",
-                  boxShadow: emailFocused ? "0 0 0 3px rgba(124,58,237,0.12), 0 0 16px rgba(124,58,237,0.07)" : "none",
+                  boxShadow: emailFocused ? "0 0 0 3px rgba(31,227,223,0.16), 0 0 16px rgba(31,227,223,0.08)" : "none",
                   transition: "border-color 0.2s ease, box-shadow 0.2s ease",
                   outline: "none",
                 }}
@@ -305,7 +312,7 @@ export default function Login() {
                   style={{
                     background: "var(--auth-card-bg)",
                     border: passwordFocused ? "1px solid var(--auth-field-border-focus)" : "1px solid var(--auth-field-border)",
-                    boxShadow: passwordFocused ? "0 0 0 3px rgba(124,58,237,0.12), 0 0 16px rgba(124,58,237,0.07)" : "none",
+                    boxShadow: passwordFocused ? "0 0 0 3px rgba(31,227,223,0.16), 0 0 16px rgba(31,227,223,0.08)" : "none",
                     transition: "border-color 0.2s ease, box-shadow 0.2s ease",
                     outline: "none",
                   }}
@@ -345,7 +352,7 @@ export default function Login() {
                 <div
                   className="w-4 h-4 rounded border transition-all"
                   style={{
-                    background: rememberMe ? "var(--color-violet-600)" : "#ffffff",
+                    background: rememberMe ? "#1fe3df" : "#10161a",
                     border: rememberMe ? "1px solid var(--brand-primary)" : "1px solid var(--auth-field-border)",
                     boxShadow: "none",
                   }}
@@ -359,7 +366,7 @@ export default function Login() {
               </div>
               <span
                 className="text-xs transition-colors"
-                style={{ color: rememberMe ? "#6b7280" : "#9ca3af" }}
+                style={{ color: rememberMe ? "#b9c4c8" : "#7e8b90" }}
                 onClick={() => setRememberMe(v => !v)}
               >
                 Remember me for 30 days
@@ -374,8 +381,8 @@ export default function Login() {
               onClick={() => { setForgotOpen(true); setForgotEmail(email); setForgotSent(false); }}
               className="text-xs transition-colors hover:underline"
               style={{ color: "var(--auth-text-brand-soft)" }}
-              onMouseEnter={e => (e.currentTarget.style.color = "var(--color-violet-600)")}
-              onMouseLeave={e => (e.currentTarget.style.color = "color-mix(in oklch, var(--color-violet-600) 50%, transparent)")}
+              onMouseEnter={e => (e.currentTarget.style.color = "#1fe3df")}
+              onMouseLeave={e => (e.currentTarget.style.color = "var(--auth-text-brand-soft)")}
             >
               Forgot password?
             </button>
@@ -421,7 +428,7 @@ export default function Login() {
       {forgotOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          style={{ background: "rgba(76,29,149,0.16)", backdropFilter: "blur(4px)" }}
+          style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }}
           onClick={e => { if (e.target === e.currentTarget) setForgotOpen(false); }}
         >
           <div
