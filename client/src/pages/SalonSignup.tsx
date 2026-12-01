@@ -1,3 +1,4 @@
+import { GroomigoLogo } from "@/components/GroomigoLogo";
 import { useEffect, useMemo, useState } from "react";
 import { TRIAL_DAYS } from "@shared/planEntitlements";
 import { useLocation } from "wouter";
@@ -96,6 +97,9 @@ export default function SalonSignup() {
       <div className="mx-auto flex min-h-dvh max-w-xl flex-col px-5 py-10">
 
         <div className="mb-8">
+          {/* Groomigo's own page, before there is any salon to brand it:
+              the same logo as the sign-in page (Andy, 01/12/2026). */}
+          <GroomigoLogo height={88} className="mb-6" />
           <h1 className="text-2xl font-bold tracking-tight">Start your salon on Groomigo</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {TRIAL_DAYS} days with everything switched on, including the workflow board. No card, and nothing
