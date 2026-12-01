@@ -85,11 +85,21 @@ export function verificationStillGood(verifiedAt: Date | string | null | undefin
 }
 
 /** The body of the email. Plain, because it is read in two seconds. */
-export function buildVerificationEmail(code: string): { subject: string; html: string } {
+/**
+ * Groomigo's own email, not a salon's: it goes to someone who has no salon
+ * yet, so it carries Groomigo's logo and is sent under Groomigo's name
+ * (Andy, 01/12/2026: "keep the Groomigo through the whole onboarding").
+ * `logoUrl` is absolute, from the server's base URL, because an email
+ * cannot load a relative image.
+ */
+export const SIGNUP_EMAIL_FROM_NAME = "Groomigo";
+
+export function buildVerificationEmail(code: string, logoUrl?: string | null): { subject: string; html: string } {
   return {
     subject: `${code} is your Groomigo code`,
     html: `
       <div style="font-family: system-ui, -apple-system, sans-serif; max-width: 480px; color: #1A1726">
+        ${logoUrl ? `<img src="${logoUrl}" alt="Groomigo" width="160" style="display: block; height: auto; margin: 0 0 22px" />` : ""}
         <p style="font-size: 15px; margin: 0 0 18px">Here is the code to start your salon on Groomigo:</p>
         <p style="font-size: 34px; font-weight: 700; letter-spacing: 7px; margin: 0 0 18px">${code}</p>
         <p style="font-size: 14px; color: #6B6880; margin: 0 0 6px">It lasts ${CODE_TTL_MINUTES} minutes.</p>
