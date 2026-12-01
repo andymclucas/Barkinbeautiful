@@ -1,4 +1,5 @@
 import { clientVisitDates, BRISBANE_TIME_ZONE } from "@shared/clientVisitDates";
+import { importedNotesForClient } from "@shared/groomerNoteArchive";
 import { LateFeeOption, useLateCancelFee } from "@/components/LateCancelFee";
 import { isLateCancellation } from "@shared/lateCancellation";
 import { TextClientLink } from "@/components/TextClientLink";
@@ -3215,6 +3216,33 @@ export default function ClientDetail() {
           </TabsContent>
           </div>
         </Tabs>
+
+        {/* MoeGo import lines, folded at the bottom of the page rather than
+            on the dog cards (Andy, 01/12/2026: "hidden unless clicked on for
+            all clients"). shared/groomerNoteArchive.ts splits them out. */}
+        {(() => {
+          const imported = importedNotesForClient(appointments);
+          if (imported.length === 0) return null;
+          return (
+            <details className="group rounded-xl border bg-card" data-testid="imported-moego-notes">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-5 py-3 text-sm font-medium text-muted-foreground hover:text-foreground">
+                <span>Notes imported from MoeGo ({imported.length})</span>
+                <span className="text-xs group-open:hidden">Show</span>
+                <span className="hidden text-xs group-open:inline">Hide</span>
+              </summary>
+              <ul className="divide-y border-t text-sm">
+                {imported.map((n) => (
+                  <li key={n.key} className="px-5 py-2.5">
+                    <p className="text-xs text-muted-foreground">
+                      {[n.petName, n.when.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric", timeZone: getActiveTimeZone() })].filter(Boolean).join(" · ")}
+                    </p>
+                    <p className="break-words">{n.text}</p>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          );
+        })()}
 
       </div>
 

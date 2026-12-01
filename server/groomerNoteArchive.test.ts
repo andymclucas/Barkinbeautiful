@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { noteArchiveForPet, petsWithNotes } from "../shared/groomerNoteArchive";
+import { importedNotesForClient, noteArchiveForPet, petsWithNotes, splitImportedNote } from "../shared/groomerNoteArchive";
 
 const APPTS = [
   { id: 1, petId: 10, scheduledStart: "2026-08-01T00:00:00Z", notes: "First groom, nervous", staffName: "Megs Graham", serviceType: "classic_groom" },
@@ -177,5 +177,38 @@ describe("style notes in the archive", () => {
 
   it("counts dogs that have only style notes as having notes", () => {
     expect(Array.from(petsWithNotes([], STYLE)).sort()).toEqual([10, 11]);
+  });
+});
+
+describe("MoeGo import lines (01/12/2026)", () => {
+  const imported = "Imported from MoeGo 30/10/2026 — Diamond - Gold (up to 6wks) SML-10kg-Full Groom Classic";
+
+  it("keeps import lines off the dog's groomer notes", () => {
+    const notes = noteArchiveForPet([
+      { id: 1, petId: 7, scheduledStart: "2027-01-12T00:00:00Z", notes: imported, staffName: "Brooke" },
+      { id: 2, petId: 7, scheduledStart: "2026-12-01T00:00:00Z", notes: "Matted ears, shaved chest", staffName: "Brooke" },
+    ], 7);
+    expect(notes.map((n) => n.note)).toEqual(["Matted ears, shaved chest"]);
+  });
+
+  it("keeps a person's note written beside an import line", () => {
+    const notes = noteArchiveForPet([
+      { id: 1, petId: 7, scheduledStart: "2027-01-12T00:00:00Z", notes: `${imported}\nLeave the tail long`, staffName: "Brooke" },
+    ], 7);
+    expect(notes.map((n) => n.note)).toEqual(["Leave the tail long"]);
+  });
+
+  it("splits a note into its own text and the import lines", () => {
+    expect(splitImportedNote(`${imported}\nLeave the tail long`)).toEqual({ own: "Leave the tail long", imported: [imported] });
+    expect(splitImportedNote(null)).toEqual({ own: "", imported: [] });
+  });
+
+  it("lists a client's import lines, newest booking first, with the dog", () => {
+    const list = importedNotesForClient([
+      { id: 1, petId: 7, petName: "Cocoa", scheduledStart: "2026-11-30T00:00:00Z", notes: imported },
+      { id: 2, petId: 7, petName: "Cocoa", scheduledStart: "2027-01-12T00:00:00Z", notes: imported },
+      { id: 3, petId: 8, petName: "Milo", scheduledStart: "2026-12-05T00:00:00Z", notes: "No import here" },
+    ]);
+    expect(list.map((n) => [n.key, n.petName])).toEqual([["imported:2:0", "Cocoa"], ["imported:1:0", "Cocoa"]]);
   });
 });
