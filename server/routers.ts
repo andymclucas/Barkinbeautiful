@@ -291,6 +291,7 @@ import { bookingPricingRouter } from "./routers/bookingPricing";
 import { stripeConnectRouter } from "./routers/stripeConnect";
 import { salonSignupRouter } from "./routers/salonSignup";
 import { salonOnboardingRouter } from "./routers/salonOnboarding";
+import { clientImportRouter } from "./routers/clientImport";
 import { trialRouter } from "./routers/trial";
 import { revenueTargetsRouter } from "./routers/revenueTargets";
 import { stripeCardsRouter } from "./routers/stripeCards";
@@ -19371,6 +19372,7 @@ export const appRouter = router({
   analytics: analyticsRouter,
   analyticsExt: analyticsRouterExtended,
   migration: migrationRouter,
+  clientImport: clientImportRouter,
   settings: settingsRouter,
   stripeBilling: stripeBillingRouter,
   onlineBooking: onlineBookingRouter,

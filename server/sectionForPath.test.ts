@@ -39,6 +39,10 @@ describe("every namespace is classified on purpose", () => {
       // add a way to be wrong.
       "settings", "migration", "stripeBilling", "stripeConnect", "onlineBooking",
       "payments", "stripeCards", "smsUsage",
+      // Bringing the client list across from MoeGo, 01/12/2026: the owner's
+      // job, protectedProcedure, which rejects restricted staff. Same corner
+      // as "migration".
+      "clientImport",
       // The salon's own subscription to Groomigo, 06/11/2026. Its two
       // money procedures are adminProcedure and `status` is
       // protectedProcedure, which already rejects restricted staff.
