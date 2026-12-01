@@ -22,6 +22,7 @@ import { serveStatic, setupVite } from "./vite";
 import { readCardLinkToken } from "../cardLinkToken";
 import { createCardSetupLink } from "../stripeCards";
 import { portalHostRedirect } from "../portalHostRedirect";
+import { groomigoHostRedirect } from "../groomigoHostRedirect";
 import { registerResendWebhook } from "../emailEvents";
 import {
   buildPortalManifest,
@@ -1180,6 +1181,8 @@ async function startServer() {
     res.json(manifest);
   });
 
+  // Groomigo's own pages first: /signup and /welcome belong on its door.
+  app.use(groomigoHostRedirect);
   app.use(portalHostRedirect);
 
   // development mode uses Vite, production mode uses static files

@@ -78,3 +78,49 @@ export function salonLinkBases(input: {
   // client by the link's token rather than the hostname.
   return { staff: staffBase, client: staffBase };
 }
+
+/**
+ * Groomigo's own pages, which belong to no salon: signing up and the
+ * /welcome steps after it. Andy, 01/12/2026: "This shouldn't be on the
+ * Barkin Beautiful URL - this has nothing to do with it. It's Groomigo."
+ */
+export const GROOMIGO_OWN_PAGES: readonly string[] = ["/signup", "/welcome"];
+
+/**
+ * Where to send a request for one of Groomigo's own pages that arrived on
+ * Barkin' Beautiful's address, or null to serve it where it landed.
+ *
+ * Only from the hosts named in `salonHosts` (Barkin' Beautiful's staff and
+ * client addresses): localhost, a Render preview and the bare onrender.com
+ * address are left alone, the same as the portal redirect. Null while no
+ * platform domain is configured, so this is safe before DNS exists.
+ */
+export function groomigoPageRedirect(input: {
+  requestHost: string;
+  pathAndQuery: string;
+  platformDomain: string | null | undefined;
+  salonHosts: readonly string[];
+}): string | null {
+  const base = platformStaffBase(input.platformDomain);
+  if (!base) return null;
+  const host = input.requestHost.trim().toLowerCase().replace(/:\d+$/, "");
+  if (!input.salonHosts.map((h) => h.toLowerCase()).includes(host)) return null;
+  const path = input.pathAndQuery.split(/[?#]/)[0].replace(/\/+$/, "") || "/";
+  if (!GROOMIGO_OWN_PAGES.includes(path)) return null;
+  return `${base}${input.pathAndQuery.startsWith("/") ? input.pathAndQuery : `/${input.pathAndQuery}`}`;
+}
+
+/**
+ * The address to move a signed-in salon to, or null to stay. Only from a
+ * real address of another salon's: never from localhost or onrender.com,
+ * so development and emergency access keep working.
+ */
+export function moveSalonTo(input: { moveTo: string | null | undefined; currentHost: string; currentPath: string }): string | null {
+  if (!input.moveTo) return null;
+  const host = input.currentHost.toLowerCase();
+  if (host === "localhost" || host.startsWith("localhost:") || host.startsWith("127.") || host.endsWith(".onrender.com")) return null;
+  let target: URL;
+  try { target = new URL(input.moveTo); } catch { return null; }
+  if (target.host.toLowerCase() === host) return null;
+  return `${target.origin}${input.currentPath.startsWith("/") ? input.currentPath : "/"}`;
+}

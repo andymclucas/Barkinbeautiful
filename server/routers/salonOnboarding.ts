@@ -19,7 +19,8 @@ import {
   normaliseAbn, onboardingRequired, ownerProblem,
 } from "@shared/salonOnboarding";
 import { notifyOwner } from "../ownerNotification";
-import { forgetSalonLinks } from "../salonLinks";
+import { forgetSalonLinks, getSalonStaffBaseUrl } from "../salonLinks";
+import { platformDomain } from "../hostTenant";
 
 async function database() {
   const db = await getDb();
@@ -34,19 +35,28 @@ function refuse(message: string | null) {
 export const salonOnboardingRouter = router({
   status: operationalProcedure.query(async ({ ctx }) => {
     const tenantId = tenantOf(ctx, undefined);
-    if (!tenantId) return { required: false as const };
+    if (!tenantId) return { required: false as const, moveTo: null };
+    /*
+     * Where this salon's staff belong. Any salon but Barkin' Beautiful
+     * runs on app.groomigo.com.au once the platform domain is on (Andy,
+     * 01/12/2026: "Barkin' Beautiful is just a salon"); the app moves them
+     * there if they arrive on Barkin' Beautiful's address. Null for
+     * Barkin' Beautiful, and for everyone while the switch is off.
+     */
+    const moveTo = tenantId !== PLATFORM_HOME_TENANT_ID && platformDomain() ? await getSalonStaffBaseUrl(tenantId) : null;
     const db = await database();
     const [t] = await db.select({
       name: tenants.name, legalName: tenants.legalName, abn: tenants.abn, gstRegistered: tenants.gstRegistered,
       address: tenants.address, phone: tenants.phone, email: tenants.email, ownerMobile: tenants.ownerMobile,
       migrationSource: tenants.migrationSource, migrationPlan: tenants.migrationPlan, onboardedAt: tenants.onboardedAt,
     }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
-    if (!t) return { required: false as const };
+    if (!t) return { required: false as const, moveTo };
     const required = onboardingRequired({ tenantId, homeTenantId: PLATFORM_HOME_TENANT_ID, onboardedAt: t.onboardedAt });
-    if (!required) return { required: false as const };
+    if (!required) return { required: false as const, moveTo };
     const [me] = await db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, ctx.user.id)).limit(1);
     return {
       required: true as const,
+      moveTo,
       business: {
         tradingName: t.name ?? "", legalName: t.legalName ?? "", abn: t.abn ?? "",
         gstRegistered: t.gstRegistered ?? false, address: t.address ?? "", phone: t.phone ?? "", email: t.email ?? "",
