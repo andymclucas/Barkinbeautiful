@@ -204,6 +204,7 @@ import { onlineBookingNewPetWeight } from "@shared/onlineBookingPetDetails";
 import { collidesWithFamily, followOnFitsSalonDay, planFamilyPlacement, portalBookingDogs, type FamilyPlacement } from "@shared/portalFamilyPlacement";
 import { ONLINE_BOOKING_CLOSE_MINUTES } from "@shared/onlineBookingSlots";
 import { quoteWithLastPrice } from "@shared/regularLastPrice";
+import { planCreditCorrection } from "@shared/storeCreditCorrection";
 import { loadLastPrices } from "./lastPrices";
 import { isDuplicateEntryError } from "./dbErrors";
 import { canSendPickupMessage, PICKUP_MESSAGE_TOO_EARLY } from "@shared/pickupMessage";
@@ -11155,6 +11156,53 @@ const storeCreditRouter = router({
         createdByUserId: ctx.user?.id,
       });
       return { success: true };
+    }),
+
+  /**
+   * Correct a "credit added" entry that was typed wrong (Andy, 01/12/2026:
+   * "Add in an edit button for store credit. Lauren entered the incorrect
+   * amount"). Adds an adjustment for the difference, tagged to the entry,
+   * rather than rewriting it: shared/storeCreditCorrection.ts. adminProcedure,
+   * the same as adding credit.
+   */
+  correctCredit: adminProcedure
+    .input(z.object({
+      tenantId: z.number().default(1),
+      transactionId: z.number().int().positive(),
+      amount: z.string().trim().min(1).max(20),
+      reason: z.string().trim().max(300).optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new Error("DB unavailable");
+      const tenantId = tenantOf(ctx, input);
+      const [credit] = await db.select({
+        id: storeCreditTransactions.id, clientId: storeCreditTransactions.clientId,
+        type: storeCreditTransactions.type, amount: storeCreditTransactions.amount, note: storeCreditTransactions.note,
+      }).from(storeCreditTransactions)
+        .where(and(eq(storeCreditTransactions.id, input.transactionId), eq(storeCreditTransactions.tenantId, tenantId)))
+        .limit(1);
+      if (!credit) throw new TRPCError({ code: "NOT_FOUND", message: "That store credit entry was not found." });
+      const ledger = await db.select({
+        id: storeCreditTransactions.id, type: storeCreditTransactions.type,
+        amount: storeCreditTransactions.amount, note: storeCreditTransactions.note,
+      }).from(storeCreditTransactions)
+        .where(and(
+          eq(storeCreditTransactions.tenantId, tenantId),
+          eq(storeCreditTransactions.clientId, credit.clientId),
+          eq(storeCreditTransactions.type, "adjustment"),
+        ));
+      const plan = planCreditCorrection({ credit, ledger, newAmount: input.amount, reason: input.reason });
+      if (!plan.ok) throw new TRPCError({ code: "BAD_REQUEST", message: plan.message });
+      await db.insert(storeCreditTransactions).values({
+        tenantId,
+        clientId: credit.clientId,
+        amount: plan.amount,
+        type: "adjustment",
+        note: plan.note,
+        createdByUserId: ctx.user?.id,
+      });
+      return { success: true, from: plan.from, to: plan.to };
     }),
 });
 
