@@ -182,6 +182,7 @@ import { PetCodeChips } from "@/components/PetCodeChips";
 import { parsePetCodes } from "@shared/petCodes";
 import { bookingPetRows } from "@shared/appointmentPets";
 import { EmailInvoiceButton } from "@/components/EmailInvoiceButton";
+import { PaymentPlanControl } from "@/components/PaymentPlanControl";
 // ── Constants ────────────────────────────────────────────────────────────────
 const HOURS = Array.from({ length: 13 }, (_, i) => i + 7); // 7am–7pm (13 rows)
 /*
@@ -1582,6 +1583,9 @@ export default function Calendar() {
     }
   }, [viewMode, dayDate, weekStart]);
 
+  /* How the new booking is paid (Andy, 01/12/2026): on the day, or from
+     the client's store credit. Reset whenever the client changes. */
+  const [payByCredit, setPayByCredit] = useState(false);
   const [newAppt, setNewAppt] = useState({
     clientId: "", petIds: [] as string[], staffId: "", staffByPetId: {} as Record<string, string>, serviceType: "classic_groom",
     scheduledStart: "", scheduledEnd: "", notes: "", price: "",
@@ -2579,6 +2583,15 @@ export default function Calendar() {
     () => newAppt.petIds.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0),
     [newAppt.petIds],
   );
+  // Store credit as a way to pay (Andy, 01/12/2026). Restricted groomers
+  // neither see a client's credit nor choose how a booking is paid.
+  const canHandleMoney = user?.role !== "staff";
+  const newClientCreditQuery = trpc.storeCredit.getBalance.useQuery(
+    { clientId: Number(newAppt.clientId) },
+    { enabled: canHandleMoney && Number(newAppt.clientId) > 0 },
+  );
+  const newClientCredit = Number(newClientCreditQuery.data?.balance ?? 0);
+  useEffect(() => { setPayByCredit(false); }, [newAppt.clientId]);
   const membershipCoverage = trpc.calendar.getMembershipCoverage.useQuery(
     {
       clientId: Number(newAppt.clientId),
@@ -3221,6 +3234,7 @@ export default function Calendar() {
         // Each dog's price, as the one-off booking sends it; without it every
         // repeat was booked with no price (Lauren, 24/11/2026).
         priceByPetId: membershipCoverage.data?.fullyCovered ? undefined : newAppt.priceByPetId,
+        payWithStoreCredit: payByCredit || undefined,
         // Not passed: createRecurringAppointments never sends a
         // confirmation, so there is nothing for the flag to suppress.
       });
@@ -3240,6 +3254,7 @@ export default function Calendar() {
       price: membershipCoverage.data?.fullyCovered ? "0.00" : newAppt.price || undefined,
       priceByPetId: membershipCoverage.data?.fullyCovered ? undefined : newAppt.priceByPetId,
       collectByTime: newAppt.collectByTime || null,
+      payWithStoreCredit: payByCredit || undefined,
       // The staged add-ons carry a name and a display price so the dialog
       // can show the line before the appointment exists. The server takes
       // the price from the catalogue, so only the ids travel.
@@ -5393,6 +5408,25 @@ export default function Calendar() {
               * visit or twelve is a question about WHEN, and it is decided
               * before anybody thinks about what to charge.
               */}
+            {/* Payment: on the day or from store credit (Andy, 01/12/2026).
+                Front desk only, like the credit itself. */}
+            {canHandleMoney && newAppt.clientId && (newClientCredit > 0 || payByCredit) && (
+              <div className="sheet-group rounded-lg border p-3 space-y-1.5 bg-muted/20" data-testid="new-appt-payment">
+                <Label>Payment</Label>
+                <Select value={payByCredit ? "credit" : "day"} onValueChange={v => setPayByCredit(v === "credit")}>
+                  <SelectTrigger aria-label="Payment"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="day">Pay on the day</SelectItem>
+                    <SelectItem value="credit">Store credit (${newClientCredit.toFixed(2)} available)</SelectItem>
+                  </SelectContent>
+                </Select>
+                {payByCredit && (
+                  <p className="text-xs text-muted-foreground">
+                    Each visit{repeatForm.enabled ? " in the series" : ""} is paid from the client's store credit when it is marked complete.
+                  </p>
+                )}
+              </div>
+            )}
             {newAppt.petIds.length >= 1 && (
               <div className="sheet-group rounded-lg border p-3 space-y-3 bg-muted/20">
                 <label className="flex items-center gap-2 cursor-pointer">
@@ -6258,6 +6292,15 @@ export default function Calendar() {
                       onApplied={() => { closeEditDialog(); refetch(); }}
                     />
                   </div>
+
+                  {canHandleMoney && (
+                    <PaymentPlanControl
+                      appointmentId={editAppt.id}
+                      payWithStoreCredit={(editAppt as { payWithStoreCredit?: boolean | number | null }).payWithStoreCredit}
+                      inSeries={Boolean((editAppt as { recurringGroupId?: string | null }).recurringGroupId)}
+                      onChanged={() => { void refetch(); }}
+                    />
+                  )}
 
                   <div className="space-y-1.5">
                     <Label className="flex items-center gap-1.5 text-base font-semibold">

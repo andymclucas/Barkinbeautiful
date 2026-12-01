@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Plus, Pencil, Trash2, Tag, AlertTriangle } from "lucide-react";
+import { Plus, Pencil, Trash2, Tag, AlertTriangle, Search } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { readableTextOn } from "@shared/readableTextOn";
-import { badgeTextColour } from "@shared/petCodeCatalogue";
+import { badgeTextColour, petCodeMatches } from "@shared/petCodeCatalogue";
 import { isAlwaysWarningCode } from "@shared/petCodeWarnings";
 import { InlineEmojiPicker } from "@/components/InlineEmojiPicker";
 
@@ -61,6 +61,9 @@ export function PetCodeCatalogue() {
      categories." They had been stacked, so 64 codes sat below 47
      warnings and took a long scroll to reach. */
   const [category, setCategory] = useState<Category>("code");
+  /* Ticket 0119 (Lauren, 01/12/2026): "Can we add a search bar up the
+     top to see if its already created". Filters both lists. */
+  const [search, setSearch] = useState("");
   const codeRef = useRef<HTMLInputElement>(null);
   /* Which emoji THIS salon already uses, so the picker opens on the
      ones its own board is written in rather than on a generic row. */
@@ -96,12 +99,13 @@ export function PetCodeCatalogue() {
     onError: (e) => toast.error(e.message),
   });
 
-  const open = (record?: CodeRow) => setEditor({
+  const open = (record?: CodeRow, newCode?: string) => setEditor({
     record: record ?? null,
     form: record
       ? { code: record.code, description: record.description ?? "", colourHex: record.colourHex ?? "", textColourHex: record.textColourHex ?? "", isActive: record.isActive, isWarning: Boolean(record.isWarning) }
-      // A new entry starts as whichever list is being looked at.
-      : { ...EMPTY, isWarning: category === "warning" },
+      // A new entry starts as whichever list is being looked at, and with
+      // whatever was searched for when nothing matched.
+      : { ...EMPTY, description: newCode ?? "", isWarning: category === "warning" },
   });
 
   const renaming = Boolean(editor?.record && editor.form.code.trim() !== editor.record.code);
@@ -110,8 +114,10 @@ export function PetCodeCatalogue() {
   // wording makes it one (bites, aggression, muzzle) — those cannot be
   // switched off, see shared/petCodeWarnings.ts.
   const isWarningRow = (row: CodeRow) => Boolean(row.isWarning) || isAlwaysWarningCode(row.code);
-  const warningRows = rows.filter(isWarningRow);
-  const codeRows = rows.filter((row) => !isWarningRow(row));
+  const matching = rows.filter((row) => petCodeMatches(row, search));
+  const warningRows = matching.filter(isWarningRow);
+  const codeRows = matching.filter((row) => !isWarningRow(row));
+  const searching = search.trim() !== "";
   const alwaysWarning = isAlwaysWarningCode(editor?.form.code ?? "");
 
   const renderTable = (list: CodeRow[], warning: boolean) => (
@@ -196,6 +202,25 @@ export function PetCodeCatalogue() {
               drawn as a bright red badge and raised in the red warning
               box on appointments and the workflow board; a Code is not.
               The headers switch between them rather than stacking them. */}
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" aria-hidden />
+            <Input
+              type="search"
+              aria-label="Search pet codes and warnings"
+              placeholder="Search codes and what they mean"
+              className="pl-8"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          {searching && matching.length === 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed p-3 text-sm" data-testid="pet-code-no-match">
+              <span className="text-muted-foreground">Nothing matches "{search.trim()}", so it isn't on the list yet.</span>
+              <Button size="sm" variant="outline" className="gap-1.5" onClick={() => open(undefined, search.trim())}>
+                <Plus className="h-3.5 w-3.5" /> Add it
+              </Button>
+            </div>
+          )}
           <div role="tablist" aria-label="Pet code categories" className="grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -246,7 +271,7 @@ export function PetCodeCatalogue() {
               </p>
               {warningRows.length === 0 ? (
                 <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
-                  No warnings yet. Add one, or edit a code and change its type to Warning.
+                  {searching ? "No warnings match that search." : "No warnings yet. Add one, or edit a code and change its type to Warning."}
                 </p>
               ) : (
                 renderTable(warningRows, true)
@@ -262,7 +287,7 @@ export function PetCodeCatalogue() {
             >
               <p className="text-xs text-muted-foreground">Clip, style and handling shorthand.</p>
               {codeRows.length === 0 ? (
-                <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">No codes yet.</p>
+                <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">{searching ? "No codes match that search." : "No codes yet."}</p>
               ) : (
                 renderTable(codeRows, false)
               )}
