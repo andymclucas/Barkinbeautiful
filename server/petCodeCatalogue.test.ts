@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { indexPetCodes, meaningFor, colourFor, describeFromCatalogue } from "../shared/petCodeCatalogue";
+import { indexPetCodes, meaningFor, colourFor, describeFromCatalogue, petCodeMatches } from "../shared/petCodeCatalogue";
 
 const CATALOGUE = [
   { code: "SENSITIVE", description: "Nervous — go slowly", colourHex: "#b45309" },
@@ -92,5 +92,23 @@ describe("badge text colour (11/11/2026)", () => {
     const { readableTextOn, DARK_TEXT } = await import("../shared/readableTextOn");
     expect(badgeTextColour("#ff0000", null, readableTextOn)).toBe(DARK_TEXT);
     expect(badgeTextColour("#ff0000", "not-a-colour", readableTextOn)).toBe(DARK_TEXT);
+  });
+});
+
+describe("petCodeMatches (ticket 0119)", () => {
+  const row = { code: "FN", description: "File  nails" };
+  it("finds a code by its letters or its meaning, any case", () => {
+    expect(petCodeMatches(row, "fn")).toBe(true);
+    expect(petCodeMatches(row, "file nails")).toBe(true);
+    expect(petCodeMatches(row, "NAILS")).toBe(true);
+  });
+  it("needs every word to appear", () => {
+    expect(petCodeMatches(row, "file teeth")).toBe(false);
+  });
+  it("matches everything on an empty search", () => {
+    expect(petCodeMatches(row, "  ")).toBe(true);
+  });
+  it("copes with a code that has no meaning", () => {
+    expect(petCodeMatches({ code: "#7f", description: null }, "7f")).toBe(true);
   });
 });

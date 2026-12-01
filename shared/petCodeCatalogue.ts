@@ -79,3 +79,18 @@ export function describeFromCatalogue(code: string, index: Map<string, PetCodeEn
   const meaning = meaningFor(code, index);
   return meaning ? `${code} — ${meaning}` : code;
 }
+
+/**
+ * Whether a pet code matches what staff typed in the search box (ticket
+ * 0119, Lauren 01/12/2026: "Can we add a search bar up the top to see if
+ * its already created"). Looks in the code and its meaning, ignoring case
+ * and spacing, so "file nails", "FILE" and "nails" all find "File nails".
+ * An empty search matches everything.
+ */
+export function petCodeMatches(row: { code: string; description?: string | null }, query: string): boolean {
+  const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+  const q = norm(query);
+  if (!q) return true;
+  const hay = norm(`${row.code} ${row.description ?? ""}`);
+  return q.split(" ").every((word) => hay.includes(word));
+}
