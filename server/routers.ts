@@ -206,6 +206,7 @@ import { ONLINE_BOOKING_CLOSE_MINUTES } from "@shared/onlineBookingSlots";
 import { quoteWithLastPrice } from "@shared/regularLastPrice";
 import { planCreditCorrection } from "@shared/storeCreditCorrection";
 import { completionCreditDraw } from "@shared/storeCreditSpend";
+import { needsPriceTerms, WEIGHT_PRICE_TERMS_NOTE } from "@shared/portalSelfBooking";
 import { loadLastPrices } from "./lastPrices";
 import { isDuplicateEntryError } from "./dbErrors";
 import { canSendPickupMessage, PICKUP_MESSAGE_TOO_EARLY } from "@shared/pickupMessage";
@@ -18825,6 +18826,8 @@ const clientPortalRouter = router({
       notes: z.string().trim().max(500).optional(),
       /** How the client arrived (client/src/lib/bookingTouch.ts). */
       touch: bookingTouchSchema.optional(),
+      /** Ticked the weight-and-price terms (shared/portalSelfBooking.ts). */
+      acceptedPriceTerms: z.boolean().optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
@@ -18861,7 +18864,10 @@ const clientPortalRouter = router({
       await assertDogsNotAlreadyBookedThatDay(db, { tenantId, petIds, at: input.scheduledStart });
 
       const sessionId = plan.length > 1 ? nanoid(16) : null;
-      const notes = [input.notes?.trim(), plan.length > 1 ? `Booked by the client in the portal with ${plan.length} dogs.` : "Booked by the client in the portal."].filter(Boolean).join("\n");
+      // A priced booking records that the client agreed the price can change
+      // with the dog's weight on the day (Andy, 01/12/2026).
+      const termsLine = input.acceptedPriceTerms && needsPriceTerms(family.dogs) ? WEIGHT_PRICE_TERMS_NOTE : null;
+      const notes = [input.notes?.trim(), plan.length > 1 ? `Booked by the client in the portal with ${plan.length} dogs.` : "Booked by the client in the portal.", termsLine].filter(Boolean).join("\n");
       const origin = bookingSourceFor(input.touch);
       // Every dog is priced and covered BEFORE anything is written, so a
       // lookup that fails cannot leave half a family booked.

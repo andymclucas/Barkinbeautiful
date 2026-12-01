@@ -40,6 +40,31 @@ export const MEMBER_EXTRAS_MESSAGE =
 export const PLAN_NOT_USABLE_MESSAGE =
   "Your dog's membership can't be booked online at the moment. Please contact the salon.";
 
+/**
+ * The price terms a client agrees to when booking in the portal (Andy,
+ * 01/12/2026: "Add in terms and conditions on the portal regarding a
+ * difference in dog weight from last appt may result in increase or
+ * decrease in price. Just to cover them"). Prompted by a dog booked at its
+ * old weight, weighed 3 kg heavier on the day, and paid at the lower price.
+ */
+export const WEIGHT_PRICE_TERMS =
+  "Prices are based on your dog's weight and coat at their last visit. If either has changed, the price may go up or down on the day. Any difference is paid at pickup or in your portal.";
+
+/** The tick box beside the terms. */
+export const WEIGHT_PRICE_TERMS_AGREE = "I understand the price may change on the day.";
+
+/** What the booking's notes record when the client ticked it. */
+export const WEIGHT_PRICE_TERMS_NOTE =
+  "Client agreed when booking: the price may change on the day if the dog's weight or coat has changed since its last visit.";
+
+/**
+ * Whether a portal booking must have the price terms ticked: any booking
+ * with a priced dog. A member's covered groom has no price to change.
+ */
+export function needsPriceTerms(dogs: ReadonlyArray<{ member: boolean }>): boolean {
+  return dogs.some((d) => !d.member);
+}
+
 export type PortalBookingDecision =
   | { ok: true; serviceType: PortalBookingService; member: boolean; addOnIds: number[] }
   | { ok: false; message: string };
