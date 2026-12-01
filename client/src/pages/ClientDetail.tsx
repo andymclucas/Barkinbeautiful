@@ -1,4 +1,5 @@
 import { clientVisitDates, BRISBANE_TIME_ZONE } from "@shared/clientVisitDates";
+import { NewPortalMessageDialog } from "@/components/NewPortalMessageDialog";
 import { importedNotesForClient } from "@shared/groomerNoteArchive";
 import { LateFeeOption, useLateCancelFee } from "@/components/LateCancelFee";
 import { isLateCancellation } from "@shared/lateCancellation";
@@ -109,7 +110,7 @@ import {
   UserRoundPlus,
   X,
 } from "lucide-react";
-import { Link2, Link2Off, Search, LayoutDashboard, Star, FileSignature, PackageOpen, Syringe, MessageSquare, ShieldCheck as ShieldCheckIcon } from "lucide-react";
+import { Link2, Link2Off, Search, LayoutDashboard, Star, FileSignature, PackageOpen, Syringe, MessageSquare, MessageCircle, ShieldCheck as ShieldCheckIcon } from "lucide-react";
 import { Link } from "wouter";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { toast } from "sonner";
@@ -523,6 +524,8 @@ export default function ClientDetail() {
   const [portalSetupExpiresAt, setPortalSetupExpiresAt] = useState<Date | null>(null);
   const [portalSetupEmail, setPortalSetupEmail] = useState<string | null>(null);
   const [portalLinkOpen, setPortalLinkOpen] = useState(false);
+  // A portal message to this client (ticket 0118).
+  const [portalMessageOpen, setPortalMessageOpen] = useState(false);
   const [portalRevokeConfirm, setPortalRevokeConfirm] = useState(false);
   const [portalAccountRevokeConfirm, setPortalAccountRevokeConfirm] = useState(false);
   const [contactForm, setContactForm] = useState({ name: "", phone: "", email: "", relationship: "" });
@@ -1384,6 +1387,11 @@ export default function ClientDetail() {
           </DialogContent>
         </Dialog>
 
+        <NewPortalMessageDialog
+          open={portalMessageOpen}
+          onOpenChange={setPortalMessageOpen}
+          clientId={clientId}
+        />
         <MoveTextQuestion
           open={moveTextCall !== null}
           onAnswer={(answer) => {
@@ -1509,6 +1517,13 @@ export default function ClientDetail() {
                   onClick={() => navigate(`/messages?clientId=${clientId}`)}
                 >
                   <MessageSquare className="h-3.5 w-3.5 mr-1.5" /> Send SMS
+                </Button>
+                )}
+                {/* Ticket 0118: write to the client's portal instead of a
+                    text, whether or not they have written in before. */}
+                {isAdmin && (
+                <Button variant="outline" size="sm" onClick={() => setPortalMessageOpen(true)} title="Send a message to this client's portal chat">
+                  <MessageCircle className="h-3.5 w-3.5 mr-1.5" /> Portal message
                 </Button>
                 )}
                 {/* outline, like Send SMS beside it. As ghost buttons these

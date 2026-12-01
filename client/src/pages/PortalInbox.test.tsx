@@ -12,7 +12,10 @@ vi.mock("@/lib/trpc", () => {
         getThread: { useQuery: (input: { threadId: number }) => ({ data: input.threadId ? { thread, messages: [] } : undefined, refetch: vi.fn() }) },
         markRead: { useMutation: mutation },
         reply: { useMutation: mutation },
+        portalStatusFor: { useQuery: () => ({ data: undefined }) },
+        startThread: { useMutation: mutation },
       },
+      search: { everything: { useQuery: () => ({ data: [], isLoading: false }) } },
     },
   };
 });

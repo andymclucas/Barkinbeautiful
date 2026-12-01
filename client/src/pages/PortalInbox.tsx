@@ -4,7 +4,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { ArrowLeft, ArrowRight, MessageCircle, Send, UserRound } from "lucide-react";
+import { ArrowLeft, ArrowRight, MessageCircle, Plus, Send, UserRound } from "lucide-react";
+import { NewPortalMessageDialog } from "@/components/NewPortalMessageDialog";
 import { Link } from "wouter";
 import { toast } from "sonner";
 import { getActiveTimeZone } from "@/lib/timezone";
@@ -20,6 +21,7 @@ import DashboardLayout from "@/components/DashboardLayout";
 export default function PortalInbox() {
   const [selected, setSelected] = useState<number | null>(null);
   const [draft, setDraft] = useState("");
+  const [composing, setComposing] = useState(false);
 
   const threads = trpc.portalChat.listThreads.useQuery({}, { refetchInterval: 20000 });
   const thread = trpc.portalChat.getThread.useQuery(
@@ -55,7 +57,16 @@ export default function PortalInbox() {
             <MessageCircle className="h-6 w-6 text-primary" /> Portal messages
           </h1>
           {waiting > 0 && <Badge>{waiting} awaiting a reply</Badge>}
+          {/* Ticket 0118: start a conversation with any client. */}
+          <Button size="sm" className="ml-auto gap-1.5" onClick={() => setComposing(true)}>
+            <Plus className="h-4 w-4" /> New message
+          </Button>
         </div>
+        <NewPortalMessageDialog
+          open={composing}
+          onOpenChange={setComposing}
+          onSent={(threadId) => { setSelected(threadId); void threads.refetch(); }}
+        />
 
         <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
           {/* Phones show the list OR the open conversation, never both.
@@ -70,7 +81,7 @@ export default function PortalInbox() {
               {threads.isLoading && <p className="py-6 text-center text-sm text-muted-foreground">Loading…</p>}
               {!threads.isLoading && rows.length === 0 && (
                 <p className="rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">
-                  No client has messaged yet.
+                  No conversations yet. Use New message to write to a client.
                 </p>
               )}
               {rows.map(t => (

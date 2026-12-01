@@ -205,6 +205,7 @@ import { collidesWithFamily, followOnFitsSalonDay, planFamilyPlacement, portalBo
 import { ONLINE_BOOKING_CLOSE_MINUTES } from "@shared/onlineBookingSlots";
 import { quoteWithLastPrice } from "@shared/regularLastPrice";
 import { loadLastPrices } from "./lastPrices";
+import { isDuplicateEntryError } from "./dbErrors";
 import { canSendPickupMessage, PICKUP_MESSAGE_TOO_EARLY } from "@shared/pickupMessage";
 import { pickupPrompt, pickupSendDecision } from "@shared/pickupGroup";
 import { retentionRows } from "@shared/clientRetention";
@@ -16213,6 +16214,78 @@ const portalChatRouter = router({
         .set({ staffLastReadAt: new Date(), staffLastReadByUserId: ctx.user?.id ?? null })
         .where(eq(portalThreads.id, input.threadId));
       return { success: true };
+    }),
+
+  /**
+   * Whether a client can read a portal message yet, for the "new message"
+   * screen to say so before anyone writes one (ticket 0118).
+   *
+   * protectedProcedure, with startThread: writing to any client in the book
+   * is the front desk's, not a restricted groomer's.
+   */
+  portalStatusFor: protectedProcedure
+    .input(z.object({ clientId: z.number().int().positive() }))
+    .query(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+      const tenantId = requireCallerTenant(ctx);
+      const [client] = await db.select({ id: clients.id, firstName: clients.firstName, lastName: clients.lastName, portalAccountStatus: clients.portalAccountStatus })
+        .from(clients).where(and(eq(clients.id, input.clientId), eq(clients.tenantId, tenantId))).limit(1);
+      if (!client) throw new TRPCError({ code: "NOT_FOUND", message: "Client not found" });
+      const [thread] = await db.select({ id: portalThreads.id }).from(portalThreads)
+        .where(and(eq(portalThreads.tenantId, tenantId), eq(portalThreads.clientId, client.id))).limit(1);
+      return {
+        clientId: client.id,
+        name: [client.firstName, client.lastName].filter(Boolean).join(" "),
+        portalActive: client.portalAccountStatus === "active",
+        portalAccountStatus: client.portalAccountStatus,
+        threadId: thread?.id ?? null,
+      };
+    }),
+
+  /**
+   * Start a portal conversation with any client, or add to the one they
+   * already have (Lauren, 01/12/2026: "how do I message her on the portal
+   * to save texts? she hasn't messaged us via the portal but its active";
+   * Andy: "Create a function to create a new portal message to any client
+   * in the system"). One thread per client (the unique index), so this
+   * reuses theirs when it exists. Nothing is texted or emailed: the client
+   * sees it in their portal.
+   */
+  startThread: protectedProcedure
+    .input(z.object({ clientId: z.number().int().positive(), body: z.string().trim().min(1).max(4000) }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+      const tenantId = requireCallerTenant(ctx);
+      const [client] = await db.select({ id: clients.id }).from(clients)
+        .where(and(eq(clients.id, input.clientId), eq(clients.tenantId, tenantId))).limit(1);
+      if (!client) throw new TRPCError({ code: "NOT_FOUND", message: "Client not found" });
+      const findThread = async () => (await db.select({ id: portalThreads.id }).from(portalThreads)
+        .where(and(eq(portalThreads.tenantId, tenantId), eq(portalThreads.clientId, client.id))).limit(1))[0];
+      let thread = await findThread();
+      if (!thread) {
+        try {
+          await db.insert(portalThreads).values({ tenantId, clientId: client.id, status: "open" });
+        } catch (err) {
+          // Two staff starting one at the same moment: the unique index
+          // refuses the second, which then uses the first's thread.
+          if (!isDuplicateEntryError(err)) throw err;
+        }
+        thread = await findThread();
+      }
+      if (!thread) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Could not start the conversation" });
+      const [me] = await db.select({ id: staff.id }).from(staff)
+        .where(and(eq(staff.userId, (ctx as any).user?.id ?? 0), eq(staff.tenantId, tenantId))).limit(1);
+      await db.insert(portalMessages).values({
+        tenantId, threadId: thread.id, sender: "staff",
+        staffId: me?.id ?? null, body: input.body, handedOff: false,
+      });
+      const now = new Date();
+      await db.update(portalThreads)
+        .set({ lastMessageAt: now, status: "open", staffLastReadAt: now, staffLastReadByUserId: (ctx as any).user?.id ?? null })
+        .where(eq(portalThreads.id, thread.id));
+      return { success: true, threadId: thread.id };
     }),
 });
 
