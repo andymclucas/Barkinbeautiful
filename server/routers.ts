@@ -155,7 +155,7 @@ import { calculateSmsCost } from "@shared/smsSegments";
 import { dogDayTiming, byArrival } from "../shared/dayTimingReport";
 import { dayCapacity, capacityState, describeCapacity } from "../shared/dayCapacity";
 import {
-  firstFreeSlot, describeNoSlot, nextFreeSlots, summariseSearch, DEFAULT_SLOT_OPTIONS,
+  firstFreeSlot, describeNoSlot, nextFreeSlots, nextFreeSlotsByGroomer, summariseSearch, DEFAULT_SLOT_OPTIONS,
 } from "../shared/nextAvailableSlot";
 import { getAutoDurationMinutes } from "@shared/appointmentDuration";
 import {
@@ -2134,7 +2134,19 @@ const calendarRouter = router({
       const fromDate = input.fromDate ?? brisbaneDateKey(new Date());
       const todayKey = brisbaneDateKey(new Date());
 
+      /* Who clips here, in name order: the groomers "anyone" means, the
+         same set buildDayAvailability searches when nobody is chosen. */
+      const roster = await db.select({
+        id: staff.id, name: staff.name, isActive: staff.isActive, dailyClipCapacity: staff.dailyClipCapacity,
+      }).from(staff).where(eq(staff.tenantId, tenantId)).orderBy(asc(staff.name));
+      const nameOf = new Map(roster.map((r) => [r.id, r.name] as const));
+      const clippers = roster
+        .filter((r) => r.isActive && typeof r.dailyClipCapacity === "number" && r.dailyClipCapacity > 0)
+        .map((r) => r.id);
+
       const search = async (staffIds: number[]) => {
+        /* The salon-wide picture still gives the "N fully booked, N
+           closed" line and the reason when nothing is free. */
         const { days, minutesInSalonDay, error } = await buildDayAvailability(db, tenantId, {
           staffIds, fromDate, days: input.days,
         });
@@ -2144,12 +2156,28 @@ const calendarRouter = router({
           slotStartsFor: () => OFFERABLE_SLOT_STARTS,
           todayKey, nowMinutes: minutesInSalonDay(new Date()),
         };
-        const slots = nextFreeSlots(days, opts, input.limit);
+        /* With nobody chosen, each groomer's own diary decides their own
+           times, so every time names who is free then (Lauren,
+           03/12/2026: "with these times an Idea which groomer these
+           slots are for?"). The salon-as-one-unit search behind it asked
+           only whether anyone had room that DAY, and offered 7.30am with
+           no name and nobody actually free at 7.30. Named staff keep
+           their existing search: all of them must be free. */
+        const slots = staffIds.length > 0
+          ? nextFreeSlots(days, opts, input.limit).map((slot) => ({ ...slot, staffIds }))
+          : nextFreeSlotsByGroomer(
+            await Promise.all(clippers.map(async (staffId) => ({
+              staffId,
+              days: (await buildDayAvailability(db, tenantId, { staffIds: [staffId], fromDate, days: input.days })).days,
+            }))),
+            opts, input.limit,
+          );
         return {
           slots: slots.map((slot) => ({
             date: slot.dateKey,
             time: minutesToTimeValue(slot.startMinutes),
             daysAhead: slot.daysAhead,
+            groomers: slot.staffIds.map((id) => ({ id, name: nameOf.get(id) ?? null })),
           })),
           summary: summariseSearch(days),
           message: slots.length === 0 ? describeNoSlot(days) : "",
