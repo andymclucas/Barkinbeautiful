@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { formatAestDate } from "@shared/auditTimestamp";
 import { brisbaneDateKey, parseBrisbaneLocalDateTime } from "@shared/localDateTime";
 import { nextAvailableFrom } from "@shared/nextAvailableFrom";
+import { groomerList } from "@shared/nextAvailableSlot";
 
 /**
  * "When's your next available booking?"
@@ -57,7 +58,7 @@ function readableSlot(date: string, time: string): string {
 
 export function NextAvailablePanel({ onPick, viewingDate }: {
   /** Fills the New Appointment dialog, so the answer can become a booking. */
-  onPick?: (date: string, time: string) => void;
+  onPick?: (date: string, time: string, staffId: number | null) => void;
   /**
    * The day the diary is showing, "YYYY-MM-DD". When it is ahead of today
    * the search starts there — Lauren, 11/11/2026, on January and being
@@ -224,7 +225,7 @@ export function NextAvailablePanel({ onPick, viewingDate }: {
                   <SlotList
                     title={`With ${result.data.withUsual.staffName ?? "their usual groomer"}`}
                     slots={result.data.withUsual.slots}
-                    onPick={(d, t) => { onPick?.(d, t); setOpen(false); }}
+                    onPick={(d, t, g) => { onPick?.(d, t, g); setOpen(false); }}
                     fromToday={fromDate === todayKey}
                   />
                 )}
@@ -232,7 +233,7 @@ export function NextAvailablePanel({ onPick, viewingDate }: {
                 <SlotList
                   title={result.data.withUsual ? "With anyone" : "Next free"}
                   slots={result.data.anyone.slots}
-                  onPick={(d, t) => { onPick?.(d, t); setOpen(false); }}
+                  onPick={(d, t, g) => { onPick?.(d, t, g); setOpen(false); }}
                   emptyMessage={result.data.anyone.message}
                   fromToday={fromDate === todayKey}
                 />
@@ -263,8 +264,10 @@ function SlotList({ title, slots, onPick, emptyMessage, fromToday = true }: {
    * day on screen, "today" would be wrong — it is that day, not today.
    */
   fromToday?: boolean;
-  slots: ReadonlyArray<{ date: string; time: string; daysAhead: number }>;
-  onPick: (date: string, time: string) => void;
+  slots: ReadonlyArray<{ date: string; time: string; daysAhead: number; groomers: ReadonlyArray<{ id: number; name: string | null }> }>;
+  /** staffId only when one groomer is free then; with several the
+      person on the phone chooses, so nobody is picked for them. */
+  onPick: (date: string, time: string, staffId: number | null) => void;
   emptyMessage?: string;
 }) {
   return (
@@ -278,12 +281,21 @@ function SlotList({ title, slots, onPick, emptyMessage, fromToday = true }: {
             <li key={`${slot.date}-${slot.time}`}>
               <button
                 type="button"
-                onClick={() => onPick(slot.date, slot.time)}
+                onClick={() => onPick(slot.date, slot.time, slot.groomers.length === 1 ? slot.groomers[0]!.id : null)}
                 className="flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-sm transition-colors hover:border-primary/50 hover:bg-primary/5"
               >
                 {/* Phrased the way it gets said out loud, because that is
                     what this screen is for. */}
-                <span className="font-medium">{readableSlot(slot.date, slot.time)}</span>
+                <span className="min-w-0">
+                  <span className="font-medium">{readableSlot(slot.date, slot.time)}</span>
+                  {/* Lauren, 03/12/2026: "an Idea which groomer these
+                      slots are for?" Everyone free then, not one picked. */}
+                  {slot.groomers.length > 0 && (
+                    <span className="block text-xs text-muted-foreground">
+                      with {groomerList(slot.groomers.map((g) => g.name ?? "a groomer"))}
+                    </span>
+                  )}
+                </span>
                 <span className="shrink-0 text-xs text-muted-foreground">
                   {fromToday
                     ? slot.daysAhead === 0 ? "today" : `in ${slot.daysAhead} day${slot.daysAhead === 1 ? "" : "s"}`

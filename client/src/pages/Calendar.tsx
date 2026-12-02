@@ -4624,8 +4624,10 @@ export default function Calendar() {
                 still become a booking in one more press. */}
             <NextAvailablePanel
               viewingDate={dayDateKey(viewMode === "week" ? weekStart : dayDate)}
-              onPick={(date, time) => {
-                setNewAppt(p => ({ ...p, scheduledStart: joinLocalDateTime(date, time) }));
+              onPick={(date, time, staffId) => {
+                /* The groomer too when only one is free then, so the
+                   booking lands where the panel said (03/12/2026). */
+                setNewAppt(p => ({ ...p, scheduledStart: joinLocalDateTime(date, time), ...(staffId ? { staffId: String(staffId) } : {}) }));
                 setShowNewAppt(true);
               }}
             />

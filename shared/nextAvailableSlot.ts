@@ -246,3 +246,64 @@ export function summariseSearch(days: readonly DayAvailability[]): {
   }
   return { searched: days.length, closed, full };
 }
+
+/**
+ * nextFreeSlots, searched groomer by groomer, so every time says who is
+ * free then (03/12/2026).
+ *
+ * Lauren, 03/12/2026: "with these times an Idea which groomer these slots
+ * are for?" With nobody chosen the panel searched the SALON as one unit:
+ * it asked only whether anyone had room that day and ignored the times
+ * in their diaries, so it offered 7.30am with no name and no guarantee
+ * anyone was free at 7.30.
+ *
+ * Each groomer's own day (their bookings, their leave, their clip
+ * capacity) now decides their own times. A time is offered when at least
+ * one groomer is free for the whole booking, and it lists EVERY groomer
+ * free then, in the order given, rather than choosing one: the rule
+ * above about not ranking still holds, and "Megs or Zee" is the honest
+ * answer to read out.
+ *
+ * `groomers[n].days` must all cover the same dates in the same order,
+ * which buildDayAvailability gives when called with the same fromDate
+ * and days for each.
+ */
+export function nextFreeSlotsByGroomer(
+  groomers: ReadonlyArray<{ staffId: number; days: readonly DayAvailability[] }>,
+  opts: NextSlotOptions,
+  limit: number = DEFAULT_SLOT_OPTIONS,
+  maxPerDay: number = DEFAULT_SLOTS_PER_DAY,
+): Array<SlotOption & { staffIds: number[] }> {
+  const out: Array<SlotOption & { staffIds: number[] }> = [];
+  const wanted = Math.max(0, Math.trunc(limit));
+  const perDay = Math.max(1, Math.trunc(maxPerDay));
+  const dayCount = Math.max(0, ...groomers.map((g) => g.days.length));
+
+  for (let i = 0; i < dayCount && out.length < wanted; i++) {
+    const freeAt = new Map<number, number[]>();
+    let dateKey: string | null = null;
+    for (const groomer of groomers) {
+      const day = groomer.days[i];
+      if (!day) continue;
+      dateKey ??= day.dateKey;
+      for (const start of freeSlotsOn(day, opts)) {
+        const list = freeAt.get(start) ?? [];
+        list.push(groomer.staffId);
+        freeAt.set(start, list);
+      }
+    }
+    if (dateKey === null) continue;
+    const starts = [...freeAt.keys()].sort((a, b) => a - b).slice(0, perDay);
+    for (const startMinutes of starts) {
+      out.push({ dateKey, startMinutes, daysAhead: i, staffIds: freeAt.get(startMinutes)! });
+      if (out.length >= wanted) break;
+    }
+  }
+  return out;
+}
+
+/** "Megs", "Megs or Zee", "Ash, Megs or Zee": who a time is with, read out. */
+export function groomerList(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
+}
