@@ -269,7 +269,12 @@ export function summariseSearch(days: readonly DayAvailability[]): {
  * and days for each.
  */
 export function nextFreeSlotsByGroomer(
-  groomers: ReadonlyArray<{ staffId: number; days: readonly DayAvailability[] }>,
+  groomers: ReadonlyArray<{
+    staffId: number;
+    days: readonly DayAvailability[];
+    /** The groomer's own hours (ticket 0127); missing means any time. */
+    takesStart?: (startMinutes: number) => boolean;
+  }>,
   opts: NextSlotOptions,
   limit: number = DEFAULT_SLOT_OPTIONS,
   maxPerDay: number = DEFAULT_SLOTS_PER_DAY,
@@ -287,6 +292,7 @@ export function nextFreeSlotsByGroomer(
       if (!day) continue;
       dateKey ??= day.dateKey;
       for (const start of freeSlotsOn(day, opts)) {
+        if (groomer.takesStart && !groomer.takesStart(start)) continue;
         const list = freeAt.get(start) ?? [];
         list.push(groomer.staffId);
         freeAt.set(start, list);

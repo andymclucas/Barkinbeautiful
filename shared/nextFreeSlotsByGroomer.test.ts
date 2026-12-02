@@ -35,6 +35,16 @@ describe("nextFreeSlotsByGroomer", () => {
   });
 });
 
+describe("nextFreeSlotsByGroomer with a groomer's own hours (ticket 0127)", () => {
+  it("never offers a groomer a time outside their hours", () => {
+    const slots = nextFreeSlotsByGroomer([
+      { staffId: 1, days: [day("2026-12-03")], takesStart: (m) => m >= 480 },
+      { staffId: 2, days: [day("2026-12-03", [[450, 600]])] },
+    ], opts);
+    expect(slots.map((s) => [s.startMinutes, s.staffIds])).toEqual([[480, [1]], [510, [1]]]);
+  });
+});
+
 describe("groomerList", () => {
   it("reads out one, two or three names", () => {
     expect(groomerList(["Megs"])).toBe("Megs");

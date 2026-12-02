@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groomerTakesDogWeight, groomerTakesFollowOnStart, groomerTakesOnlineStart, normaliseStartTimes, parseStartTimes } from "@shared/groomerOnlineHours";
+import { groomerHoursCoverStart, groomerTakesDogWeight, groomerTakesFollowOnStart, groomerTakesOnlineStart, normaliseStartTimes, parseStartTimes } from "@shared/groomerOnlineHours";
 
 // 27/11/2026 is a Friday. Brisbane is UTC+10 all year.
 const at = (hhmm: string) => new Date(`2026-11-27T${hhmm}:00+10:00`);
@@ -84,5 +84,25 @@ describe("groomerTakesFollowOnStart (ticket 0111)", () => {
   });
   it("has no limit for a groomer with no list", () => {
     expect(groomerTakesFollowOnStart(null, new Date("2026-12-18T05:00:00Z"))).toBe(true);
+  });
+});
+
+describe("groomerHoursCoverStart (ticket 0127)", () => {
+  const lauren = '["11:00","12:00","12:30","13:00"]';
+  const ash = '["08:00","08:30","09:00","09:30","11:00","11:30","12:00","12:30"]';
+  it("keeps Lauren to her afternoons on Next available", () => {
+    expect(groomerHoursCoverStart(lauren, 9 * 60)).toBe(false);
+    expect(groomerHoursCoverStart(lauren, 7 * 60 + 30)).toBe(false);
+    expect(groomerHoursCoverStart(lauren, 11 * 60)).toBe(true);
+    expect(groomerHoursCoverStart(lauren, 13 * 60)).toBe(true);
+  });
+  it("reads Ash's list as 8 to 12.30, gap included, and nothing later", () => {
+    expect(groomerHoursCoverStart(ash, 10 * 60)).toBe(true);
+    expect(groomerHoursCoverStart(ash, 7 * 60 + 30)).toBe(false);
+    expect(groomerHoursCoverStart(ash, 13 * 60)).toBe(false);
+  });
+  it("leaves a groomer with no hours set unlimited", () => {
+    expect(groomerHoursCoverStart(null, 7 * 60 + 30)).toBe(true);
+    expect(groomerHoursCoverStart("not json", 16 * 60)).toBe(true);
   });
 });

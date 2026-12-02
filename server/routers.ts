@@ -71,7 +71,7 @@ import { getPetWeightBand, isEligibleOnlineBookingService, isEligibleOnlineBooki
 import { bandForWeight, type DogSizeBand } from "../shared/dogSizeBand";
 import { buildOnlineBookingNotes } from "../shared/onlineBookingPreview";
 import { buildOnlineBookingSlotStarts, isOfferedOnlineStart } from "../shared/onlineBookingSlots";
-import { groomerTakesDogWeight, groomerTakesFollowOnStart, groomerTakesOnlineStart, normaliseStartTimes } from "../shared/groomerOnlineHours";
+import { groomerHoursCoverStart, groomerTakesDogWeight, groomerTakesFollowOnStart, groomerTakesOnlineStart, normaliseStartTimes } from "../shared/groomerOnlineHours";
 import { onOnlineRoster } from "../shared/staffOnlineSettings";
 import { planMembershipSeries } from "../shared/membershipSeries";
 import { busyForStaff } from "./staffBusy";
@@ -2138,7 +2138,9 @@ const calendarRouter = router({
          same set buildDayAvailability searches when nobody is chosen. */
       const roster = await db.select({
         id: staff.id, name: staff.name, isActive: staff.isActive, dailyClipCapacity: staff.dailyClipCapacity,
+        startTimes: staff.onlineStartTimes,
       }).from(staff).where(eq(staff.tenantId, tenantId)).orderBy(asc(staff.name));
+      const hoursOf = new Map(roster.map((r) => [r.id, r.startTimes] as const));
       const nameOf = new Map(roster.map((r) => [r.id, r.name] as const));
       const clippers = roster
         .filter((r) => r.isActive && typeof r.dailyClipCapacity === "number" && r.dailyClipCapacity > 0)
@@ -2163,12 +2165,18 @@ const calendarRouter = router({
            only whether anyone had room that DAY, and offered 7.30am with
            no name and nobody actually free at 7.30. Named staff keep
            their existing search: all of them must be free. */
-        const slots = staffIds.length > 0
+        /* One groomer (the dog's usual one) goes through the same
+           per-groomer search, so her own hours apply there too. */
+        const slots = staffIds.length > 1
           ? nextFreeSlots(days, opts, input.limit).map((slot) => ({ ...slot, staffIds }))
           : nextFreeSlotsByGroomer(
-            await Promise.all(clippers.map(async (staffId) => ({
+            await Promise.all((staffIds.length === 1 ? staffIds : clippers).map(async (staffId) => ({
               staffId,
               days: (await buildDayAvailability(db, tenantId, { staffIds: [staffId], fromDate, days: input.days })).days,
+              /* Their own hours too (ticket 0127, Lauren: "just want to
+                 show afternoon"), read from the same start times the
+                 booking page keeps them to. */
+              takesStart: (startMinutes: number) => groomerHoursCoverStart(hoursOf.get(staffId), startMinutes),
             }))),
             opts, input.limit,
           );
