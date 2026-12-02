@@ -22,7 +22,24 @@ export type LinkableBooking = {
   membershipId: number | null;
   status: string | null;
   workflowState: string | null;
+  /** Other dogs on the same family booking that are still coming. */
+  otherDogsOnBooking?: number;
+  /** A hand-set price and why, if there is one. */
+  billedTotalOverride?: string | null;
+  billedOverrideReason?: string | null;
+  /** Money already recorded against this booking. */
+  paymentsRecorded?: number;
 };
+
+/**
+ * A hand-set price this button may clear: one set to stand in for the
+ * membership, as Lauren's was ("membership"). Any other reason is a price
+ * somebody agreed for its own sake, and clearing it would quietly bill
+ * the extras in full; that one is left for a person to undo first.
+ */
+export function isMembershipStandIn(reason: string | null | undefined): boolean {
+  return /member/i.test(reason ?? "");
+}
 
 /** Why this booking cannot be linked, or null when it can. */
 export function membershipLinkBlocker(booking: LinkableBooking): string | null {
@@ -33,6 +50,15 @@ export function membershipLinkBlocker(booking: LinkableBooking): string | null {
   // A finished groom has been billed; changing what it cost is a refund
   // or a correction, not this.
   if (booking.workflowState === "complete") return "This groom is already finished";
+  // One dog of a family booking moving on to a plan changes the shared
+  // bill; that is a decision to make on the payment panel, not here.
+  if ((booking.otherDogsOnBooking ?? 0) > 0) return "This is a family booking; set each dog's price on the payment panel";
+  if (booking.billedTotalOverride != null && !isMembershipStandIn(booking.billedOverrideReason)) {
+    return "This booking has a price set by hand; press Use worked-out price first";
+  }
+  // Money already taken against the old price would be left as an
+  // overpayment with no refund prompt.
+  if ((booking.paymentsRecorded ?? 0) > 0) return "A payment is already recorded on this booking";
   return null;
 }
 

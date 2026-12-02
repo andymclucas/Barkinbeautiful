@@ -21,6 +21,22 @@ describe("membershipLinkBlocker", () => {
   });
 });
 
+describe("membershipLinkBlocker, review follow-ups", () => {
+  it("refuses a family booking", () => {
+    expect(membershipLinkBlocker({ ...booking, otherDogsOnBooking: 1 })).toMatch(/family/);
+  });
+
+  it("clears only a hand-set price that stood in for the membership", () => {
+    expect(membershipLinkBlocker({ ...booking, billedTotalOverride: "0.00", billedOverrideReason: "membership" })).toBeNull();
+    expect(membershipLinkBlocker({ ...booking, billedTotalOverride: "60.00", billedOverrideReason: "goodwill" })).toMatch(/by hand/);
+    expect(membershipLinkBlocker({ ...booking, billedTotalOverride: "60.00", billedOverrideReason: null })).toMatch(/by hand/);
+  });
+
+  it("refuses once money has been taken", () => {
+    expect(membershipLinkBlocker({ ...booking, paymentsRecorded: 176 })).toMatch(/payment/);
+  });
+});
+
 describe("membershipLinkChanges", () => {
   it("makes the groom $0 on the plan and clears a hand-set price", () => {
     const changes = membershipLinkChanges(480004);

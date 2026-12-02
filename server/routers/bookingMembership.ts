@@ -12,11 +12,11 @@
  * membership.
  */
 import { z } from "zod";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure, tenantOf } from "../_core/trpc";
 import { getDb } from "../db";
-import { appointments } from "../../drizzle/schema";
+import { appointments, appointmentPayments } from "../../drizzle/schema";
 import { getAppointmentMembershipCoverage } from "../appointmentCoverage";
 import { refreshPaymentStatus } from "../billableTotals";
 import { membershipLinkBlocker, membershipLinkChanges } from "@shared/bookingMembershipLink";
@@ -31,13 +31,35 @@ async function loadCover(db: any, tenantId: number, appointmentId: number) {
       membershipId: appointments.membershipId,
       status: appointments.status,
       workflowState: appointments.workflowState,
+      sessionId: appointments.sessionId,
+      price: appointments.price,
+      notes: appointments.notes,
+      billedTotalOverride: appointments.billedTotalOverride,
+      billedOverrideReason: appointments.billedOverrideReason,
     })
     .from(appointments)
     .where(and(eq(appointments.id, appointmentId), eq(appointments.tenantId, tenantId)))
     .limit(1);
   if (!booking) throw new TRPCError({ code: "NOT_FOUND", message: "Booking not found" });
 
-  const blocker = membershipLinkBlocker(booking);
+  const [others] = booking.sessionId
+    ? await db.select({ n: sql<number>`COUNT(*)` }).from(appointments).where(and(
+        eq(appointments.tenantId, tenantId),
+        eq(appointments.sessionId, booking.sessionId),
+        ne(appointments.id, booking.id),
+        ne(appointments.status, "cancelled"),
+        sql`${appointments.workflowState} NOT IN ('cancelled','no_show')`,
+      ))
+    : [{ n: 0 }];
+  const [paid] = await db.select({ total: sql<string>`COALESCE(SUM(${appointmentPayments.amount}), 0)` })
+    .from(appointmentPayments)
+    .where(and(eq(appointmentPayments.tenantId, tenantId), eq(appointmentPayments.appointmentId, booking.id)));
+
+  const blocker = membershipLinkBlocker({
+    ...booking,
+    otherDogsOnBooking: Number(others?.n ?? 0),
+    paymentsRecorded: Number(paid?.total ?? 0),
+  });
   if (blocker || !booking.petId || !booking.clientId) return { booking, membership: null, blocker };
 
   const coverage = await getAppointmentMembershipCoverage(
@@ -75,8 +97,17 @@ export const bookingMembershipRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "This dog has no active membership covering this service" });
       }
 
+      // What it was, kept on the booking: nothing else records it.
+      const was = booking.billedTotalOverride != null
+        ? `price set by hand $${Number(booking.billedTotalOverride).toFixed(2)} (${booking.billedOverrideReason ?? "no reason"})`
+        : `price $${booking.price ?? "none"}`;
+      const note = `Marked as a membership groom ${new Date().toLocaleDateString("en-AU", { timeZone: "Australia/Brisbane" })}; was ${was}.`;
       await db.update(appointments)
-        .set({ ...membershipLinkChanges(membership.id), updatedAt: new Date() })
+        .set({
+          ...membershipLinkChanges(membership.id),
+          notes: booking.notes ? `${booking.notes}\n${note}` : note,
+          updatedAt: new Date(),
+        })
         .where(and(eq(appointments.id, booking.id), eq(appointments.tenantId, tenantId)));
       // Paid / unpaid follows the new total.
       await refreshPaymentStatus(db, tenantId, booking.id);
