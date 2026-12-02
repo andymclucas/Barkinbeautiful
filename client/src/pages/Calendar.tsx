@@ -183,6 +183,7 @@ import { parsePetCodes } from "@shared/petCodes";
 import { bookingPetRows } from "@shared/appointmentPets";
 import { EmailInvoiceButton } from "@/components/EmailInvoiceButton";
 import { PaymentPlanControl } from "@/components/PaymentPlanControl";
+import { MembershipGroomLink } from "@/components/MembershipGroomLink";
 // ── Constants ────────────────────────────────────────────────────────────────
 const HOURS = Array.from({ length: 13 }, (_, i) => i + 7); // 7am–7pm (13 rows)
 /*
@@ -6292,6 +6293,16 @@ export default function Calendar() {
                       onApplied={() => { closeEditDialog(); refetch(); }}
                     />
                   </div>
+
+                  {/* Ticket 0124: a member's imported booking can be made a
+                      membership groom, extras kept. */}
+                  {canHandleMoney && editAppt.membershipId === null && editSiblings.length === 0 && (
+                    <MembershipGroomLink
+                      appointmentId={editAppt.id}
+                      petName={editAppt.petName ?? "This dog"}
+                      onChanged={() => { closeEditDialog(); void refetch(); }}
+                    />
+                  )}
 
                   {canHandleMoney && (
                     <PaymentPlanControl

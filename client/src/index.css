@@ -1,5 +1,11 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+/* Ticket 0125 (02/12/2026): Vite's root is client/, so Tailwind only
+   scanned client/ for class names. shared/collectBy.ts builds the
+   "must go home by" pill's colours there, and bg-red-700 was never
+   generated: the LATE pill on the workflow board was white text on
+   nothing, and Lauren could not read it. */
+@source "../../shared";
 
 @custom-variant dark (&:is(.dark *));
 
