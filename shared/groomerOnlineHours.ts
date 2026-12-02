@@ -89,3 +89,22 @@ export function groomerTakesFollowOnStart(stored: string | null | undefined, sch
   const latest = [...times].sort().at(-1)!;
   return brisbaneHHMM(scheduledStart) <= latest;
 }
+
+/**
+ * Do this groomer's hours cover a start time on the staff Next available
+ * panel (ticket 0127)? `startMinutes` is salon minutes past midnight.
+ *
+ * Lauren, 03/12/2026, of that panel: "still showing morning spots for me.
+ * just want to show afternoon." Her start times (11, 12, 12:30, 1) and
+ * Ash's (8 to 12:30) say when each will take a dog. The panel reads them
+ * as a window, earliest to latest, rather than an exact list: the lists
+ * were written for the booking page, which never offers 9:30 to 11, so
+ * Ash's leaves those out without meaning she is away then. No list means
+ * no limit, exactly as online.
+ */
+export function groomerHoursCoverStart(stored: string | null | undefined, startMinutes: number): boolean {
+  const times = parseStartTimes(stored);
+  if (!times) return true;
+  const toMinutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  return startMinutes >= toMinutes(times[0]!) && startMinutes <= toMinutes(times[times.length - 1]!);
+}
