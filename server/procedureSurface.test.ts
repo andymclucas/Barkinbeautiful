@@ -709,7 +709,10 @@ describe("tRPC procedure surface", () => {
     // typed wrong (adminProcedure, the same as adding credit), and
     // calendar.setPaymentPlan, paid on the day or from store credit
     // (protectedProcedure: how a client pays is the front desk's).
-    expect(surface).toHaveLength(494);
+    // 496 since 02/12/2026: bookingMembership.coverFor and
+    // markAsMembershipGroom, turning an imported booking into a membership
+    // groom (ticket 0124). protectedProcedure: what a client is charged.
+    expect(surface).toHaveLength(496);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 

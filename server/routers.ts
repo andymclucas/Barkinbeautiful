@@ -301,6 +301,7 @@ import { clientPhotosRouter } from "./routers/clientPhotos";
 import { waitlistRouter } from "./routers/waitlist";
 import { portalPhoneSignInRouter } from "./routers/portalPhoneSignIn";
 import { cancellationFeesRouter } from "./routers/cancellationFees";
+import { bookingMembershipRouter } from "./routers/bookingMembership";
 import { isLateCancellation, lateCancellationFee, lateCancellationWarning } from "../shared/lateCancellation";
 import { bookingTouchSchema } from "../shared/bookingSource";
 import { bookingSourceFor } from "./bookingSourceHosts";
@@ -19414,6 +19415,8 @@ export const appRouter = router({
   portalPhoneSignIn: portalPhoneSignInRouter,
   // The late-cancellation fee (ticket 0109).
   cancellationFees: cancellationFeesRouter,
+  // Mark an imported booking as a membership groom (ticket 0124).
+  bookingMembership: bookingMembershipRouter,
 });
 
 export type AppRouter = typeof appRouter;
