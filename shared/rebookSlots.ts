@@ -208,3 +208,36 @@ export function anyGroomerAllowed(dogCount: number): boolean {
 export function groomerPickFor<T extends { at: string }>(pick: T | null, when: string): T | null {
   return pick && pick.at === when ? pick : null;
 }
+
+/**
+ * A groomer for each dog on a family rebook (ticket 0131).
+ *
+ * Lauren, 03/12/2026: "I went to rebook a double dog and it wouldnt let me
+ * choose different groomers." Andy asked for it the same day. Each dog
+ * keeps its own groomer unless staff pick another for that dog; the free
+ * times are then checked against every groomer the visit uses, so a time
+ * is offered only when all of them are free.
+ *
+ * `picks` holds only the dogs staff changed. A pick naming the dog's own
+ * groomer is the same as no pick.
+ */
+export function rebookGroomerFor(
+  dogs: ReadonlyArray<{ petId: number; staffId: number | null }>,
+  picks: Readonly<Record<number, number>>,
+): Array<{ petId: number; staffId: number | null }> {
+  return dogs.map((d) => ({ petId: d.petId, staffId: picks[d.petId] ?? d.staffId }));
+}
+
+/** The distinct groomers a family rebook uses, for the free-times check. */
+export function rebookGroomerIds(assigned: ReadonlyArray<{ staffId: number | null }>): number[] {
+  return Array.from(new Set(assigned.map((a) => a.staffId).filter((id): id is number => typeof id === "number")));
+}
+
+/**
+ * Who a dog can be given on a rebook: the people the server accepts
+ * (active, rostered, taking clips). listOperational is already active and
+ * rostered; this keeps out the bathing team, who carry no clip capacity.
+ */
+export function rebookGroomerChoices<T extends { dailyClipCapacity: number | null }>(staffList: readonly T[]): T[] {
+  return staffList.filter((s) => typeof s.dailyClipCapacity === "number" && s.dailyClipCapacity > 0);
+}
