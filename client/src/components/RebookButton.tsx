@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/dialog";
 import { getActiveTimeZone } from "@/lib/timezone";
 import { rebookWeekOptions } from "@shared/rebook";
-import { anyGroomerAllowed, groomerPickFor } from "@shared/rebookSlots";
+import { anyGroomerAllowed, groomerPickFor, rebookGroomerChoices, rebookGroomerFor, rebookGroomerIds } from "@shared/rebookSlots";
 
 /** An ISO instant as the value a datetime-local input wants, in salon time. */
 function toLocalInput(iso: string): string {
@@ -87,6 +87,12 @@ export function RebookButton({ appointmentId, onRebooked }: {
   const [groomerPick, setGroomerPick] = useState<{ id: number; name: string; at: string } | null>(null);
   // Only while the box still holds that time: a new date or week clears it.
   const chosenGroomer = groomerPickFor(groomerPick, when);
+  /**
+   * A family visit: a groomer per dog, only for the dogs staff changed
+   * (ticket 0131, Lauren 03/12/2026: "it wouldnt let me choose different
+   * groomers"). Keyed by pet id.
+   */
+  const [dogGroomers, setDogGroomers] = useState<Record<number, number>>({});
   const utils = trpc.useUtils();
 
   const { data: suggestion, isFetching } = trpc.calendar.rebookSuggestion.useQuery(
@@ -110,13 +116,19 @@ export function RebookButton({ appointmentId, onRebooked }: {
    */
   const canChooseGroomer = Boolean(suggestion && anyGroomerAllowed(suggestion.dogs.length));
   const groomerMode = anyGroomer && canChooseGroomer;
+  const family = Boolean(suggestion && suggestion.dogs.length > 1);
+  const { data: staffList } = trpc.staff.listOperational.useQuery({}, { enabled: open && family });
+  const groomerChoices = rebookGroomerChoices(staffList ?? []);
+  const assigned = suggestion ? rebookGroomerFor(suggestion.dogs, dogGroomers) : [];
+  // Every groomer the visit uses must be free at the time offered.
+  const freeTimeStaff = family ? rebookGroomerIds(assigned) : suggestion?.staffId ? [suggestion.staffId] : [];
 
   const targetDate = when.slice(0, 10);
   const { data: free, isFetching: loadingFree } = trpc.calendar.rebookFreeTimes.useQuery(
     {
       targetDate,
       durationMinutes: suggestion?.durationMinutes ?? 60,
-      staffIds: suggestion?.staffId ? [suggestion.staffId] : [],
+      staffIds: freeTimeStaff,
       byGroomer: groomerMode,
     },
     { enabled: open && targetDate.length === 10 && Boolean(suggestion) },
@@ -130,6 +142,7 @@ export function RebookButton({ appointmentId, onRebooked }: {
     setWeeksOverride(null);
     setAnyGroomer(false);
     setGroomerPick(null);
+    setDogGroomers({});
   };
 
   const chooseMode = (any: boolean) => {
@@ -414,11 +427,46 @@ export function RebookButton({ appointmentId, onRebooked }: {
                 </p>
               )}
 
-              {suggestion && suggestion.dogs.length > 1 && (
-                <p className="text-[11px] text-muted-foreground">
-                  Books all {suggestion.dogs.length} dogs on this visit:{" "}
-                  {suggestion.dogs.map((d) => d.petName).filter(Boolean).join(", ")}.
-                </p>
+              {suggestion && family && (
+                <div className="space-y-1.5" data-testid="rebook-dog-groomers">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                    Groomer for each dog
+                  </p>
+                  {suggestion.dogs.map((d) => {
+                    const current = assigned.find((a) => a.petId === d.petId)?.staffId ?? "";
+                    return (
+                      <label key={d.petId} className="flex items-center justify-between gap-3 text-sm">
+                        <span className="font-medium">{d.petName ?? "Dog"}</span>
+                        <select
+                          aria-label={`Groomer for ${d.petName ?? "dog"}`}
+                          className="h-8 rounded-md border bg-background px-2 text-sm"
+                          value={current}
+                          onChange={(e) => {
+                            const id = Number(e.target.value);
+                            setDogGroomers((prev) => {
+                              const next = { ...prev };
+                              if (id === d.staffId) delete next[d.petId]; else next[d.petId] = id;
+                              return next;
+                            });
+                          }}
+                        >
+                          {/* The dog's own groomer stays offered even if
+                              they no longer take clips, so the default is
+                              always shown truthfully. */}
+                          {d.staffId != null && !groomerChoices.some((g) => g.id === d.staffId) && (
+                            <option value={d.staffId}>{staffList?.find((st) => st.id === d.staffId)?.name ?? "Current groomer"}</option>
+                          )}
+                          {groomerChoices.map((g) => (
+                            <option key={g.id} value={g.id}>{g.name}</option>
+                          ))}
+                        </select>
+                      </label>
+                    );
+                  })}
+                  <p className="text-[11px] text-muted-foreground">
+                    Free times are checked against every groomer chosen.
+                  </p>
+                </div>
               )}
             </div>
           )}
@@ -435,6 +483,9 @@ export function RebookButton({ appointmentId, onRebooked }: {
                 appointmentId,
                 start: fromLocalInput(when),
                 ...(groomerMode && chosenGroomer ? { staffId: chosenGroomer.id } : {}),
+                ...(family && Object.keys(dogGroomers).length > 0
+                  ? { staffByPetId: Object.fromEntries(Object.entries(dogGroomers).map(([pet, id]) => [pet, id])) }
+                  : {}),
               })}
             >
               {rebook.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}

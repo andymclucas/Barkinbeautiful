@@ -933,6 +933,11 @@ const calendarRouter = router({
        * Every dog on the visit goes to them. Absent: each dog keeps its own.
        */
       staffId: z.number().int().positive().optional(),
+      /**
+       * A different groomer for individual dogs on a family visit, keyed
+       * by pet id (ticket 0131). Dogs not named keep their own groomer.
+       */
+      staffByPetId: z.record(z.string().regex(/^\d+$/), z.number().int().positive()).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
@@ -978,6 +983,39 @@ const calendarRouter = router({
           ))
           .limit(1);
         if (!groomer) throw new TRPCError({ code: "BAD_REQUEST", message: "That groomer is not on this salon's roster" });
+      }
+
+      /*
+       * A groomer per dog on a family visit (Lauren, 03/12/2026: "it
+       * wouldnt let me choose different groomers"). Every dog named must be
+       * on this visit, and every groomer must be one rebook accepts:
+       * active, rostered, taking clips.
+       */
+      const staffByPetId = new Map<number, number>(
+        Object.entries(input.staffByPetId ?? {}).map(([petId, staffId]) => [Number(petId), staffId]),
+      );
+      if (staffByPetId.size > 0) {
+        if (input.staffId != null) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Choose one groomer for the visit or one per dog, not both" });
+        }
+        const onVisit = new Set(siblings.map((s: any) => Number(s.petId)));
+        if ([...staffByPetId.keys()].some((petId) => !onVisit.has(petId))) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "That dog isn't on this visit" });
+        }
+        const wanted = Array.from(new Set(staffByPetId.values()));
+        const accepted = await db
+          .select({ id: staff.id })
+          .from(staff)
+          .where(and(
+            inArray(staff.id, wanted),
+            eq(staff.tenantId, tenantId),
+            eq(staff.isActive, true),
+            eq(staff.rostered, true),
+            gt(staff.dailyClipCapacity, 0),
+          ));
+        if (accepted.length !== wanted.length) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "That groomer is not on this salon's roster" });
+        }
       }
 
       const start = new Date(input.start);
@@ -1072,7 +1110,7 @@ const calendarRouter = router({
           tenantId,
           clientId: source.clientId,
           petId: dog.petId,
-          staffId: input.staffId ?? dog.staffId,
+          staffId: input.staffId ?? staffByPetId.get(Number(dog.petId)) ?? dog.staffId,
           serviceType: dog.serviceType,
           scheduledStart: start,
           scheduledEnd: new Date(start.getTime() + minutes * 60000),
