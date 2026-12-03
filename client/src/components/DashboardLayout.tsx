@@ -120,8 +120,8 @@ type NavItem = {
 
 const menuItems: NavItem[] = [
   { icon: CalendarDays,   label: "Appointments",      path: "/calendar" },
-  { icon: Inbox,          label: "Booking Requests",  path: "/booking-requests" },
   { icon: Workflow,       label: "Workflow Board",    path: "/workflow" },
+  { icon: Inbox,          label: "Booking Requests",  path: "/booking-requests" },
   // Inside the Clients & Pets group since 25/11/2026 (shared/sidebarNavigation.ts).
   { icon: Users,          label: "Clients",           path: "/clients" },
   // The counter till (11/11/2026). Open to every staff login.

@@ -42,9 +42,11 @@ export type SidebarEntry =
  */
 export const SIDEBAR_LAYOUT: readonly SidebarEntry[] = [
   { kind: "item", path: "/calendar" },
+  // Straight under Appointments (Lauren, 03/12/2026, ticket 0129: "I like
+  // the workflow under appointment tab").
+  { kind: "item", path: "/workflow" },
   // Bookings clients made online, waiting for approval (Andy, 27/11/2026).
   { kind: "item", path: "/booking-requests" },
-  { kind: "item", path: "/workflow" },
   { kind: "group", key: "clients", label: "Clients & Pets", paths: ["/clients", "/memberships", "/new-client-form"] },
   // Daily, and used by the whole floor, so a top-level row rather than
   // inside a group.

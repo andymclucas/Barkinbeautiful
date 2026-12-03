@@ -20,6 +20,11 @@ describe("sidebarEntriesFor", () => {
     ]);
   });
 
+  it("puts Workflow Board straight under Appointments, then Booking Requests (ticket 0129)", () => {
+    const top = SIDEBAR_LAYOUT.slice(0, 3).map((e) => (e.kind === "item" ? e.path : e.key));
+    expect(top).toEqual(["/calendar", "/workflow", "/booking-requests"]);
+  });
+
   it("keeps each group's rows in the order they were given", () => {
     const entries = sidebarEntriesFor(all);
     const groups = Object.fromEntries(
