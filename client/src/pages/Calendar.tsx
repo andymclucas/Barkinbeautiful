@@ -1150,8 +1150,8 @@ function GroomingReportPanel({ appt, onCopyToAll, copyFrom, onCopyApplied }: {
     const toAbsUrl = (url: string) => url.startsWith("http") ? url : `${window.location.origin}${url}`;
     const photoSection = (beforePhotoUrl || afterPhotoUrl) ? `
       <div style="display:flex;gap:12px;margin:20px 0">
-        ${beforePhotoUrl ? `<div style="flex:1"><div style="font-size:10px;letter-spacing:.1em;color:#64748b;font-weight:700;margin:0 0 6px">BEFORE</div><img src="${toAbsUrl(reportPhotoSrc(beforePhotoKey, beforePhotoUrl))}" style="width:100%;border-radius:12px;object-fit:cover;max-height:190px;border:1px solid #e2e8f0" /></div>` : ""}
-        ${afterPhotoUrl ? `<div style="flex:1"><div style="font-size:10px;letter-spacing:.1em;color:#64748b;font-weight:700;margin:0 0 6px">AFTER</div><img src="${toAbsUrl(reportPhotoSrc(afterPhotoKey, afterPhotoUrl))}" style="width:100%;border-radius:12px;object-fit:cover;max-height:190px;border:1px solid #e2e8f0" /></div>` : ""}
+        ${beforePhotoUrl ? `<div style="flex:1"><div style="font-size:10px;letter-spacing:.1em;color:#64748b;font-weight:700;margin:0 0 6px">BEFORE</div><img src="${toAbsUrl(reportPhotoSrc(beforePhotoKey, beforePhotoUrl))}" style="display:block;width:100%;height:260px;border-radius:12px;object-fit:contain;background:#f1f5f9;border:1px solid #e2e8f0" /></div>` : ""}
+        ${afterPhotoUrl ? `<div style="flex:1"><div style="font-size:10px;letter-spacing:.1em;color:#64748b;font-weight:700;margin:0 0 6px">AFTER</div><img src="${toAbsUrl(reportPhotoSrc(afterPhotoKey, afterPhotoUrl))}" style="display:block;width:100%;height:260px;border-radius:12px;object-fit:contain;background:#f1f5f9;border:1px solid #e2e8f0" /></div>` : ""}
       </div>` : "";
     const serviceLabel = SERVICE_LABELS[appt.serviceType] ?? appt.serviceType.replace(/_/g, " ");
     return `<div style="font-family:Arial,sans-serif;color:#172033;max-width:600px;margin:0 auto">
