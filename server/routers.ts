@@ -17065,7 +17065,7 @@ async function loadPortalBookingOptions(db: any, tenantId: number, clientId: num
   // Which dogs a usable plan covers, from the same rule every booking path uses.
   const coverage = petIds.length
     ? await getAppointmentMembershipCoverage(db, tenantId, clientId, petIds, "classic_groom")
-    : { membershipByPetId: {} as Record<number, { serviceType: string }> };
+    : { membershipByPetId: {} as Record<number, { serviceType: string; tier: string }> };
   // And which are on a plan at all, usable or not, so a paused plan's dog
   // is sent to the salon rather than offered a paid booking.
   const livePlans: Array<{ id: number; petId: number | null }> = await db.select({ id: memberships.id, petId: memberships.petId }).from(memberships).where(and(
@@ -17095,7 +17095,7 @@ async function loadPortalBookingOptions(db: any, tenantId: number, clientId: num
   for (const r of tierRows) if (r.petId !== null) tierByPet.set(r.petId, r.tier);
 
   const dogs = petRows.map((p) => {
-    const plan = (coverage.membershipByPetId as Record<number, { serviceType: string } | undefined>)[p.id];
+    const plan = (coverage.membershipByPetId as Record<number, { serviceType: string; tier: string } | undefined>)[p.id];
     const planState: PlanState = plan ? "covered" : onAnyPlan.has(p.id) ? "on_plan_not_usable" : "none";
     const weight = Number(p.weightKg ?? p.weight);
     return {
@@ -17105,7 +17105,12 @@ async function loadPortalBookingOptions(db: any, tenantId: number, clientId: num
       sizeBand: p.sizeBand ?? null,
       planState,
       memberService: plan ? memberServiceFor(plan.serviceType) : null,
-      membershipTier: tierByPet.get(p.id) ?? null,
+      /* A covered dog takes the tier of the plan that covers it, which for
+         a family plan's second dog is a plan filed under its sibling
+         (membership_pets). Read from memberships.pet_id alone, that dog
+         had no tier and a Platinum family paid for its extras (ticket
+         0128 review). */
+      membershipTier: plan?.tier ?? tierByPet.get(p.id) ?? null,
     };
   });
 
