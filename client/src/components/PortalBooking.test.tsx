@@ -50,17 +50,32 @@ describe("PortalBookingDialog", () => {
   beforeEach(() => { createBooking.mockClear(); g.__options = OPTIONS; g.__slots = []; });
   const user = () => userEvent.setup({ delay: null });
 
-  it("books a member's dog for its plan's groom with no extras offered", async () => {
+  it("books a member's dog for its plan's groom, with extras charged on top (ticket 0128)", async () => {
     g.__slots = [{ scheduledStart: "2026-12-02T00:00:00.000Z", scheduledEnd: "2026-12-02T02:30:00.000Z", durationMinutes: 150 }];
     render(<PortalBookingDialog open onClose={() => {}} onBooked={() => {}} />);
     const u = user();
     await u.click(screen.getByRole("button", { name: "Penny" }));
     expect(screen.getByText(/included in your membership/)).toBeInTheDocument();
-    expect(screen.queryByText("Teeth clean")).not.toBeInTheDocument();
+    expect(screen.getByText(/Extras are charged at the prices shown/)).toBeInTheDocument();
     await u.type(screen.getByLabelText("Date"), "2026-12-02");
     await u.click(screen.getByRole("button", { name: "10:00 am" }));
+    await u.click(screen.getByRole("checkbox", { name: /Teeth clean/ }));
+    expect(screen.getByText("Groom included in your membership. Extras $15.00.")).toBeInTheDocument();
     await u.click(screen.getByRole("button", { name: "Book" }));
-    expect(createBooking).toHaveBeenCalledWith(expect.objectContaining({ dogs: [{ petId: 1, serviceType: "styled_groom" }], addOnIds: [] }));
+    expect(createBooking).toHaveBeenCalledWith(expect.objectContaining({ dogs: [{ petId: 1, serviceType: "styled_groom" }], addOnIds: [9] }));
+  });
+
+  it("shows a Platinum member's extras as included at $0", async () => {
+    g.__options = { ...OPTIONS, pets: OPTIONS.pets.map((p) => (p.id === 1 ? { ...p, membershipTier: "platinum" } : p)) };
+    g.__slots = [{ scheduledStart: "2026-12-02T00:00:00.000Z", scheduledEnd: "2026-12-02T02:30:00.000Z", durationMinutes: 150 }];
+    render(<PortalBookingDialog open onClose={() => {}} onBooked={() => {}} />);
+    const u = user();
+    await u.click(screen.getByRole("button", { name: "Penny" }));
+    expect(screen.getByText("Extras are included with your membership.")).toBeInTheDocument();
+    await u.type(screen.getByLabelText("Date"), "2026-12-02");
+    await u.click(screen.getByRole("button", { name: "10:00 am" }));
+    await u.click(screen.getByRole("checkbox", { name: /Teeth clean/ }));
+    expect(screen.getByText("Included in your membership.")).toBeInTheDocument();
   });
 
   it("lets a dog with no plan choose a service and extras, and shows the estimate", async () => {

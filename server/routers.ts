@@ -219,7 +219,7 @@ import { SETTABLE_CLIENT_STATUSES, CLIENT_STATUS_BULK_MAX } from "@shared/client
 import { bufferedSearchWindow, isClearOfBookings, CLIENT_BOOKING_BUFFER_MINUTES } from "@shared/clientBookingBuffer";
 import { clearCandidatesOnDay, searchDayKeys } from "@shared/portalNextAvailable";
 import { groomersByStart, groomersToSearch, shareAmongGroomers } from "@shared/onlineNextAvailable";
-import { decidePortalBooking, isClientPickableAddOn, memberServiceFor, MEMBER_EXTRAS_MESSAGE, PORTAL_BOOKING_SERVICES, PORTAL_BOOKING_SERVICE_LABELS, type PlanState } from "@shared/portalSelfBooking";
+import { decidePortalBooking, isClientPickableAddOn, memberServiceFor, MEMBER_EXTRAS_MESSAGE, PORTAL_BOOKING_SERVICES, PORTAL_BOOKING_SERVICE_LABELS, portalExtraPrice, type PlanState } from "@shared/portalSelfBooking";
 import { getAppointmentMembershipCoverage, getAppointmentMembershipCoverageByService } from "./appointmentCoverage";
 import { portalLinkIssueEffect, portalLinkExpiryEffect, portalSetupAddress, REDEEMABLE_PORTAL_STATUSES, type PortalAccountStatus } from "@shared/portalSetupLink";
 import { loadPendingAgreements, recordPortalSignatures, requestIp } from "./portalAgreements";
@@ -18892,8 +18892,11 @@ const clientPortalRouter = router({
       const family = portalFamilyFor(options, input, input.addOnIds);
       if (!family.ok) throw new TRPCError({ code: family.notFound ? "NOT_FOUND" : "BAD_REQUEST", message: family.message });
       const extraIds = family.dogs.length === 1 ? family.dogs[0].addOnIds : [];
-      const extras = extraIds.map((id) => options.addOns.find((a) => a.id === id));
-      if (extras.some((a) => !a)) throw new TRPCError({ code: "BAD_REQUEST", message: "One of those extras isn't available online. Please contact the salon." });
+      const found = extraIds.map((id) => options.addOns.find((a) => a.id === id));
+      if (found.some((a) => !a)) throw new TRPCError({ code: "BAD_REQUEST", message: "One of those extras isn't available online. Please contact the salon." });
+      // A member's extras are charged, or free on Platinum and Diamond
+      // (ticket 0128). Priced here from the dog's plan on the server.
+      const extras = found.map((a) => ({ ...a!, price: portalExtraPrice(a!.price, family.dogs[0].pet) }));
 
       // Re-checked here, not trusted from the slot list: the list is a
       // minute old and another client may have taken the time since.
@@ -19017,7 +19020,6 @@ const clientPortalRouter = router({
         status: appointments.status, membershipId: appointments.membershipId,
       }).from(appointments).where(eq(appointments.id, input.appointmentId)).limit(1);
       if (!appt || appt.clientId !== clientId || appt.tenantId !== tenantId) throw new TRPCError({ code: "NOT_FOUND", message: "Appointment not found." });
-      if (appt.membershipId) throw new TRPCError({ code: "BAD_REQUEST", message: MEMBER_EXTRAS_MESSAGE });
       if (appt.workflowState !== "scheduled" || appt.status === "cancelled" || new Date(appt.scheduledStart).getTime() - Date.now() < 24 * 3600000) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Extras can be added online up to 24 hours before the booking. Please contact the salon." });
       }
@@ -19027,10 +19029,14 @@ const clientPortalRouter = router({
       const [apptPet] = await db.select({ petId: appointments.petId }).from(appointments).where(eq(appointments.id, appt.id)).limit(1);
       const dog = options.pets.find((p) => p.id === apptPet?.petId);
       if (!dog) throw new TRPCError({ code: "BAD_REQUEST", message: "Extras can't be added to this booking online. Please contact the salon." });
-      if (dog.planState !== "none") throw new TRPCError({ code: "BAD_REQUEST", message: MEMBER_EXTRAS_MESSAGE });
+      // A member may add extras too (ticket 0128). A dog on a plan that
+      // can't be used online (paused, unpaid) still goes to the salon.
+      if (dog.planState === "on_plan_not_usable") throw new TRPCError({ code: "BAD_REQUEST", message: MEMBER_EXTRAS_MESSAGE });
       const ids = Array.from(new Set(input.addOnIds));
-      const extras = ids.map((id) => options.addOns.find((a) => a.id === id));
-      if (extras.some((a) => !a)) throw new TRPCError({ code: "BAD_REQUEST", message: "One of those extras isn't available online. Please contact the salon." });
+      const found = ids.map((id) => options.addOns.find((a) => a.id === id));
+      if (found.some((a) => !a)) throw new TRPCError({ code: "BAD_REQUEST", message: "One of those extras isn't available online. Please contact the salon." });
+      // Charged at list price, or free on Platinum and Diamond.
+      const extras = found.map((a) => ({ ...a!, price: portalExtraPrice(a!.price, dog) }));
       const existing = await db.select({ pricingServiceId: appointmentAddOns.pricingServiceId }).from(appointmentAddOns)
         .where(and(eq(appointmentAddOns.tenantId, tenantId), eq(appointmentAddOns.appointmentId, appt.id)));
       const already = new Set(existing.map((r: { pricingServiceId: number | null }) => r.pricingServiceId));
