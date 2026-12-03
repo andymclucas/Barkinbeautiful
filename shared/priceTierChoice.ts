@@ -96,3 +96,28 @@ export function explainTier(input: {
   }
   return `${rate} rate — no membership on file.`;
 }
+
+/**
+ * The rate named the way the salon talks about it on the floor.
+ *
+ * Lauren, 04/12/2026, on the Edit appointment card: "the price selection
+ * drop down box near Price ... to be able to select the right pricing for
+ * that weight group. 6 weekly price, 8 weekly and over/ casual booking."
+ * The tiers are MoeGo's: Diamond "up to 6wks" is VIP, Bronze "8wks" is
+ * Regular, and Casual is New (memory: moego-is-the-pricing-source-of-truth).
+ */
+export const TIER_CADENCE_LABELS: Record<PriceTier, string> = {
+  vip: "6-weekly",
+  regular: "8-weekly +",
+  new: "Casual",
+};
+
+/** The tier choices in the order the salon reads them: 6-weekly, 8-weekly, casual. */
+export function cadenceTierChoices(
+  options: readonly PriceOption[],
+  currentPrice: string | null | undefined,
+): Array<TierChoice & { cadence: string }> {
+  const order: PriceTier[] = ["vip", "regular", "new"];
+  const byTier = new Map(tierChoices(options, currentPrice).map((c) => [c.tier, c]));
+  return order.map((tier) => ({ ...byTier.get(tier)!, cadence: TIER_CADENCE_LABELS[tier] }));
+}

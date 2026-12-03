@@ -147,6 +147,7 @@ import { PetAvatar } from "@/components/PetAvatar";
 import { petHoverFacts } from "@shared/petHoverProfile";
 import { BlockoutDialog, type BlockoutEditing } from "@/components/BlockoutDialog";
 import { BookingPetPricing, type StagedAddOn } from "@/components/BookingPetPricing";
+import { EditPriceTiers } from "@/components/EditPriceTiers";
 import { NewClientQuickAdd } from "@/components/NewClientQuickAdd";
 import { buildTimeSlots, splitLocalDateTime, joinLocalDateTime } from "@shared/bookingTimeSlots";
 import { timeValueToMinutes } from "@shared/bookingTimeSlots";
@@ -6323,19 +6324,47 @@ export default function Calendar() {
                     {editSiblings.length > 0 ? (
                       <div className="space-y-2">
                         {[editAppt, ...editSiblings].map(pet => (
-                          <div key={pet.id} className="flex items-center gap-2">
-                            <span className="text-xs text-muted-foreground w-16 shrink-0 truncate">{pet.petName}:</span>
-                            <Input
-                              className="h-8 text-xs flex-1"
-                              placeholder="0.00"
-                              value={siblingPrices[pet.id] !== undefined ? siblingPrices[pet.id] : (pet.price ?? "")}
-                              onChange={e => setSiblingPrices(prev => ({ ...prev, [pet.id]: e.target.value }))}
-                            />
+                          <div key={pet.id} className="space-y-1">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs text-muted-foreground w-16 shrink-0 truncate">{pet.petName}:</span>
+                              <Input
+                                className="h-8 text-xs flex-1"
+                                placeholder="0.00"
+                                value={siblingPrices[pet.id] !== undefined ? siblingPrices[pet.id] : (pet.price ?? "")}
+                                onChange={e => setSiblingPrices(prev => ({ ...prev, [pet.id]: e.target.value }))}
+                              />
+                            </div>
+                            {/* Ticket 0138: each dog's own 6-weekly / 8-weekly / casual rate. Not for a membership groom. */}
+                            {pet.membershipId == null && editAppt.clientId && (
+                              <EditPriceTiers
+                                clientId={editAppt.clientId}
+                                petId={pet.petId}
+                                serviceType={siblingServices[pet.id] ?? pet.serviceType}
+                                price={siblingPrices[pet.id] !== undefined ? siblingPrices[pet.id] : pet.price}
+                                onPick={v => setSiblingPrices(prev => ({ ...prev, [pet.id]: v }))}
+                                label={`Rate for ${pet.petName ?? "dog"}`}
+                              />
+                            )}
                           </div>
                         ))}
                       </div>
                     ) : (
-                      <Input placeholder="0.00" value={editForm.price} onChange={e => setEditForm(p => ({ ...p, price: e.target.value }))} />
+                      <div className="space-y-1.5">
+                        <Input placeholder="0.00" value={editForm.price} onChange={e => setEditForm(p => ({ ...p, price: e.target.value }))} />
+                        {/* Ticket 0138 (Lauren, 04/12/2026): pick the 6-weekly,
+                            8-weekly or casual rate for the dog's weight group.
+                            Fills the box; Save Changes stores it. Not for a
+                            membership groom, which carries no price. */}
+                        {editAppt.membershipId == null && editAppt.clientId && (
+                          <EditPriceTiers
+                            clientId={editAppt.clientId}
+                            petId={editAppt.petId}
+                            serviceType={editForm.serviceType ?? editAppt.serviceType}
+                            price={editForm.price}
+                            onPick={v => setEditForm(p => ({ ...p, price: v }))}
+                          />
+                        )}
+                      </div>
                     )}
                   </div>
                 </div>
