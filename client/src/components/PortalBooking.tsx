@@ -34,9 +34,10 @@ const money = (v: string | null | undefined) => (v === null || v === undefined ?
  * appt card that has the total in bigger text with the 'Book Now'
  * button"). Modelled on the staff appointment card's footer.
  */
-function TotalBar({ label, amount, note, children }: { label: string; amount: string | null; note?: string; children: ReactNode }) {
+function TotalBar({ label, amount, note, top, children }: { label: string; amount: string | null; note?: string; top?: ReactNode; children: ReactNode }) {
   return (
     <div className="sticky -bottom-6 z-10 -mx-6 -mb-6 mt-2 flex flex-wrap items-center justify-between gap-3 border-t bg-background px-6 py-4" data-testid="total-bar">
+      {top && <div className="w-full">{top}</div>}
       <div className="min-w-0">
         <p className="text-sm text-muted-foreground">{label}</p>
         <p className="text-2xl font-bold leading-tight tabular-nums">{amount ?? "Price on the day"}</p>
@@ -297,12 +298,8 @@ export function PortalBookingDialog({ token, open, onClose, onBooked }: { token?
                 )}
 
                 {slot && termsNeeded && (
-                  <div className="space-y-2 rounded-md border p-3 text-sm" data-testid="price-terms">
+                  <div className="rounded-md border p-3 text-sm" data-testid="price-terms">
                     <p className="text-muted-foreground">{WEIGHT_PRICE_TERMS}</p>
-                    <label className="flex items-start gap-2">
-                      <input type="checkbox" className="mt-0.5 h-4 w-4" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
-                      <span>{WEIGHT_PRICE_TERMS_AGREE}</span>
-                    </label>
                   </div>
                 )}
               </>
@@ -310,6 +307,17 @@ export function PortalBookingDialog({ token, open, onClose, onBooked }: { token?
           </div>
         )}
         <TotalBar
+          /* The tick box sits beside Book now, not at the foot of the form
+             (ticket 0139, Lauren 04/12/2026: a client "couldn't complete a
+             booking through the portal. It wouldn't let her select the last
+             button" - the box was below the fold on her phone, and nothing
+             said why Book now was grey). */
+          top={slot && termsNeeded ? (
+            <label className="flex items-start gap-2 text-sm" data-testid="price-terms-agree">
+              <input type="checkbox" className="mt-0.5 h-4 w-4" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+              <span>{WEIGHT_PRICE_TERMS_AGREE}{!agreed && <span className="block text-xs text-muted-foreground">Tick this to book.</span>}</span>
+            </label>
+          ) : undefined}
           label="Estimated total"
           amount={chosen.length === 0 ? money("0") : allMembers && extrasTotal === 0 ? "Included" : total !== null ? money(total.toFixed(2)) : null}
           note={allMembers && extrasTotal > 0 ? "Groom included in your membership" : undefined}

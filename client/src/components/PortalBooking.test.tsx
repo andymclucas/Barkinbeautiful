@@ -143,8 +143,12 @@ describe("PortalBookingDialog", () => {
     await u.click(screen.getByRole("button", { name: "10:00 am" }));
     expect(screen.getByTestId("price-terms")).toHaveTextContent("weight and coat at their last visit");
     expect(screen.getByRole("button", { name: "Book now" })).toBeDisabled();
+    // Beside the button, so a phone shows it with Book now (ticket 0139).
+    expect(screen.getByTestId("total-bar")).toContainElement(screen.getByRole("checkbox", { name: /price may change on the day/ }));
+    expect(screen.getByTestId("total-bar")).toHaveTextContent("Tick this to book.");
     await u.click(screen.getByRole("checkbox", { name: /price may change on the day/ }));
     expect(screen.getByRole("button", { name: "Book now" })).toBeEnabled();
+    expect(screen.getByTestId("total-bar")).not.toHaveTextContent("Tick this to book.");
   });
 
   it("does not ask a member whose groom is covered", async () => {
