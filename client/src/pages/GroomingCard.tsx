@@ -36,6 +36,12 @@ function cardDate(value: Date | string | null | undefined) {
  * Two photos side by side make you look twice to see what changed; one sliding
  * over the other puts the change under your thumb. Falls back to whichever
  * single photo exists, because plenty of cards have only an after.
+ *
+ * The whole photo is always shown (ticket 0130, Lauren 03/12/2026: "They
+ * look like it's cropped a lot out. I can't centre the pic"). Phone photos
+ * are portrait, and a landscape frame cropped to fill cut the dog's head
+ * off. The frame is now portrait-ish and the photo is fitted inside it, so
+ * nothing is cut and there is nothing to centre.
  */
 function BeforeAfter({ before, after, petName }: { before: string | null; after: string | null; petName: string }) {
   const [position, setPosition] = useState(55);
@@ -70,7 +76,7 @@ function BeforeAfter({ before, after, petName }: { before: string | null; after:
       <img
         src={only}
         alt={`${petName} after grooming`}
-        className="aspect-[4/3] w-full rounded-2xl object-cover shadow-lg"
+        className="aspect-[4/5] w-full rounded-2xl bg-slate-100 object-contain shadow-lg"
       />
     );
   }
@@ -79,11 +85,11 @@ function BeforeAfter({ before, after, petName }: { before: string | null; after:
     <figure className="space-y-2">
       <div
         ref={frame}
-        className="relative aspect-[4/3] w-full cursor-ew-resize select-none overflow-hidden rounded-2xl shadow-lg"
+        className="relative aspect-[4/5] w-full cursor-ew-resize select-none overflow-hidden rounded-2xl bg-slate-100 shadow-lg"
         onMouseDown={() => { dragging.current = true; }}
         onTouchStart={() => { dragging.current = true; }}
       >
-        <img src={after} alt={`${petName} after grooming`} className="absolute inset-0 h-full w-full object-cover" draggable={false} />
+        <img src={after} alt={`${petName} after grooming`} className="absolute inset-0 h-full w-full object-contain" draggable={false} />
         <div className="absolute inset-0 overflow-hidden" style={{ width: `${position}%` }}>
           {/* Fixed to the frame's width so the image does not squash as the
               divider moves — it is a window onto the photo, not a resize. */}
@@ -91,7 +97,7 @@ function BeforeAfter({ before, after, petName }: { before: string | null; after:
             src={before}
             alt={`${petName} before grooming`}
             draggable={false}
-            className="absolute inset-0 h-full object-cover"
+            className="absolute inset-0 h-full bg-slate-100 object-contain"
             style={{ width: frame.current?.offsetWidth ?? "100%", maxWidth: "none" }}
           />
           <span className="absolute left-3 top-3 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-white">Before</span>

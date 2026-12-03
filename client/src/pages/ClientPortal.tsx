@@ -537,13 +537,13 @@ function GroomingCardDetail({ card }: { card: PortalGroomingCard }) {
             {card.beforePhotoUrl && (
               <figure>
                 <figcaption className="mb-1 text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground">Before</figcaption>
-                <img src={card.beforePhotoUrl} alt={`${card.petName} before grooming`} className="h-44 w-full rounded-lg border object-cover" />
+                <img src={card.beforePhotoUrl} alt={`${card.petName} before grooming`} className="h-56 w-full rounded-lg border bg-slate-100 object-contain" />
               </figure>
             )}
             {card.afterPhotoUrl && (
               <figure>
                 <figcaption className="mb-1 text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground">After</figcaption>
-                <img src={card.afterPhotoUrl} alt={`${card.petName} after grooming`} className="h-44 w-full rounded-lg border object-cover" />
+                <img src={card.afterPhotoUrl} alt={`${card.petName} after grooming`} className="h-56 w-full rounded-lg border bg-slate-100 object-contain" />
               </figure>
             )}
           </div>
