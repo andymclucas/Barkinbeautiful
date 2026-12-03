@@ -50,17 +50,32 @@ describe("PortalBookingDialog", () => {
   beforeEach(() => { createBooking.mockClear(); g.__options = OPTIONS; g.__slots = []; });
   const user = () => userEvent.setup({ delay: null });
 
-  it("books a member's dog for its plan's groom with no extras offered", async () => {
+  it("books a member's dog for its plan's groom, with extras charged on top (ticket 0128)", async () => {
     g.__slots = [{ scheduledStart: "2026-12-02T00:00:00.000Z", scheduledEnd: "2026-12-02T02:30:00.000Z", durationMinutes: 150 }];
     render(<PortalBookingDialog open onClose={() => {}} onBooked={() => {}} />);
     const u = user();
     await u.click(screen.getByRole("button", { name: "Penny" }));
     expect(screen.getByText(/included in your membership/)).toBeInTheDocument();
-    expect(screen.queryByText("Teeth clean")).not.toBeInTheDocument();
+    expect(screen.getByText(/Extras are charged at the prices shown/)).toBeInTheDocument();
     await u.type(screen.getByLabelText("Date"), "2026-12-02");
     await u.click(screen.getByRole("button", { name: "10:00 am" }));
-    await u.click(screen.getByRole("button", { name: "Book" }));
-    expect(createBooking).toHaveBeenCalledWith(expect.objectContaining({ dogs: [{ petId: 1, serviceType: "styled_groom" }], addOnIds: [] }));
+    await u.click(screen.getByRole("checkbox", { name: /Teeth clean/ }));
+    expect(screen.getByTestId("total-bar")).toHaveTextContent(/Estimated total\s*\$15\.00\s*Groom included in your membership/);
+    await u.click(screen.getByRole("button", { name: "Book now" }));
+    expect(createBooking).toHaveBeenCalledWith(expect.objectContaining({ dogs: [{ petId: 1, serviceType: "styled_groom" }], addOnIds: [9] }));
+  });
+
+  it("shows a Platinum member's extras as included at $0", async () => {
+    g.__options = { ...OPTIONS, pets: OPTIONS.pets.map((p) => (p.id === 1 ? { ...p, membershipTier: "platinum" } : p)) };
+    g.__slots = [{ scheduledStart: "2026-12-02T00:00:00.000Z", scheduledEnd: "2026-12-02T02:30:00.000Z", durationMinutes: 150 }];
+    render(<PortalBookingDialog open onClose={() => {}} onBooked={() => {}} />);
+    const u = user();
+    await u.click(screen.getByRole("button", { name: "Penny" }));
+    expect(screen.getByText("Extras are included with your membership.")).toBeInTheDocument();
+    await u.type(screen.getByLabelText("Date"), "2026-12-02");
+    await u.click(screen.getByRole("button", { name: "10:00 am" }));
+    await u.click(screen.getByRole("checkbox", { name: /Teeth clean/ }));
+    expect(screen.getByTestId("total-bar")).toHaveTextContent(/Estimated total\s*Included/);
   });
 
   it("lets a dog with no plan choose a service and extras, and shows the estimate", async () => {
@@ -72,9 +87,9 @@ describe("PortalBookingDialog", () => {
     await u.type(screen.getByLabelText("Date"), "2026-12-02");
     await u.click(screen.getByRole("button", { name: "10:00 am" }));
     await u.click(screen.getByRole("checkbox", { name: /Teeth clean/ }));
-    expect(screen.getByText("Estimated total $60.00")).toBeInTheDocument();
+    expect(screen.getByTestId("total-bar")).toHaveTextContent(/Estimated total\s*\$60\.00/);
     await u.click(screen.getByRole("checkbox", { name: /price may change on the day/ }));
-    await u.click(screen.getByRole("button", { name: "Book" }));
+    await u.click(screen.getByRole("button", { name: "Book now" }));
     expect(createBooking).toHaveBeenCalledWith(expect.objectContaining({ dogs: [{ petId: 2, serviceType: "bath_only" }], addOnIds: [9], staffId: null, acceptedPriceTerms: true }));
   });
 
@@ -89,7 +104,7 @@ describe("PortalBookingDialog", () => {
     expect(nextAvailable).toHaveBeenCalledWith(expect.objectContaining({ dogs: [{ petId: 2, serviceType: "classic_groom" }], staffId: null }));
     expect(await screen.findByText(/Wednesday 9 December at 11:00 am/)).toBeInTheDocument();
     await u.click(screen.getByRole("checkbox", { name: /price may change on the day/ }));
-    await u.click(screen.getByRole("button", { name: "Book" }));
+    await u.click(screen.getByRole("button", { name: "Book now" }));
     expect(createBooking).toHaveBeenCalledWith(expect.objectContaining({ dogs: [{ petId: 2, serviceType: "classic_groom" }], scheduledStart: new Date("2026-12-09T01:00:00.000Z") }));
   });
 
@@ -109,7 +124,7 @@ describe("PortalBookingDialog", () => {
     await u.click(screen.getByRole("button", { name: "10:00 am" }));
     expect(screen.getByTestId("booking-summary")).toHaveTextContent("Penny · Styled groom · included");
     expect(screen.getByTestId("booking-summary")).toHaveTextContent("Louie · Classic groom");
-    expect(screen.getByText("Estimated total $85.00")).toBeInTheDocument();
+    expect(screen.getByTestId("total-bar")).toHaveTextContent(/Estimated total\s*\$85\.00/);
     await u.click(screen.getByRole("checkbox", { name: /price may change on the day/ }));
     await u.click(screen.getByRole("button", { name: "Book 2 dogs" }));
     expect(createBooking).toHaveBeenCalledWith(expect.objectContaining({
@@ -127,9 +142,9 @@ describe("PortalBookingDialog", () => {
     await u.type(screen.getByLabelText("Date"), "2026-12-02");
     await u.click(screen.getByRole("button", { name: "10:00 am" }));
     expect(screen.getByTestId("price-terms")).toHaveTextContent("weight and coat at their last visit");
-    expect(screen.getByRole("button", { name: "Book" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Book now" })).toBeDisabled();
     await u.click(screen.getByRole("checkbox", { name: /price may change on the day/ }));
-    expect(screen.getByRole("button", { name: "Book" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Book now" })).toBeEnabled();
   });
 
   it("does not ask a member whose groom is covered", async () => {
@@ -140,7 +155,7 @@ describe("PortalBookingDialog", () => {
     await u.type(screen.getByLabelText("Date"), "2026-12-02");
     await u.click(screen.getByRole("button", { name: "10:00 am" }));
     expect(screen.queryByTestId("price-terms")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Book" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Book now" })).toBeEnabled();
   });
 
   it("will not book a pair when one of the dogs cannot be booked online", async () => {
@@ -160,14 +175,14 @@ describe("PortalBookingDialog", () => {
     await u.click(screen.getByRole("button", { name: "Penny" }));
     await u.click(screen.getByRole("button", { name: "Penny" }));
     expect(screen.queryByText(/dropped off together/)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Book" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Book now" })).toBeInTheDocument();
   });
 
   it("sends a dog whose plan cannot be used to the salon", async () => {
     render(<PortalBookingDialog open onClose={() => {}} onBooked={() => {}} />);
     await user().click(screen.getByRole("button", { name: "Bruce" }));
     expect(screen.getByText(/can't be booked online at the moment/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Book" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Book now" })).toBeDisabled();
   });
 });
 

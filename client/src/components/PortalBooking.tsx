@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { readBookingTouch } from "@/lib/bookingTouch";
 import { toast } from "sonner";
 import { CalendarClock, CalendarPlus, Sparkles } from "lucide-react";
@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { DateField } from "@/components/DateField";
 import { getActiveTimeZone } from "@/lib/timezone";
 import { brisbaneDateKey } from "@shared/localDateTime";
-import { MEMBER_EXTRAS_MESSAGE, needsPriceTerms, PLAN_NOT_USABLE_MESSAGE, WEIGHT_PRICE_TERMS, WEIGHT_PRICE_TERMS_AGREE } from "@shared/portalSelfBooking";
+import { MEMBER_EXTRAS_MESSAGE, memberExtrasNote, needsPriceTerms, PLAN_NOT_USABLE_MESSAGE, portalExtraPrice, WEIGHT_PRICE_TERMS, WEIGHT_PRICE_TERMS_AGREE } from "@shared/portalSelfBooking";
 import { portalBookingTotal } from "@shared/portalFamilyPlacement";
 
 /**
@@ -26,6 +26,26 @@ import { portalBookingTotal } from "@shared/portalFamilyPlacement";
  */
 
 const money = (v: string | null | undefined) => (v === null || v === undefined ? null : `$${Number(v).toFixed(2)}`);
+
+/**
+ * The bar along the bottom of a portal booking: the total in large type and
+ * the button beside it, staying in view while the extras list scrolls
+ * (Andy, 03/12/2026: "make a section at the bottom similar to the normal
+ * appt card that has the total in bigger text with the 'Book Now'
+ * button"). Modelled on the staff appointment card's footer.
+ */
+function TotalBar({ label, amount, note, children }: { label: string; amount: string | null; note?: string; children: ReactNode }) {
+  return (
+    <div className="sticky -bottom-6 z-10 -mx-6 -mb-6 mt-2 flex flex-wrap items-center justify-between gap-3 border-t bg-background px-6 py-4" data-testid="total-bar">
+      <div className="min-w-0">
+        <p className="text-sm text-muted-foreground">{label}</p>
+        <p className="text-2xl font-bold leading-tight tabular-nums">{amount ?? "Price on the day"}</p>
+        {note && <p className="text-xs text-muted-foreground">{note}</p>}
+      </div>
+      <div className="flex items-center gap-2">{children}</div>
+    </div>
+  );
+}
 const timeOf = (v: Date | string) => new Date(v).toLocaleTimeString("en-AU", { timeZone: getActiveTimeZone(), hour: "numeric", minute: "2-digit" });
 const dayOf = (v: Date | string) => new Date(v).toLocaleDateString("en-AU", { timeZone: getActiveTimeZone(), weekday: "long", day: "numeric", month: "long" });
 
@@ -141,7 +161,16 @@ export function PortalBookingDialog({ token, open, onClose, onBooked }: { token?
     onError: (e) => toast.error(e.message),
   });
 
-  const extras = useMemo(() => (data?.addOns ?? []).filter((a) => addOnIds.includes(a.id)), [data?.addOns, addOnIds]);
+  /* The extras as this dog pays for them: list price, or $0 for a member
+     on Platinum or Diamond (ticket 0128). The server prices them the same
+     way from the dog's plan, whatever this screen shows. */
+  const soloPet = !several ? chosen[0]?.pet : undefined;
+  const pricedAddOns = useMemo(
+    () => (data?.addOns ?? []).map((a) => (soloPet ? { ...a, price: portalExtraPrice(a.price, soloPet) } : a)),
+    [data?.addOns, soloPet],
+  );
+  const extras = useMemo(() => pricedAddOns.filter((a) => addOnIds.includes(a.id)), [pricedAddOns, addOnIds]);
+  const extrasTotal = extras.reduce((sum, a) => sum + Number(a.price), 0);
   const total = portalBookingTotal(chosen.map((d) => ({ price: d.service?.price ?? null, member: d.member })), several ? [] : extras);
   const allMembers = chosen.length > 0 && chosen.every((d) => d.member);
   // A priced booking needs the weight-and-price terms ticked (Andy, 01/12/2026).
@@ -180,7 +209,7 @@ export function PortalBookingDialog({ token, open, onClose, onBooked }: { token?
                     {d.member ? (
                       <div className="rounded-md border bg-muted/40 p-3 text-sm">
                         <p className="font-medium">{d.service?.label ?? "Membership groom"} · included in your membership</p>
-                        <p className="mt-1 text-muted-foreground">{MEMBER_EXTRAS_MESSAGE}</p>
+                        <p className="mt-1 text-muted-foreground">{memberExtrasNote(d.pet!.membershipTier)}</p>
                       </div>
                     ) : (
                       <div className="grid gap-2">
@@ -245,10 +274,10 @@ export function PortalBookingDialog({ token, open, onClose, onBooked }: { token?
                   </div>
                 )}
 
-                {!several && !chosen[0].member && data.addOns.length > 0 && (
-                  <ExtrasPicker addOns={data.addOns} selected={addOnIds} onChange={setAddOnIds} />
+                {!several && data.addOns.length > 0 && (
+                  <ExtrasPicker addOns={pricedAddOns} selected={addOnIds} onChange={setAddOnIds} />
                 )}
-                {several && data.addOns.length > 0 && !allMembers && (
+                {several && data.addOns.length > 0 && (
                   <p className="text-xs text-muted-foreground">You can add extras to each dog once the booking is made.</p>
                 )}
 
@@ -264,7 +293,6 @@ export function PortalBookingDialog({ token, open, onClose, onBooked }: { token?
                     ))}
                     <p className="text-muted-foreground">{several ? "Drop off" : ""}{several ? " " : ""}{dayOf(slot)} at {timeOf(slot)}</p>
                     {!several && extras.length > 0 && <p className="text-muted-foreground">Extras: {extras.map((a) => a.name).join(", ")}</p>}
-                    <p className="mt-1">{allMembers ? "Included in your membership." : total !== null ? `Estimated total ${money(total.toFixed(2))}` : "We'll confirm the price on the day."}</p>
                   </div>
                 )}
 
@@ -281,15 +309,20 @@ export function PortalBookingDialog({ token, open, onClose, onBooked }: { token?
             )}
           </div>
         )}
-        <DialogFooter>
+        <TotalBar
+          label="Estimated total"
+          amount={chosen.length === 0 ? money("0") : allMembers && extrasTotal === 0 ? "Included" : total !== null ? money(total.toFixed(2)) : null}
+          note={allMembers && extrasTotal > 0 ? "Groom included in your membership" : undefined}
+        >
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button
+            size="lg"
             disabled={!ready || !slot || create.isPending || (termsNeeded && !agreed)}
             onClick={() => ready && create.mutate({ token, dogs: dogsInput, staffId: staffInput, scheduledStart: new Date(slot), addOnIds: several ? [] : addOnIds, notes: notes.trim() || undefined, touch: readBookingTouch(), acceptedPriceTerms: termsNeeded ? agreed : undefined })}
           >
-            {create.isPending ? "Booking…" : several ? `Book ${chosen.length} dogs` : "Book"}
+            {create.isPending ? "Booking…" : several ? `Book ${chosen.length} dogs` : "Book now"}
           </Button>
-        </DialogFooter>
+        </TotalBar>
       </DialogContent>
     </Dialog>
   );
@@ -322,7 +355,7 @@ function ExtrasPicker({ addOns, selected, onChange }: {
   );
 }
 
-/** Extras onto a booking already made. Not for a member's groom. */
+/** Extras onto a booking already made. A member's too, since ticket 0128. */
 export function PortalAddExtrasDialog({ token, appointment, onClose, onAdded }: {
   token?: string;
   appointment: { id: number; petId: number; petName: string } | null;
@@ -337,7 +370,9 @@ export function PortalAddExtrasDialog({ token, appointment, onClose, onAdded }: 
     onError: (e) => toast.error(e.message),
   });
   const pet = options.data?.pets.find((p) => p.id === appointment?.petId);
-  const memberDog = pet?.planState === "covered" || pet?.planState === "on_plan_not_usable";
+  // Only a plan that can't be used online still sends the client to the salon.
+  const memberDog = pet?.planState === "on_plan_not_usable";
+  const pricedAddOns = (options.data?.addOns ?? []).map((a) => (pet ? { ...a, price: portalExtraPrice(a.price, pet) } : a));
   return (
     <Dialog open={!!appointment} onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
@@ -349,16 +384,23 @@ export function PortalAddExtrasDialog({ token, appointment, onClose, onAdded }: 
         ) : options.data.addOns.length === 0 ? (
           <p className="text-sm text-muted-foreground">There are no extras to add online. Please contact the salon.</p>
         ) : (
-          <ExtrasPicker addOns={options.data.addOns} selected={selected} onChange={setSelected} />
+          <>
+            {pet?.planState === "covered" && <p className="text-sm text-muted-foreground">{memberExtrasNote(pet.membershipTier)}</p>}
+            <ExtrasPicker addOns={pricedAddOns} selected={selected} onChange={setSelected} />
+          </>
         )}
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Close</Button>
-          {!memberDog && (
-            <Button disabled={selected.length === 0 || add.isPending} onClick={() => appointment && add.mutate({ token, appointmentId: appointment.id, addOnIds: selected })}>
+        {memberDog || !options.data || options.data.addOns.length === 0 ? (
+          <DialogFooter>
+            <Button variant="outline" onClick={onClose}>Close</Button>
+          </DialogFooter>
+        ) : (
+          <TotalBar label="Extras total" amount={money(pricedAddOns.filter((a) => selected.includes(a.id)).reduce((sum, a) => sum + Number(a.price), 0).toFixed(2))}>
+            <Button variant="outline" onClick={onClose}>Close</Button>
+            <Button size="lg" disabled={selected.length === 0 || add.isPending} onClick={() => appointment && add.mutate({ token, appointmentId: appointment.id, addOnIds: selected })}>
               {add.isPending ? "Adding…" : "Add extras"}
             </Button>
-          )}
-        </DialogFooter>
+          </TotalBar>
+        )}
       </DialogContent>
     </Dialog>
   );

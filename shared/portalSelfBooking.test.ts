@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decidePortalBooking, isClientPickableAddOn, MEMBER_EXTRAS_MESSAGE, memberServiceFor, PLAN_NOT_USABLE_MESSAGE } from "./portalSelfBooking";
+import { decidePortalBooking, isClientPickableAddOn, MEMBER_EXTRAS_MESSAGE, memberServiceFor, PLAN_NOT_USABLE_MESSAGE, memberExtrasFree, memberExtrasNote, portalExtraPrice } from "./portalSelfBooking";
 
 describe("decidePortalBooking", () => {
   it("books a member's dog for its plan's groom, whatever was asked for", () => {
@@ -7,9 +7,9 @@ describe("decidePortalBooking", () => {
       .toEqual({ ok: true, serviceType: "styled_groom", member: true, addOnIds: [] });
   });
 
-  it("sends a member to the salon for extras", () => {
-    expect(decidePortalBooking({ planState: "covered", memberService: "classic_groom", requestedService: "classic_groom", addOnIds: [3] }))
-      .toEqual({ ok: false, message: MEMBER_EXTRAS_MESSAGE });
+  it("lets a member add extras to the covered groom (ticket 0128)", () => {
+    expect(decidePortalBooking({ planState: "covered", memberService: "classic_groom", requestedService: "styled_groom", addOnIds: [3, 3] }))
+      .toEqual({ ok: true, serviceType: "classic_groom", member: true, addOnIds: [3] });
   });
 
   it("refuses a dog whose plan cannot be used right now", () => {
@@ -49,5 +49,24 @@ describe("isClientPickableAddOn", () => {
     expect(isClientPickableAddOn({ isActive: 1, priceMode: "from", priceAud: "10.00" })).toBe(false);
     expect(isClientPickableAddOn({ isActive: 0, priceMode: "fixed", priceAud: "15.00" })).toBe(false);
     expect(isClientPickableAddOn({ isActive: true, priceMode: "fixed", priceAud: null })).toBe(false);
+  });
+});
+
+describe("member extras pricing (ticket 0128)", () => {
+  it("charges a member's extras at list price, free only on Platinum and Diamond", () => {
+    expect(portalExtraPrice("35.00", { planState: "covered", membershipTier: "silver" })).toBe("35.00");
+    expect(portalExtraPrice("35.00", { planState: "covered", membershipTier: "bronze" })).toBe("35.00");
+    expect(portalExtraPrice("35.00", { planState: "covered", membershipTier: "platinum" })).toBe("0.00");
+    expect(portalExtraPrice("35.00", { planState: "covered", membershipTier: "Diamond" })).toBe("0.00");
+  });
+  it("never makes a non-member's extras free, whatever tier is on file", () => {
+    expect(portalExtraPrice("35.00", { planState: "none", membershipTier: "diamond" })).toBe("35.00");
+    expect(portalExtraPrice("35.00", { planState: "on_plan_not_usable", membershipTier: "platinum" })).toBe("35.00");
+  });
+  it("tells the member which applies", () => {
+    expect(memberExtrasFree("platinum")).toBe(true);
+    expect(memberExtrasFree(null)).toBe(false);
+    expect(memberExtrasNote("diamond")).toMatch(/included/);
+    expect(memberExtrasNote("gold")).toMatch(/charged/);
   });
 });
