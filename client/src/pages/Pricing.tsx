@@ -225,7 +225,7 @@ export default function Pricing() {
             <TabsTrigger value="retail">Retail</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="services" className="mt-4"><CatalogueFilterBar filter={catalogueFilter} onChange={setCatalogueFilter} /><CatalogueTable rows={filterCatalogue(services, catalogueFilter)} loading={servicesLoading} onEdit={(record) => openServiceEditor("service", record)} onDelete={(record) => { if (window.confirm(`Remove ${record.name} from the catalogue? This does not change historical records.`)) deleteServiceMutation.mutate({ id: record.id }); }} /></TabsContent>
+          <TabsContent value="services" className="mt-4"><CatalogueFilterBar filter={catalogueFilter} onChange={setCatalogueFilter} shown={filterCatalogue(services, catalogueFilter).length} total={services.length} /><CatalogueTable rows={filterCatalogue(services, catalogueFilter)} loading={servicesLoading} onEdit={(record) => openServiceEditor("service", record)} onDelete={(record) => { if (window.confirm(`Remove ${record.name} from the catalogue? This does not change historical records.`)) deleteServiceMutation.mutate({ id: record.id }); }} /></TabsContent>
           <TabsContent value="add-ons" className="mt-4"><CatalogueTable rows={addOns} loading={servicesLoading} onEdit={(record) => openServiceEditor("add_on", record)} onDelete={(record) => { if (window.confirm(`Remove ${record.name} from the catalogue? This does not change historical records.`)) deleteServiceMutation.mutate({ id: record.id }); }} /></TabsContent>
           <TabsContent value="memberships" className="mt-4"><MembershipPlanTable rows={planRows} loading={plansLoading} onEdit={openPlanEditor} onDelete={(record) => { if (window.confirm(`Remove ${record.name} from the catalogue? This does not change existing memberships.`)) deletePlanMutation.mutate({ id: record.id }); }} /></TabsContent>
           <TabsContent value="pet-codes" className="mt-4"><PetCodeCatalogue /></TabsContent>
@@ -287,10 +287,17 @@ const TIER_OPTIONS: Array<{ value: CatalogueFilter["tier"]; label: string }> = [
 ];
 
 /** Narrow the services by cut and by client tier. */
-export function CatalogueFilterBar({ filter, onChange }: { filter: CatalogueFilter; onChange: (filter: CatalogueFilter) => void }) {
+export function CatalogueFilterBar({ filter, onChange, shown, total }: { filter: CatalogueFilter; onChange: (filter: CatalogueFilter) => void; shown?: number; total?: number }) {
   const pill = (active: boolean) => `rounded-full border px-3 py-1 text-xs font-medium transition-colors ${active ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:bg-muted"}`;
+  /*
+   * Two separate filters, so each is labelled, and one press clears both
+   * (Andy, 04/12/2026: back on "All cuts" the list still showed only VIP,
+   * because the client filter was still on VIP).
+   */
+  const filtered = filter.cut !== "all" || filter.tier !== "all";
   return (
     <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2" data-testid="catalogue-filter">
+      <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Cut</span>
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Cut">
         {CUT_OPTIONS.map((o) => (
           <button key={o.value} type="button" aria-pressed={filter.cut === o.value} className={pill(filter.cut === o.value)} onClick={() => onChange({ ...filter, cut: o.value })}>
@@ -299,6 +306,7 @@ export function CatalogueFilterBar({ filter, onChange }: { filter: CatalogueFilt
           </button>
         ))}
       </div>
+      <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Client</span>
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Client">
         {TIER_OPTIONS.map((o) => (
           <button key={o.value} type="button" aria-pressed={filter.tier === o.value} className={pill(filter.tier === o.value)} onClick={() => onChange({ ...filter, tier: o.value })}>
@@ -306,6 +314,16 @@ export function CatalogueFilterBar({ filter, onChange }: { filter: CatalogueFilt
           </button>
         ))}
       </div>
+      {filtered && (
+        <button type="button" className="text-xs font-medium text-primary underline-offset-2 hover:underline" onClick={() => onChange({ cut: "all", tier: "all" })}>
+          Show all
+        </button>
+      )}
+      {shown !== undefined && total !== undefined && (
+        <span className="ml-auto text-xs text-muted-foreground" data-testid="catalogue-count">
+          {filtered ? `Showing ${shown} of ${total}` : `${total} services`}
+        </span>
+      )}
     </div>
   );
 }

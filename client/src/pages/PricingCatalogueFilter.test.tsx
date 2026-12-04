@@ -23,4 +23,20 @@ describe("CatalogueFilterBar", () => {
     await userEvent.click(screen.getByRole("button", { name: "VIP (existing)" }));
     expect(onChange).toHaveBeenLastCalledWith({ cut: "all", tier: "vip" });
   });
+
+  it("labels both filters, counts what is shown, and Show all clears both", async () => {
+    const onChange = vi.fn();
+    render(<CatalogueFilterBar filter={{ cut: "all", tier: "vip" }} onChange={onChange} shown={9} total={47} />);
+    expect(screen.getByRole("group", { name: "Cut" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Client" })).toBeInTheDocument();
+    expect(screen.getByTestId("catalogue-count")).toHaveTextContent("Showing 9 of 47");
+    await userEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(onChange).toHaveBeenLastCalledWith({ cut: "all", tier: "all" });
+  });
+
+  it("offers no Show all when nothing is filtered", () => {
+    render(<CatalogueFilterBar filter={{ cut: "all", tier: "all" }} onChange={() => {}} shown={47} total={47} />);
+    expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
+    expect(screen.getByTestId("catalogue-count")).toHaveTextContent("47 services");
+  });
 });
