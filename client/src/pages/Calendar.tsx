@@ -6218,7 +6218,10 @@ export default function Calendar() {
                       <p className="mt-2 text-base font-bold leading-tight">
                         {editAppt.nextAppointmentDate ? (
                           <>
-                            Next: {when(editAppt.nextAppointmentDate)}
+                            {/* With the time (ticket 0134, Lauren 03/12/2026: "Can we
+                                add the next appointment time in that next visit box too"). */}
+                            Next: {when(editAppt.nextAppointmentDate)} at{" "}
+                            {new Date(editAppt.nextAppointmentDate).toLocaleTimeString("en-AU", { timeZone: getActiveTimeZone(), hour: "numeric", minute: "2-digit", hour12: true })}
                             {describeWeeks(rhythm.untilNextWeeks) && (
                               <span className="font-medium text-muted-foreground"> · in {describeWeeks(rhythm.untilNextWeeks)}</span>
                             )}
