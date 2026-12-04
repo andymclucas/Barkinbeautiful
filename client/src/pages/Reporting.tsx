@@ -15,6 +15,7 @@ import { useReportRange, ReportRangePicker } from "@/components/ReportRange";
 import { previousReportPeriod, revenueGapStart } from "@shared/reportPreviousPeriod";
 import { brisbaneExplicitRange } from "@shared/localDateTime";
 import { VersusPrevious } from "@/components/VersusPrevious";
+import { compareServiceTypes } from "@shared/serviceTypeComparison";
 import { WorkflowTimingChart } from "@/components/WorkflowTimingChart";
 import { DayTimingReport } from "@/components/DayTimingReport";
 import { brisbaneDateKey, localCalendarDay, localCalendarDayKey } from "@shared/localDateTime";
@@ -520,20 +521,27 @@ export default function Reporting() {
                 </div>
                 <div className="space-y-3">
                   <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">By service type</p>
-                  {financials.byServiceType.map((s: any) => {
+                  {/* Each service against the same service last period
+                      (Andy, 04/12/2026: "so admin can see if there has been a
+                      dramatic change in particular services"). */}
+                  {compareServiceTypes(financials.byServiceType, previousFinancials?.byServiceType).map((s) => {
                     const pct = financials.totalRevenue > 0 ? (s.revenue / financials.totalRevenue) * 100 : 0;
                     return (
-                      <div key={s.serviceType} className="space-y-1">
+                      <div key={s.serviceType} className="space-y-1" data-testid={`service-${s.serviceType}`}>
                         <div className="flex items-center justify-between text-sm">
                           <span className="font-medium">{SERVICE_LABELS[s.serviceType] ?? s.serviceType}</span>
                           <div className="flex items-center gap-4 text-muted-foreground text-xs">
-                            <span>{s.count} appts</span>
+                            <span>
+                              {s.count} appts
+                              {s.previousCount !== undefined && <span className="text-muted-foreground/80"> (was {s.previousCount})</span>}
+                            </span>
                             <span className="font-medium text-foreground">${s.revenue.toLocaleString("en-AU", { minimumFractionDigits: 2 })}</span>
                           </div>
                         </div>
                         <div className="h-2 bg-muted rounded-full overflow-hidden">
                           <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${pct}%` }} />
                         </div>
+                        <VersusPrevious current={s.revenue} previous={s.previousRevenue} name={previous.name} format={asDollars} failed={previousFinancialsFailed} />
                       </div>
                     );
                   })}
