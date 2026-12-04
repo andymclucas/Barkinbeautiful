@@ -471,3 +471,39 @@ export function invoiceToRetry(
   }
   return null;
 }
+
+
+/**
+ * What the staff "retry payment" button should do (ticket 0143).
+ *
+ * Andy, 04/12/2026: a family membership "still sitting at $17 arrears".
+ * Nothing was owed. The week's invoice had been paid at 6:10 am; four
+ * seconds later the button found no open invoice and, as it always had,
+ * charged the card a fresh $17 directly. On 26/11/2026 the same thing
+ * succeeded and the client paid that week twice.
+ *
+ * A membership billed by a Stripe subscription only ever owes an open
+ * invoice. With none open there is nothing to retry. Only a membership
+ * with no subscription (billed by Groomigo's own charge) takes a direct
+ * charge.
+ */
+export type RetryAction = "pay_invoice" | "charge_card" | "nothing_owed";
+export function retryAction(input: { openInvoiceId: string | null; subscriptionId: string | null | undefined }): RetryAction {
+  if (input.openInvoiceId) return "pay_invoice";
+  return input.subscriptionId?.trim() ? "nothing_owed" : "charge_card";
+}
+
+export const NOTHING_OWED_MESSAGE = "Nothing to retry: this membership's latest payment has gone through.";
+
+/**
+ * Whether a declined one-off charge is a strike against the membership.
+ *
+ * The button's own direct charge is stamped payment_kind
+ * "membership_manual", and a retry staff press is never a strike (Andy,
+ * 20/11/2026: "Only automatic attempts count towards suspension"). The
+ * payment_intent.payment_failed webhook used to strike it anyway, so each
+ * press left the membership pending_payment with one more failure.
+ */
+export function intentFailureIsStrike(metadata: Record<string, string> | null | undefined): boolean {
+  return (metadata?.payment_kind ?? "") !== "membership_manual";
+}
