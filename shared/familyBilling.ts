@@ -245,6 +245,10 @@ export type PaymentRow = {
   membershipName: string | null;
   petName?: string | null;
   stripeInvoiceId?: string | null;
+  /** Which membership the row is for. Two rows for the same one are two attempts. */
+  membershipId?: number | null;
+  /** When the row was written: the date of a failed attempt, which has no paidAt. */
+  createdAt?: Date | string | null;
 };
 
 export type PaymentGroup = {
@@ -252,6 +256,8 @@ export type PaymentGroup = {
   key: string;
   status: string;
   paidAt: Date | string | null;
+  /** When it was paid or, for a failed attempt, when it was tried. */
+  date: Date | string | null;
   /** What Stripe took (or tried to take), in cents. */
   totalCents: number;
   /** One line per dog. A payment for one membership has exactly one. */
@@ -269,23 +275,40 @@ export type PaymentGroup = {
  *
  * Order is kept as given (newest first from the server). Rows with no
  * invoice id, such as a hand-recorded payment, are never merged.
+ *
+ * Only DIFFERENT dogs merge (ticket 0144). Lauren, 04/12/2026, on a
+ * client with one dog: "this is abit weird too cause they only have
+ * bella". One $40 invoice declined five times (the automatic attempt and
+ * four retries) wrote five failed rows on the same invoice, and they were
+ * shown as "Family payment · 5 dogs, $200". A second row for a membership
+ * already in the group is another attempt, so it starts its own row.
  */
 export function groupPayments(rows: readonly PaymentRow[]): PaymentGroup[] {
   const groups: PaymentGroup[] = [];
-  const byKey = new Map<string, PaymentGroup>();
+  const byKey = new Map<string, { group: PaymentGroup; members: Set<string> }>();
   for (const row of rows) {
     const rowCents = Math.round(Number(row.amount ?? 0) * 100);
     const line = { id: row.id, petName: row.petName ?? null, membershipName: row.membershipName, cents: rowCents };
+    const member = row.membershipId != null ? `m:${row.membershipId}` : `n:${row.membershipName ?? ""}|${row.petName ?? ""}`;
     const key = row.stripeInvoiceId ? `${row.stripeInvoiceId}:${row.status}` : `row:${row.id}`;
     const existing = byKey.get(key);
-    if (existing) {
-      existing.lines.push(line);
-      existing.totalCents += rowCents;
-      existing.paidAt = existing.paidAt ?? row.paidAt;
+    if (existing && !existing.members.has(member)) {
+      existing.group.lines.push(line);
+      existing.group.totalCents += rowCents;
+      existing.group.paidAt = existing.group.paidAt ?? row.paidAt;
+      existing.group.date = existing.group.date ?? row.paidAt ?? row.createdAt ?? null;
+      existing.members.add(member);
       continue;
     }
-    const group: PaymentGroup = { key, status: row.status, paidAt: row.paidAt, totalCents: rowCents, lines: [line] };
-    byKey.set(key, group);
+    const group: PaymentGroup = {
+      key: existing ? `${key}:${row.id}` : key,
+      status: row.status,
+      paidAt: row.paidAt,
+      date: row.paidAt ?? row.createdAt ?? null,
+      totalCents: rowCents,
+      lines: [line],
+    };
+    byKey.set(key, { group, members: new Set([member]) });
     groups.push(group);
   }
   return groups;

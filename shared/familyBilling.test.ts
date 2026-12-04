@@ -139,6 +139,31 @@ describe("groupPayments", () => {
     expect(groups.map((g) => [g.status, g.totalCents])).toEqual([["paid", 3400], ["failed", 3400]]);
   });
 
+  it("shows repeat attempts for one dog as separate rows, not as a family (ticket 0144)", async () => {
+    const { groupPayments } = await import("./familyBilling");
+    const rows = [5, 4, 3, 2, 1].map((id) => ({
+      id, amount: "40.00", status: "failed", paidAt: null, membershipId: 42, membershipName: "Platinum", petName: "Bella",
+      stripeInvoiceId: "in_week", createdAt: `2026-12-0${id === 1 ? 3 : 4}T0${id}:00:00Z`,
+    }));
+    const groups = groupPayments(rows);
+    expect(groups).toHaveLength(5);
+    expect(groups.every((g) => g.lines.length === 1 && g.totalCents === 4000)).toBe(true);
+    expect(new Set(groups.map((g) => g.key)).size).toBe(5);
+    // A failed attempt has no paidAt; it is dated by when it was tried.
+    expect(groups[4].date).toBe("2026-12-03T01:00:00Z");
+  });
+
+  it("still merges two dogs on one family attempt, then starts a new row for the retry", async () => {
+    const { groupPayments } = await import("./familyBilling");
+    const groups = groupPayments([
+      { id: 4, amount: "17.00", status: "failed", paidAt: null, membershipId: 1, membershipName: "Silver", stripeInvoiceId: "in_1" },
+      { id: 3, amount: "17.00", status: "failed", paidAt: null, membershipId: 2, membershipName: "Silver", stripeInvoiceId: "in_1" },
+      { id: 2, amount: "17.00", status: "failed", paidAt: null, membershipId: 1, membershipName: "Silver", stripeInvoiceId: "in_1" },
+      { id: 1, amount: "17.00", status: "failed", paidAt: null, membershipId: 2, membershipName: "Silver", stripeInvoiceId: "in_1" },
+    ]);
+    expect(groups.map((g) => [g.lines.length, g.totalCents])).toEqual([[2, 3400], [2, 3400]]);
+  });
+
   it("never merges rows that have no invoice", async () => {
     const { groupPayments } = await import("./familyBilling");
     expect(groupPayments([

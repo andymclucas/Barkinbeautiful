@@ -3220,7 +3220,7 @@ export default function ClientDetail() {
                   {groupPayments(payments).map(p => (
                     <tr key={p.key} className="border-b last:border-0 hover:bg-muted/20 align-top">
                       <td className="p-3">
-                        {p.paidAt ? new Date(p.paidAt).toLocaleDateString("en-AU", { timeZone: getActiveTimeZone(), day: "numeric", month: "short", year: "numeric" }) : "—"}
+                        {p.date ? new Date(p.date).toLocaleDateString("en-AU", { timeZone: getActiveTimeZone(), day: "numeric", month: "short", year: "numeric" }) : "—"}
                       </td>
                       <td className="p-3 text-muted-foreground">
                         {p.lines.length > 1 ? (
