@@ -2047,7 +2047,7 @@ export default function ClientDetail() {
               <div className="flex items-center gap-2 text-sm bg-primary/5 border border-primary/20 rounded-lg px-3 py-2">
                 <CalendarDays className="h-3.5 w-3.5 text-primary" />
                 <span className="text-muted-foreground">Next visit:</span>
-                <span className="font-medium text-primary">{new Date(nextVisit.scheduledStart).toLocaleDateString("en-AU", { timeZone: BRISBANE_TIME_ZONE, day: "numeric", month: "short", year: "numeric" })}</span>
+                <span className="font-medium text-primary">{new Date(nextVisit.scheduledStart).toLocaleDateString("en-AU", { timeZone: BRISBANE_TIME_ZONE, weekday: "short", day: "numeric", month: "short", year: "numeric" })} at {new Date(nextVisit.scheduledStart).toLocaleTimeString("en-AU", { timeZone: BRISBANE_TIME_ZONE, hour: "numeric", minute: "2-digit", hour12: true })}</span>
                 <span className="text-muted-foreground text-xs">({nextVisit.petName})</span>
               </div>
             )}
