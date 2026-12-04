@@ -41,6 +41,8 @@ import {
   isCardExpired,
   describeStripeKey,
   STAFF_RETRY_FAILURE_NOTE,
+  NOTHING_OWED_MESSAGE,
+  retryAction,
   invoiceToRetry,
 } from "@shared/stripeBilling";
 
@@ -370,6 +372,7 @@ export const stripeCardsRouter = router({
           pricePerCycle: memberships.pricePerCycle,
           billingCycle: memberships.billingCycle,
           failedPaymentCount: memberships.failedPaymentCount,
+          stripeSubscriptionId: memberships.stripeSubscriptionId,
         })
         .from(memberships)
         .where(eq(memberships.id, input.membershipId))
@@ -403,6 +406,10 @@ export const stripeCardsRouter = router({
         .limit(50);
       const openInvoiceId = invoiceToRetry(failedRows, paidRows.map((row) => row.stripeInvoiceId));
       const lastFailure = { stripeInvoiceId: openInvoiceId };
+      // A subscription with no open invoice owes nothing (ticket 0143).
+      if (retryAction({ openInvoiceId, subscriptionId: membership.stripeSubscriptionId }) === "nothing_owed") {
+        return { ok: false, message: NOTHING_OWED_MESSAGE, nextAction: "No charge was made." };
+      }
 
       const result = lastFailure?.stripeInvoiceId
         ? await payOpenInvoice(lastFailure.stripeInvoiceId, membership.tenantId, { staffPressed: true })

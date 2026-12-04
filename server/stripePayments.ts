@@ -14,7 +14,7 @@ import { handleStripeRefund } from "./stripeRefunds";
 import { notifyOwner } from "./ownerNotification";
 import { getAppBaseUrl } from "./appUrl";
 import { buildFailedPaymentEmail } from "@shared/failedPaymentEmail";
-import { classifyFailure, clientFailureNotice, fromStripeCents, isScheduledRetry, isStaffPressedRetry, planAfterFailure, STAFF_RETRY_FAILURE_NOTE } from "@shared/stripeBilling";
+import { classifyFailure, clientFailureNotice, fromStripeCents, intentFailureIsStrike, isScheduledRetry, isStaffPressedRetry, planAfterFailure, STAFF_RETRY_FAILURE_NOTE } from "@shared/stripeBilling";
 import { emailClientAboutFailedPayment } from "./failedPaymentClientEmail";
 import { nextBillingDateFromInvoice, type InvoicePeriodSource } from "@shared/stripeInvoicePeriod";
 import { isDuplicateEntryError } from "./dbErrors";
@@ -836,7 +836,9 @@ export async function processStripeEvent(event: Stripe.Event) {
       clientId: Number(metadata.client_id || metadata.groomigo_client_id || 0) || null,
       membershipId, invoiceId: Number(metadata.invoice_id || 0) || null,
     });
-    if (membershipId) {
+    // The button's own direct charge is never a strike (ticket 0143); the
+    // button has already written its failed row.
+    if (membershipId && intentFailureIsStrike(metadata)) {
       const [membership] = await db.select({ failedPaymentCount: memberships.failedPaymentCount }).from(memberships).where(eq(memberships.id, membershipId)).limit(1);
       if (membership) {
         await db.update(memberships).set({
