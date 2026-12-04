@@ -3,6 +3,7 @@ import { useParams } from "wouter";
 import { Scissors, Sparkles, PawPrint, CalendarClock, Phone } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { CardReviewPrompt } from "@/components/CardReviewPrompt";
+import { GroomingExtraPhotoGallery } from "@/components/GroomingExtraPhotos";
 import { getActiveTimeZone } from "@/lib/timezone";
 import { groomCardConditions, groomCardMoods, groomCardRating } from "@shared/groomingCard";
 
@@ -171,6 +172,16 @@ export default function GroomingCard() {
         <div className="space-y-5">
           {(card.beforePhotoUrl || card.afterPhotoUrl) && (
             <BeforeAfter before={card.beforePhotoUrl ?? null} after={card.afterPhotoUrl ?? null} petName={petName} />
+          )}
+
+          {(card.extraPhotos?.length ?? 0) > 0 && (
+            <section className="rounded-2xl border bg-card p-5 shadow-sm">
+              <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">More photos</p>
+              <GroomingExtraPhotoGallery
+                photos={(card.extraPhotos ?? []).map(photo => ({ src: photo.url, caption: photo.caption }))}
+                petName={petName}
+              />
+            </section>
           )}
 
           {(service || card.groomerName) && (

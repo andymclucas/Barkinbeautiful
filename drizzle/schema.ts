@@ -1283,6 +1283,10 @@ export const groomingReports = mysqlTable("grooming_reports", {
   beforePhotoKey: varchar("before_photo_key", { length: 255 }),
   afterPhotoUrl: text("after_photo_url"),
   afterPhotoKey: varchar("after_photo_key", { length: 255 }),
+  // Further photos beyond before/after (teeth, a lump, a hot spot): a JSON
+  // array of {key, caption}. Read and written only through
+  // shared/groomingExtraPhotos.ts. Migration 0183.
+  extraPhotos: text("extra_photos"),
   // Recommended frequency
   recommendedFrequencyWeeks: int("recommended_frequency_weeks"),
   // Status

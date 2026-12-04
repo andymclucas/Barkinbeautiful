@@ -1,0 +1,13 @@
+-- Extra photos on a grooming card, beyond the before and after (ticket 0145,
+-- 04/12/2026: "can we add a section to upload extra pics in the report card
+-- that's not just before and after? So I can add pictures of teeth to their
+-- file for the owners").
+--
+-- A JSON array of {key, caption}, parsed and validated by
+-- shared/groomingExtraPhotos.ts. Not pet_photos: the newest pet_photos row
+-- becomes the dog's profile face, so a teeth photo would become its avatar.
+--
+-- Nullable with no default: older reports, and code that does not know the
+-- column, keep inserting without it, and NULL means "no extra photos".
+-- Apply BEFORE the code that reads it merges (CLAUDE.md section 6).
+ALTER TABLE `grooming_reports` ADD `extra_photos` text;

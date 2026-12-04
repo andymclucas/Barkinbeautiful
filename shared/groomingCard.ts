@@ -107,6 +107,9 @@ export const CLIENT_SAFE_GROOM_CARD_FIELDS = [
   "additionalNote",
   "beforePhotoUrl",
   "afterPhotoUrl",
+  // Already URLs and captions by the time a row reaches this list - never
+  // storage keys. See shared/groomingExtraPhotos.ts.
+  "extraPhotos",
   "recommendedFrequencyWeeks",
   "coatCondition",
   "skinCondition",
