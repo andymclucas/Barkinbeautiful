@@ -10,6 +10,7 @@ import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Pencil, Plus, Power, Tags, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { filterCatalogue, groomCutOf, type CatalogueFilter } from "@shared/pricingCatalogueFilter";
 import { toast } from "sonner";
 import { RetailSection } from "@/components/RetailSection";
 import { CounterSale } from "@/components/CounterSale";
@@ -107,6 +108,7 @@ const displayServicePrice = (record: Pick<ServiceRecord, "priceMode" | "priceAud
 export default function Pricing() {
   const { user, loading } = useAuth();
   const utils = trpc.useUtils();
+  const [catalogueFilter, setCatalogueFilter] = useState<CatalogueFilter>({ cut: "all", tier: "all" });
   const [activeTab, setActiveTab] = useState<"services" | "add-ons" | "memberships" | "pet-codes" | "retail">("services");
   const [serviceEditor, setServiceEditor] = useState<{ record?: ServiceRecord; form: ServiceFormState } | null>(null);
   const [planEditor, setPlanEditor] = useState<{ record?: MembershipPlanRecord; form: ReturnType<typeof emptyPlanForm> } | null>(null);
@@ -223,7 +225,7 @@ export default function Pricing() {
             <TabsTrigger value="retail">Retail</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="services" className="mt-4"><CatalogueTable rows={services} loading={servicesLoading} onEdit={(record) => openServiceEditor("service", record)} onDelete={(record) => { if (window.confirm(`Remove ${record.name} from the catalogue? This does not change historical records.`)) deleteServiceMutation.mutate({ id: record.id }); }} /></TabsContent>
+          <TabsContent value="services" className="mt-4"><CatalogueFilterBar filter={catalogueFilter} onChange={setCatalogueFilter} /><CatalogueTable rows={filterCatalogue(services, catalogueFilter)} loading={servicesLoading} onEdit={(record) => openServiceEditor("service", record)} onDelete={(record) => { if (window.confirm(`Remove ${record.name} from the catalogue? This does not change historical records.`)) deleteServiceMutation.mutate({ id: record.id }); }} /></TabsContent>
           <TabsContent value="add-ons" className="mt-4"><CatalogueTable rows={addOns} loading={servicesLoading} onEdit={(record) => openServiceEditor("add_on", record)} onDelete={(record) => { if (window.confirm(`Remove ${record.name} from the catalogue? This does not change historical records.`)) deleteServiceMutation.mutate({ id: record.id }); }} /></TabsContent>
           <TabsContent value="memberships" className="mt-4"><MembershipPlanTable rows={planRows} loading={plansLoading} onEdit={openPlanEditor} onDelete={(record) => { if (window.confirm(`Remove ${record.name} from the catalogue? This does not change existing memberships.`)) deletePlanMutation.mutate({ id: record.id }); }} /></TabsContent>
           <TabsContent value="pet-codes" className="mt-4"><PetCodeCatalogue /></TabsContent>
@@ -263,8 +265,53 @@ export default function Pricing() {
   );
 }
 
+/** Green for classic, purple for styled (Andy, 04/12/2026). Nothing for other services. */
+export function CutDot({ name, legacyServiceType }: { name: string; legacyServiceType?: string | null }) {
+  const cut = groomCutOf({ name, legacyServiceType });
+  if (!cut) return null;
+  return (
+    <span
+      className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${cut === "classic" ? "bg-emerald-500" : "bg-purple-500"}`}
+      role="img"
+      aria-label={cut === "classic" ? "Classic groom" : "Styled groom"}
+      title={cut === "classic" ? "Classic groom" : "Styled groom"}
+    />
+  );
+}
+
+const CUT_OPTIONS: Array<{ value: CatalogueFilter["cut"]; label: string }> = [
+  { value: "all", label: "All cuts" }, { value: "classic", label: "Classic" }, { value: "styled", label: "Styled" },
+];
+const TIER_OPTIONS: Array<{ value: CatalogueFilter["tier"]; label: string }> = [
+  { value: "all", label: "All clients" }, { value: "new", label: "New client" }, { value: "regular", label: "Regular" }, { value: "vip", label: "VIP (existing)" },
+];
+
+/** Narrow the services by cut and by client tier. */
+export function CatalogueFilterBar({ filter, onChange }: { filter: CatalogueFilter; onChange: (filter: CatalogueFilter) => void }) {
+  const pill = (active: boolean) => `rounded-full border px-3 py-1 text-xs font-medium transition-colors ${active ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:bg-muted"}`;
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2" data-testid="catalogue-filter">
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Cut">
+        {CUT_OPTIONS.map((o) => (
+          <button key={o.value} type="button" aria-pressed={filter.cut === o.value} className={pill(filter.cut === o.value)} onClick={() => onChange({ ...filter, cut: o.value })}>
+            {o.value !== "all" && <span className={`mr-1.5 inline-block h-2 w-2 rounded-full ${o.value === "classic" ? "bg-emerald-500" : "bg-purple-500"}`} aria-hidden="true" />}
+            {o.label}
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Client">
+        {TIER_OPTIONS.map((o) => (
+          <button key={o.value} type="button" aria-pressed={filter.tier === o.value} className={pill(filter.tier === o.value)} onClick={() => onChange({ ...filter, tier: o.value })}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function CatalogueTable({ rows, loading, onEdit, onDelete }: { rows: ServiceRecord[]; loading: boolean; onEdit: (record: ServiceRecord) => void; onDelete: (record: ServiceRecord) => void }) {
-  return <div className="overflow-hidden rounded-xl border bg-card"><table className="w-full text-sm"><thead className="border-b bg-muted/50"><tr><th className="p-3 text-left font-medium text-muted-foreground">Name</th><th className="hidden p-3 text-left font-medium text-muted-foreground md:table-cell">Code</th><th className="hidden p-3 text-left font-medium text-muted-foreground lg:table-cell">Details</th><th className="p-3 text-right font-medium text-muted-foreground">Price</th><th className="p-3 text-right font-medium text-muted-foreground">Actions</th></tr></thead><tbody>{loading ? <tr><td colSpan={5} className="p-10 text-center text-muted-foreground">Loading catalogue…</td></tr> : rows.length === 0 ? <tr><td colSpan={5} className="p-10 text-center text-muted-foreground">No catalogue items yet. Add your first item when you are ready.</td></tr> : rows.map((record) => <tr key={record.id} className="border-b last:border-0 hover:bg-muted/20"><td className="p-3"><div className="flex items-center gap-2"><span className="font-medium">{record.name}</span>{record.isActive ? <Badge className="bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300">Active</Badge> : <Badge variant="secondary">Inactive</Badge>}</div>{record.description && <p className="mt-1 max-w-md truncate text-xs text-muted-foreground">{record.description}</p>}</td><td className="hidden p-3 font-mono text-xs text-muted-foreground md:table-cell">{record.code}</td><td className="hidden p-3 text-muted-foreground lg:table-cell">{record.durationMinutes ? `${record.durationMinutes} min` : "No duration"}{record.weightBand ? ` · ${record.weightBand}` : ""}</td><td className="p-3 text-right font-medium">{displayServicePrice(record)}</td><td className="p-3"><div className="flex justify-end gap-1"><Button variant="ghost" size="icon" onClick={() => onEdit(record)} aria-label={`Edit ${record.name}`}><Pencil className="h-4 w-4" /></Button><Button variant="ghost" size="icon" className="text-destructive hover:text-destructive" onClick={() => onDelete(record)} aria-label={`Remove ${record.name}`}><Trash2 className="h-4 w-4" /></Button></div></td></tr>)}</tbody></table></div>;
+  return <div className="overflow-hidden rounded-xl border bg-card"><table className="w-full text-sm"><thead className="border-b bg-muted/50"><tr><th className="p-3 text-left font-medium text-muted-foreground">Name</th><th className="hidden p-3 text-left font-medium text-muted-foreground md:table-cell">Code</th><th className="hidden p-3 text-left font-medium text-muted-foreground lg:table-cell">Details</th><th className="p-3 text-right font-medium text-muted-foreground">Price</th><th className="p-3 text-right font-medium text-muted-foreground">Actions</th></tr></thead><tbody>{loading ? <tr><td colSpan={5} className="p-10 text-center text-muted-foreground">Loading catalogue…</td></tr> : rows.length === 0 ? <tr><td colSpan={5} className="p-10 text-center text-muted-foreground">No catalogue items yet. Add your first item when you are ready.</td></tr> : rows.map((record) => <tr key={record.id} className="border-b last:border-0 hover:bg-muted/20"><td className="p-3"><div className="flex items-center gap-2"><CutDot name={record.name} legacyServiceType={record.legacyServiceType} /><span className="font-medium">{record.name}</span>{record.isActive ? <Badge className="bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300">Active</Badge> : <Badge variant="secondary">Inactive</Badge>}</div>{record.description && <p className="mt-1 max-w-md truncate text-xs text-muted-foreground">{record.description}</p>}</td><td className="hidden p-3 font-mono text-xs text-muted-foreground md:table-cell">{record.code}</td><td className="hidden p-3 text-muted-foreground lg:table-cell">{record.durationMinutes ? `${record.durationMinutes} min` : "No duration"}{record.weightBand ? ` · ${record.weightBand}` : ""}</td><td className="p-3 text-right font-medium">{displayServicePrice(record)}</td><td className="p-3"><div className="flex justify-end gap-1"><Button variant="ghost" size="icon" onClick={() => onEdit(record)} aria-label={`Edit ${record.name}`}><Pencil className="h-4 w-4" /></Button><Button variant="ghost" size="icon" className="text-destructive hover:text-destructive" onClick={() => onDelete(record)} aria-label={`Remove ${record.name}`}><Trash2 className="h-4 w-4" /></Button></div></td></tr>)}</tbody></table></div>;
 }
 
 function MembershipPlanTable({ rows, loading, onEdit, onDelete }: { rows: MembershipPlanRecord[]; loading: boolean; onEdit: (record: MembershipPlanRecord) => void; onDelete: (record: MembershipPlanRecord) => void }) {
