@@ -391,21 +391,24 @@ export function registerUploadRoutes(app: Router) {
   // part of the card they actually want.
   //
   // Scoped to the card rather than taking a key: the token unlocks THAT
-  // report's two photos and nothing else, so a share link can never be bent
+  // report's photos (before, after and its extras) and nothing else, so a share link can never be bent
   // into a reader for the whole uploaded_images table.
   app.get("/api/card/:token/photo/:which", async (req, res) => {
     try {
       const { isGroomingShareToken } = await import("@shared/groomingShareToken");
       const token = String(req.params.token ?? "");
       const which = String(req.params.which ?? "");
-      if (!isGroomingShareToken(token) || (which !== "before" && which !== "after")) {
+      const { extraPhotoIndexFromParam, parseExtraPhotos } = await import("@shared/groomingExtraPhotos");
+      // `extra-<n>` is the report's nth extra photo (ticket 0145), zero-based.
+      const extraIndex = extraPhotoIndexFromParam(which);
+      if (!isGroomingShareToken(token) || (which !== "before" && which !== "after" && extraIndex === null)) {
         res.status(404).json({ error: "Photo unavailable" });
         return;
       }
       const db = await getDb();
       if (!db) { res.status(503).json({ error: "Database unavailable" }); return; }
       const [report] = await db
-        .select({ beforeKey: groomingReports.beforePhotoKey, afterKey: groomingReports.afterPhotoKey })
+        .select({ beforeKey: groomingReports.beforePhotoKey, afterKey: groomingReports.afterPhotoKey, extraPhotos: groomingReports.extraPhotos })
         .from(groomingReports)
         .where(and(
           eq(groomingReports.shareToken, token),
@@ -413,7 +416,11 @@ export function registerUploadRoutes(app: Router) {
           eq(groomingReports.status, "sent"),
         ))
         .limit(1);
-      const key = which === "before" ? report?.beforeKey : report?.afterKey;
+      const key = extraIndex !== null
+        // parseExtraPhotos holds every key to the grooming-report upload
+        // shape, so a saved list can only ever point at a report photo.
+        ? parseExtraPhotos(report?.extraPhotos)[extraIndex]?.key
+        : which === "before" ? report?.beforeKey : report?.afterKey;
       if (!key) { res.status(404).json({ error: "Photo unavailable" }); return; }
       const [image] = await db
         .select({ photoData: uploadedImages.photoData, photoContentType: uploadedImages.photoContentType })

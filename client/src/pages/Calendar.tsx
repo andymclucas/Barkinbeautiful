@@ -54,6 +54,8 @@ import { getDayCalendarGridSizing } from "@/lib/calendarGridSizing";
 import { appointmentCardDensity } from "@shared/appointmentCardDensity";
 import { buildAestDragSchedule } from "@/lib/calendarDragSchedule";
 import { GROOM_CONDITION_LABELS, GROOM_RATING_LABELS } from "@shared/groomingCard";
+import type { GroomingExtraPhoto } from "@shared/groomingExtraPhotos";
+import { GroomingExtraPhotosEditor } from "@/components/GroomingExtraPhotos";
 import { arrivalLabel, hasArrivedOnSite } from "@shared/appointmentArrival";
 import { buildSharedAppointmentPriceBreakdown } from "@shared/sharedAppointmentPricing";
 import { buildCalendarDragTargetMinutes, formatCalendarDragTargetTime } from "@shared/calendarDragTarget";
@@ -1050,6 +1052,9 @@ function GroomingReportPanel({ appt, onCopyToAll, copyFrom, onCopyApplied }: {
   const [afterPhotoUrl, setAfterPhotoUrl] = useState("");
   const [afterPhotoKey, setAfterPhotoKey] = useState("");
   const [photoUploading, setPhotoUploading] = useState<"before" | "after" | null>(null);
+  // Teeth, skin, anything beyond before/after (ticket 0145).
+  const [extraPhotos, setExtraPhotos] = useState<GroomingExtraPhoto[]>([]);
+  const [extraUploading, setExtraUploading] = useState(false);
   const [groomerNotes, setGroomerNotes] = useState("");
   const [showPreview, setShowPreview] = useState(false);
 
@@ -1089,6 +1094,7 @@ function GroomingReportPanel({ appt, onCopyToAll, copyFrom, onCopyApplied }: {
       setBeforePhotoKey(existing.beforePhotoKey ?? "");
       setAfterPhotoUrl(existing.afterPhotoUrl ?? "");
       setAfterPhotoKey(existing.afterPhotoKey ?? "");
+      setExtraPhotos(existing.extraPhotos ?? []);
     }
   }, [existing]);
 
@@ -1113,6 +1119,26 @@ function GroomingReportPanel({ appt, onCopyToAll, copyFrom, onCopyApplied }: {
     }
   };
 
+  const uploadExtraPhoto = async (file: File) => {
+    setExtraUploading(true);
+    try {
+      const resp = await fetch("/api/upload/grooming-report-photo", {
+        method: "POST",
+        headers: { "Content-Type": file.type },
+        body: file,
+        credentials: "include",
+      });
+      if (!resp.ok) throw new Error(await resp.text());
+      const { key } = await resp.json();
+      setExtraPhotos(prev => [...prev, { key, caption: "" }]);
+      toast.success("Photo added - save the card to keep it");
+    } catch (e: any) {
+      toast.error(e.message ?? "Upload failed");
+    } finally {
+      setExtraUploading(false);
+    }
+  };
+
   const handleSave = (status: "draft" | "sent") => {
     upsert.mutate({
       appointmentId: appt.id, petId: appt.petId, overallRating: rating as "pawfect" | "great" | "good" | "okay" | "difficult",
@@ -1129,6 +1155,7 @@ function GroomingReportPanel({ appt, onCopyToAll, copyFrom, onCopyApplied }: {
       beforePhotoKey: beforePhotoKey || undefined,
       afterPhotoUrl: afterPhotoUrl || undefined,
       afterPhotoKey: afterPhotoKey || undefined,
+      extraPhotos,
       status,
     });
   };
@@ -1154,6 +1181,10 @@ function GroomingReportPanel({ appt, onCopyToAll, copyFrom, onCopyApplied }: {
         ${beforePhotoUrl ? `<div style="flex:1"><div style="font-size:10px;letter-spacing:.1em;color:#64748b;font-weight:700;margin:0 0 6px">BEFORE</div><img src="${toAbsUrl(reportPhotoSrc(beforePhotoKey, beforePhotoUrl))}" style="display:block;width:100%;height:260px;border-radius:12px;object-fit:contain;background:#f1f5f9;border:1px solid #e2e8f0" /></div>` : ""}
         ${afterPhotoUrl ? `<div style="flex:1"><div style="font-size:10px;letter-spacing:.1em;color:#64748b;font-weight:700;margin:0 0 6px">AFTER</div><img src="${toAbsUrl(reportPhotoSrc(afterPhotoKey, afterPhotoUrl))}" style="display:block;width:100%;height:260px;border-radius:12px;object-fit:contain;background:#f1f5f9;border:1px solid #e2e8f0" /></div>` : ""}
       </div>` : "";
+    const extraPhotoSection = extraPhotos.length ? `
+      <div style="display:flex;flex-wrap:wrap;gap:12px;margin:20px 0">
+        ${extraPhotos.map(photo => `<div style="flex:1 1 45%;min-width:200px">${photo.caption ? `<div style="font-size:10px;letter-spacing:.1em;color:#64748b;font-weight:700;margin:0 0 6px;text-transform:uppercase">${escapeHtml(photo.caption)}</div>` : ""}<img src="${toAbsUrl(reportPhotoSrc(photo.key, ""))}" style="display:block;width:100%;height:220px;border-radius:12px;object-fit:contain;background:#f1f5f9;border:1px solid #e2e8f0" /></div>`).join("")}
+      </div>` : "";
     const serviceLabel = SERVICE_LABELS[appt.serviceType] ?? appt.serviceType.replace(/_/g, " ");
     return `<div style="font-family:Arial,sans-serif;color:#172033;max-width:600px;margin:0 auto">
       <div style="background:linear-gradient(135deg,#6d28d9,#8b5cf6);padding:24px 28px;border-radius:18px;color:#fff">
@@ -1165,6 +1196,7 @@ function GroomingReportPanel({ appt, onCopyToAll, copyFrom, onCopyApplied }: {
         <div style="font-size:11px;letter-spacing:.1em;color:#64748b;font-weight:700;margin-bottom:6px">TODAY'S SERVICE</div>
         <div style="font-size:17px;font-weight:800;color:#172033">${escapeHtml(serviceLabel)}</div>
         ${photoSection}
+        ${extraPhotoSection}
         <div style="font-size:11px;letter-spacing:.1em;color:#64748b;font-weight:700;margin:20px 0 6px">OVERALL</div>
         <div style="font-size:18px;font-weight:800;color:#6d28d9">${escapeHtml(RATING_LABELS[rating] ?? rating)}</div>
         ${moods.length ? `<div style="font-size:11px;letter-spacing:.1em;color:#64748b;font-weight:700;margin:20px 0 6px">MOOD</div><div>${moods.map(m => `<span style="display:inline-block;background:#f5f3ff;border-radius:999px;padding:5px 10px;font-size:12px;margin:0 5px 5px 0;color:#5b21b6">${escapeHtml(m)}</span>`).join("")}</div>` : ""}
@@ -1266,6 +1298,15 @@ function GroomingReportPanel({ appt, onCopyToAll, copyFrom, onCopyApplied }: {
           })}
         </div>
       </div>
+
+      {/* Extra photos (ticket 0145) */}
+      <GroomingExtraPhotosEditor
+        photos={extraPhotos.map(photo => ({ src: reportPhotoSrc(photo.key, ""), caption: photo.caption }))}
+        uploading={extraUploading}
+        onAdd={uploadExtraPhoto}
+        onCaptionChange={(index, caption) => setExtraPhotos(prev => prev.map((photo, i) => i === index ? { ...photo, caption } : photo))}
+        onRemove={index => setExtraPhotos(prev => prev.filter((_, i) => i !== index))}
+      />
 
       {/* Rating */}
       <div className="space-y-1.5">

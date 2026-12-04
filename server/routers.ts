@@ -13,6 +13,7 @@ import {
 import { vipPetIds } from "@shared/vipPetIds";
 import { dogsNamedInPlan } from "@shared/membershipCoveredPets";
 import { buildRescheduleUpdate } from "@shared/rescheduleUpdate";
+import { extraPhotoCardParam, parseExtraPhotos, serializeExtraPhotos, validateExtraPhotos, type ClientExtraPhoto } from "@shared/groomingExtraPhotos";
 import { isValidTimeZone } from "@shared/auditTimestamp";
 import { properName } from "@shared/personName";
 import { searchTerms } from "@shared/clientSearchMatch";
@@ -12607,7 +12608,9 @@ const groomingReportsRouter = router({
         .from(groomingReports)
         .where(eq(groomingReports.appointmentId, input.appointmentId))
         .limit(1);
-      return report ?? null;
+      if (!report) return null;
+      // The column is JSON text; staff get it as a list (shared/groomingExtraPhotos.ts).
+      return { ...report, extraPhotos: parseExtraPhotos(report.extraPhotos) };
     }),
 
   upsert: operationalProcedure
@@ -12628,6 +12631,9 @@ const groomingReportsRouter = router({
       beforePhotoKey: z.string().optional(),
       afterPhotoUrl: z.string().optional(),
       afterPhotoKey: z.string().optional(),
+      // Photos beyond before/after (ticket 0145). Omitted leaves the saved
+      // list alone; an empty array clears it.
+      extraPhotos: z.array(z.object({ key: z.string(), caption: z.string().optional() })).optional(),
       recommendedFrequencyWeeks: z.number().optional(),
       groomerNotes: z.string().optional(),
       status: z.enum(["draft", "sent"]).optional(),
@@ -12636,6 +12642,12 @@ const groomingReportsRouter = router({
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
       const portalStaff = await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId, input.petId);
+      let extraPhotos: string | null | undefined;
+      if (input.extraPhotos) {
+        const checked = validateExtraPhotos(input.extraPhotos);
+        if (!checked.ok) throw new TRPCError({ code: "BAD_REQUEST", message: checked.error });
+        extraPhotos = serializeExtraPhotos(checked.photos);
+      }
       const existing = await db
         .select({ id: groomingReports.id })
         .from(groomingReports)
@@ -12658,6 +12670,7 @@ const groomingReportsRouter = router({
         beforePhotoKey: input.beforePhotoKey,
         afterPhotoUrl: input.afterPhotoUrl,
         afterPhotoKey: input.afterPhotoKey,
+        extraPhotos,
         recommendedFrequencyWeeks: input.recommendedFrequencyWeeks,
         status: input.status,
       };
@@ -12729,10 +12742,11 @@ const groomingReportsRouter = router({
       if (sessionAppts.length === 0) return [];
       await requireApprovedStaffAppointmentAccess(db, ctx.user, sessionAppts[0].id);
       const apptIds = sessionAppts.map(a => a.id);
-      return db
+      const reports = await db
         .select()
         .from(groomingReports)
-      .where(inArray(groomingReports.appointmentId, apptIds));
+        .where(inArray(groomingReports.appointmentId, apptIds));
+      return reports.map(report => ({ ...report, extraPhotos: parseExtraPhotos(report.extraPhotos) }));
     }),
 
   emailReport: operationalProcedure
@@ -12893,6 +12907,7 @@ const groomingReportsRouter = router({
           // client-facing URLs are built below against the card's own token.
           beforePhotoKey: groomingReports.beforePhotoKey,
           afterPhotoKey: groomingReports.afterPhotoKey,
+          extraPhotos: groomingReports.extraPhotos,
           recommendedFrequencyWeeks: groomingReports.recommendedFrequencyWeeks,
           coatCondition: groomingReports.coatCondition,
           skinCondition: groomingReports.skinCondition,
@@ -12921,11 +12936,16 @@ const groomingReportsRouter = router({
       // guarantees `groomerNotes` cannot travel to an unauthenticated reader,
       // even if someone adds a column here later. See shared/groomingCard.ts.
       const { toClientSafeGroomCard } = await import("@shared/groomingCard");
-      const { beforePhotoKey, afterPhotoKey, ...rest } = card;
+      const { beforePhotoKey, afterPhotoKey, extraPhotos, ...rest } = card;
       return toClientSafeGroomCard({
         ...rest,
         beforePhotoUrl: beforePhotoKey ? `/api/card/${input.token}/photo/before` : null,
         afterPhotoUrl: afterPhotoKey ? `/api/card/${input.token}/photo/after` : null,
+        // URLs and captions only: the keys stay on the server.
+        extraPhotos: parseExtraPhotos(extraPhotos).map((photo, index): ClientExtraPhoto => ({
+          url: `/api/card/${input.token}/photo/${extraPhotoCardParam(index)}`,
+          caption: photo.caption,
+        })),
       });
     }),
 
@@ -16804,6 +16824,22 @@ async function loadPortalAppointments(db: any, access: { clientId: number; tenan
   return mergePortalAppointments(upcoming, recent);
 }
 
+/**
+ * A portal card's extra photos (ticket 0145) as URLs and captions, never keys.
+ * A sent card with a share token serves them through the card's own token
+ * route, which needs no staff session; an older card with no token falls
+ * back to the same staff photo route its before/after URLs already use.
+ */
+function portalCardWithExtraPhotos<T extends { extraPhotos: string | null; shareToken: string | null }>(card: T) {
+  const extraPhotos = parseExtraPhotos(card.extraPhotos).map((photo, index): ClientExtraPhoto => ({
+    url: card.shareToken
+      ? `/api/card/${card.shareToken}/photo/${extraPhotoCardParam(index)}`
+      : `/api/grooming-report-photo?key=${encodeURIComponent(photo.key)}`,
+    caption: photo.caption,
+  }));
+  return { ...card, extraPhotos };
+}
+
 async function buildClientPortalPayload(db: any, access: {
   clientId: number;
   tenantId: number;
@@ -16864,6 +16900,7 @@ async function buildClientPortalPayload(db: any, access: {
       additionalNote: groomingReports.additionalNote,
       beforePhotoUrl: groomingReports.beforePhotoUrl,
       afterPhotoUrl: groomingReports.afterPhotoUrl,
+      extraPhotos: groomingReports.extraPhotos,
       recommendedFrequencyWeeks: groomingReports.recommendedFrequencyWeeks,
       // The conditions the groomer recorded. These were already being
       // collected and printed on the emailed card, but the portal never
@@ -16948,7 +16985,7 @@ async function buildClientPortalPayload(db: any, access: {
     pets: clientPets,
     appointments: clientAppointments,
     memberships: clientMemberships,
-    groomingCards: clientReports,
+    groomingCards: clientReports.map(portalCardWithExtraPhotos),
     storeCreditBalance: creditBalanceRow[0]?.total ?? "0.00",
     completedGrooms: Number(groomCountRow?.n ?? 0),
     invoices: await withPortalPayability(db, access.tenantId, clientInvoices, access.clientId),

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { WEIGHT_PRICE_TERMS } from "@shared/portalSelfBooking";
 import { MemberTierBanner, MemberTierLadder } from "@/components/MemberTierCard";
+import { GroomingExtraPhotoGallery } from "@/components/GroomingExtraPhotos";
 import { clientMemberTier, groomCountLabel } from "@shared/memberTierCard";
 import { isLateCancellation, lateCancellationWarning } from "@shared/lateCancellation";
 import { PortalInstallTip } from "@/components/PortalInstallTip";
@@ -40,7 +41,7 @@ import { PortalHeaderActions } from "@/components/portal/PortalHeaderActions";
 type PortalPet = { id: number; name: string; breed: string | null; species: string; status: string };
 type PortalAppointment = { id: number; scheduledStart: Date | string; scheduledEnd: Date | string; serviceType: string; status: string; workflowState: string; petId: number; petName: string; petWeightKg: string | number | null; staffId: number | null; staffName: string | null };
 type PortalMembership = { id: number; petId: number | null; name: string; tier: string; status: string; nextBillingDate: Date | string | null };
-type PortalGroomingCard = { id: number; petId: number; petName: string; appointmentDate: Date | string; overallRating: string | null; mood: string | null; additionalNote: string | null; beforePhotoUrl: string | null; afterPhotoUrl: string | null; recommendedFrequencyWeeks: number | null; coatCondition: string | null; skinCondition: string | null; eyeCondition: string | null; earCondition: string | null; nailCondition: string | null; teethCondition: string | null; serviceType: string | null; groomerName: string | null; sentAt: Date | string | null; shareToken?: string | null };
+type PortalGroomingCard = { id: number; petId: number; petName: string; appointmentDate: Date | string; overallRating: string | null; mood: string | null; additionalNote: string | null; beforePhotoUrl: string | null; afterPhotoUrl: string | null; extraPhotos?: { url: string; caption: string }[]; recommendedFrequencyWeeks: number | null; coatCondition: string | null; skinCondition: string | null; eyeCondition: string | null; earCondition: string | null; nailCondition: string | null; teethCondition: string | null; serviceType: string | null; groomerName: string | null; sentAt: Date | string | null; shareToken?: string | null };
 type PortalInvoiceRow = { id: number; invoiceNumber: string | null; total: string | null; status: string | null; paymentMethod: string | null; paidAt: string | Date | null; dueAt: string | Date | null; createdAt: string | Date | null; amountOwing?: number | null; payable?: boolean };
 type PortalPaymentRow = { key: string; source: "invoice" | "membership" | "appointment"; amount: number; at: string | Date | number; method: string | null; description: string };
 
@@ -546,6 +547,16 @@ function GroomingCardDetail({ card }: { card: PortalGroomingCard }) {
                 <img src={card.afterPhotoUrl} alt={`${card.petName} after grooming`} className="h-56 w-full rounded-lg border bg-slate-100 object-contain" />
               </figure>
             )}
+          </div>
+        )}
+
+        {(card.extraPhotos?.length ?? 0) > 0 && (
+          <div>
+            <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground">More photos</p>
+            <GroomingExtraPhotoGallery
+              photos={(card.extraPhotos ?? []).map(photo => ({ src: photo.url, caption: photo.caption }))}
+              petName={card.petName}
+            />
           </div>
         )}
 
