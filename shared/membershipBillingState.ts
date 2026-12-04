@@ -18,7 +18,10 @@
  * has the means to take money, which the row already says.
  */
 
+import { isPrepaidMembership } from "./prepaidMembership";
+
 export type MembershipBillingState =
+  | "prepaid"           // paid up front, drawn from store credit; never billed (shared/prepaidMembership.ts)
   | "live"              // billing weekly in Groomigo
   | "needs_migration"   // says active, but nothing here can charge it
   | "added_not_live"    // deliberately added without starting billing
@@ -33,11 +36,20 @@ export type MembershipBillingInput = {
   gatewaySubscriptionId?: string | null;
   /** Whether the client has a card Groomigo could charge. */
   hasCardOnFile?: boolean | null;
+  /** `cash` is a prepaid membership (shared/prepaidMembership.ts). */
+  paymentGateway?: string | null;
 };
 
 export function membershipBillingState(m: MembershipBillingInput): MembershipBillingState {
   if (m.status === "cancelled" || m.status === "expired") return "ended";
   if (m.status === "paused") return "paused";
+
+  // Paid up front and drawn from store credit (Andy, 04/12/2026: "The
+  // money is already there and accounted for so [no] need to try and
+  // chase"). Never "needs migration", never "not billing yet": there is
+  // nothing to bill. Pending as well as active, so a prepaid plan that has
+  // not been switched on yet is not offered Set Weekly Billing either.
+  if (isPrepaidMembership(m) && (m.status === "active" || m.status === "pending_payment")) return "prepaid";
 
   const hasSubscription = Boolean(m.stripeSubscriptionId || m.gatewaySubscriptionId);
   const hasSchedule = Boolean(m.nextBillingDate);
@@ -68,6 +80,7 @@ export function membershipBillingState(m: MembershipBillingInput): MembershipBil
 }
 
 export const BILLING_STATE_LABEL: Record<MembershipBillingState, string> = {
+  prepaid: "Prepaid",
   live: "Billing weekly",
   needs_migration: "In MoeGo only — needs migration",
   added_not_live: "Added — not billing yet",
@@ -124,8 +137,11 @@ export function needsPaymentRetry(m: {
   status: string | null | undefined;
   stripeSubscriptionId?: string | null;
   failedPaymentCount?: number | null;
+  paymentGateway?: string | null;
 }): boolean {
   if (m.status === "cancelled" || m.status === "expired") return false;
+  // A prepaid plan is never chased for a payment (shared/prepaidMembership.ts).
+  if (isPrepaidMembership(m)) return false;
   if (!m.stripeSubscriptionId) return false;
   return (m.failedPaymentCount ?? 0) > 0;
 }
@@ -135,6 +151,7 @@ export function suspendedForPayment(m: {
   status: string | null | undefined;
   stripeSubscriptionId?: string | null;
   failedPaymentCount?: number | null;
+  paymentGateway?: string | null;
 }): boolean {
   return m.status === "paused" && needsPaymentRetry(m);
 }

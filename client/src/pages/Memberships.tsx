@@ -31,6 +31,8 @@ import { weeklyToMonthly, describeRate, annualisedCost } from "@shared/membershi
 
 import { describePause, nextBillingLine, resolvePauseResumesAt } from "@shared/membershipPause";
 import { membershipListFilter } from "@shared/membershipBillingSource";
+import { isPrepaidMembership, type PrepaidCreditPosition } from "@shared/prepaidMembership";
+import { PrepaidCreditBadge } from "@/components/PrepaidCreditBanner";
 import { MembershipPetAssignment } from "@/components/MembershipPetAssignment";
 import { FLOATING_BUTTON_CLEARANCE } from "@/lib/floatingButtonClearance";
 type MembershipItem = {
@@ -51,6 +53,10 @@ type MembershipItem = {
   failedPaymentCount: number | null;
   bookingSuspended: boolean | null;
   stripeSubscriptionId: string | null;
+  /** `cash` is a prepaid plan, paid from store credit and never billed (shared/prepaidMembership.ts). */
+  paymentGateway?: string | null;
+  /** Where that client's prepaid credit stands; set on prepaid rows by memberships.list. */
+  prepaidCredit?: PrepaidCreditPosition | null;
   /** Other open memberships paid by the same Stripe payment (shared/familyBilling.ts). */
   sharedPaymentWith?: number;
   isTest: boolean | null;
@@ -106,6 +112,10 @@ const MEMBERSHIP_TIER_OPTIONS: Array<{ value: MembershipTier; label: string }> =
 const STATUS_TABS = [
   { key: "active", label: "Active" },
   { key: "to_migrate", label: "To be migrated" },
+  // Paid up front from store credit, and the ones under one groom cycle
+  // (Andy, 04/12/2026: Lauren's list of who to ring).
+  { key: "prepaid", label: "Prepaid" },
+  { key: "prepaid_low", label: "Prepaid running low" },
   { key: "pending_payment", label: "Pending Payment" },
   { key: "paused", label: "Paused" },
   { key: "cancelled", label: "Cancelled" },
@@ -194,7 +204,9 @@ function AddMembershipModal({ open, onClose, onSuccess }: { open: boolean; onClo
   const [manualWeightClass, setManualWeightClass] = useState<MembershipWeightClass | "">("");
   const [form, setForm] = useState({
     packageId: "",
-    paymentGateway: "cash" as "square" | "stripe" | "cash" | "other",
+    // "other", not "cash": cash means PREPAID now (shared/prepaidMembership.ts)
+    // and has to be picked on purpose.
+    paymentGateway: "other" as "square" | "stripe" | "cash" | "other",
     nextBillingDate: "",
   });
 
@@ -223,7 +235,7 @@ function AddMembershipModal({ open, onClose, onSuccess }: { open: boolean; onClo
       setSelectedClient(null);
       setManualTier("");
       setManualWeightClass("");
-      setForm({ packageId: "", paymentGateway: "cash", nextBillingDate: "" });
+      setForm({ packageId: "", paymentGateway: "other", nextBillingDate: "" });
     },
     onError: (e) => toast.error(`Failed to create membership: ${e.message}`),
   });
@@ -394,10 +406,11 @@ function AddMembershipModal({ open, onClose, onSuccess }: { open: boolean; onClo
                 <Select value={form.paymentGateway} onValueChange={v => setForm(f => ({ ...f, paymentGateway: v as typeof form.paymentGateway }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="cash">Cash</SelectItem>
-                    <SelectItem value="square">Square</SelectItem>
-                    <SelectItem value="stripe">Stripe</SelectItem>
                     <SelectItem value="other">Other</SelectItem>
+                    <SelectItem value="stripe">Stripe</SelectItem>
+                    <SelectItem value="square">Square</SelectItem>
+                    {/* Paid up front into store credit; each groom draws on it and nothing is billed. */}
+                    <SelectItem value="cash">Prepaid (store credit)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -468,6 +481,7 @@ function MembershipRow({ m }: { m: MembershipItem }) {
             <span className="text-sm">{m.name}</span>
           )}
           {m.isTest && <Badge variant="outline" className="text-[10px] border-amber-400 text-amber-700 dark:text-amber-300">TEST</Badge>}
+          {isPrepaidMembership(m) && <Badge variant="outline" className="text-[10px] border-sky-300 text-sky-800 dark:border-sky-800 dark:text-sky-300">Prepaid</Badge>}
         </div>
       </td>
       <td className="p-3 hidden lg:table-cell">
@@ -498,6 +512,8 @@ function MembershipRow({ m }: { m: MembershipItem }) {
         {/* While paused, the restart date, not the old next billing date
             (shared/membershipPause.ts, nextBillingLine; Andy, 25/11/2026). */}
         {(() => {
+          // Never billed: paid up front, drawn from store credit per groom.
+          if (isPrepaidMembership(m)) return "Prepaid";
           const line = nextBillingLine({
             status: m.status,
             pauseMode: m.pauseMode ?? null,
@@ -520,6 +536,8 @@ function MembershipRow({ m }: { m: MembershipItem }) {
           {m.bookingSuspended && (
             <Badge className="text-xs bg-red-100 dark:bg-red-950/50 text-red-800 dark:text-red-300 block">Suspended</Badge>
           )}
+          {/* The client's prepaid credit is under one groom cycle. */}
+          <PrepaidCreditBadge position={m.prepaidCredit} />
           <MembershipActions m={m} />
         </div>
       </td>
@@ -628,6 +646,24 @@ function MembershipCycleControl({ m }: { m: MembershipItem }) {
  * underneath.
  */
 export function MembershipActions({ m }: { m: MembershipItem }) {
+  /*
+   * Prepaid (Andy, 04/12/2026): paid up front from store credit, so there
+   * is no billing to start, pause, retry or switch to monthly. Cancelling
+   * is still a real thing to do, so that stays.
+   */
+  if (isPrepaidMembership(m)) {
+    return (
+      <>
+        <Badge
+          className="block text-center text-[10px] bg-sky-100 dark:bg-sky-950/50 text-sky-900 dark:text-sky-300"
+          title="Paid up front. Each groom is taken from the client's store credit; nothing is billed or chased."
+        >
+          Prepaid — from store credit
+        </Badge>
+        <MembershipCancelControl m={m} />
+      </>
+    );
+  }
   return (
     <>
       <MembershipBillingControl m={m} />
@@ -1338,7 +1374,7 @@ function MembershipBillingControl({ m }: { m: MembershipItem }) {
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 const MEMBERSHIPS_VIEW_KEY = "memberships:view";
-const MEMBERSHIP_TABS = ["active", "to_migrate", "pending_payment", "paused", "cancelled", "failed_payments", "accounts_receivable", "receivable"];
+const MEMBERSHIP_TABS = ["active", "to_migrate", "prepaid", "prepaid_low", "pending_payment", "paused", "cancelled", "failed_payments", "accounts_receivable", "receivable"];
 const MEMBERSHIP_SORT_KEYS: SortKey[] = ["client", "membership", "tier", "price", "nextBilling", "status"];
 
 /**
@@ -1392,6 +1428,7 @@ export default function Memberships() {
   const { data, isLoading } = trpc.memberships.list.useQuery({
     status: statusParam,
     billing: listFilter.billing,
+    prepaidLow: listFilter.prepaidLow,
     tier: tierParam,
     search: search || undefined,
     page,

@@ -187,6 +187,7 @@ import { bookingPetRows } from "@shared/appointmentPets";
 import { EmailInvoiceButton } from "@/components/EmailInvoiceButton";
 import { PaymentPlanControl } from "@/components/PaymentPlanControl";
 import { MembershipGroomLink } from "@/components/MembershipGroomLink";
+import { PrepaidCreditBadge } from "@/components/PrepaidCreditBanner";
 // ── Constants ────────────────────────────────────────────────────────────────
 const HOURS = Array.from({ length: 13 }, (_, i) => i + 7); // 7am–7pm (13 rows)
 /*
@@ -2635,6 +2636,12 @@ export default function Calendar() {
   );
   const newClientCredit = Number(newClientCreditQuery.data?.balance ?? 0);
   useEffect(() => { setPayByCredit(false); }, [newAppt.clientId]);
+  // The open booking's client is prepaid and under one groom cycle of
+  // credit (Andy, 04/12/2026). Same audience as the balance above.
+  const editPrepaidCredit = trpc.prepaidCredit.status.useQuery(
+    { clientId: editAppt?.clientId ?? 0 },
+    { enabled: canHandleMoney && !!editAppt?.clientId },
+  );
   const membershipCoverage = trpc.calendar.getMembershipCoverage.useQuery(
     {
       clientId: Number(newAppt.clientId),
@@ -5981,6 +5988,7 @@ export default function Calendar() {
                       <ExternalLink className="h-3.5 w-3.5" />
                     </Link>
                     {Boolean(Number(editAppt.clientHasMembership)) && <VipMark />}
+                    {canHandleMoney && <PrepaidCreditBadge position={editPrepaidCredit.data} />}
                     {editAppt.clientPhone
                       ? <a href={`tel:${editAppt.clientPhone}`} className="text-muted-foreground hover:underline">
                           · {editAppt.clientPhone}

@@ -712,7 +712,10 @@ describe("tRPC procedure surface", () => {
     // 496 since 02/12/2026: bookingMembership.coverFor and
     // markAsMembershipGroom, turning an imported booking into a membership
     // groom (ticket 0124). protectedProcedure: what a client is charged.
-    expect(surface).toHaveLength(496);
+    // 497 since 04/12/2026: prepaidCredit.status, how much of a prepaid
+    // client's credit is left. protectedProcedure, like
+    // storeCredit.getBalance: a client's balance is not the salon floor's.
+    expect(surface).toHaveLength(497);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 

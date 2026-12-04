@@ -95,6 +95,8 @@ import { PRODUCT_NAME } from "../shared/salonTitle";
 import { getReplacementWeightBand, isEligibleMembershipReplacement } from "../shared/departedPetMembership";
 import { getStripePrototypeStatus } from "../shared/stripeMembershipReconciliation";
 import { calculateMembershipAccount } from "../shared/membershipAccountsReceivable";
+import { drawDownPrepaidGrooms, loadPrepaidCreditPositions } from "./prepaidCredit";
+import { isPrepaidMembership, prepaidNeedsContact, PREPAID_PAYMENT_GATEWAY } from "../shared/prepaidMembership";
 import { createStaffInvitationToken, hashStaffInvitationToken, isLinkedStaffUser, isStaffInvitationExpired } from "../shared/staffInvitation";
 import { createInvoiceCheckout, createPortalAppointmentCheckout } from "./stripePayments";
 import { loadTodaysBill } from "./portalAppointmentPayment";
@@ -304,6 +306,7 @@ import { waitlistRouter } from "./routers/waitlist";
 import { portalPhoneSignInRouter } from "./routers/portalPhoneSignIn";
 import { cancellationFeesRouter } from "./routers/cancellationFees";
 import { bookingMembershipRouter } from "./routers/bookingMembership";
+import { prepaidCreditRouter } from "./routers/prepaidCredit";
 import { mergePortalAppointments, PORTAL_RECENT_LIMIT, PORTAL_UPCOMING_LIMIT } from "@shared/portalAppointmentWindow";
 import { isLateCancellation, lateCancellationFee, lateCancellationWarning } from "../shared/lateCancellation";
 import { bookingTouchSchema } from "../shared/bookingSource";
@@ -3890,6 +3893,17 @@ const calendarRouter = router({
 
 
 
+      // A covered groom on a PREPAID plan takes one groom's worth out of
+      // the client's store credit (Andy, 04/12/2026; shared/prepaidMembership.ts).
+      // Not the block above: that one is for a priced booking set to be
+      // paid from credit, and a covered groom is $0, so it never fires
+      // here. Idempotent per appointment, so complete -> ready -> complete
+      // draws once; it pushes Lauren and Andy if this groom took the
+      // credit under one groom cycle. Never throws.
+      if (input.newState === "complete") {
+        await drawDownPrepaidGrooms(db, [appt.id]);
+      }
+
       // Raise the invoice for the groom that just finished.
       //
       // Until now nothing did: an invoice only existed if a staff member
@@ -5092,6 +5106,17 @@ const workflowRouter = router({
             }).catch(() => {});
           }
         }
+      }
+      /*
+       * Prepaid plans draw one groom's worth of store credit when the dog
+       * goes home (Andy, 04/12/2026; shared/prepaidMembership.ts). This
+       * dog and every dog the cascade just completed with it. A repeat
+       * press is included on purpose: the draw-down is idempotent per
+       * appointment, so a dog already drawn takes nothing, and one whose
+       * first press failed half way gets its draw now. Never throws.
+       */
+      if (cascadeFrom === "complete") {
+        await drawDownPrepaidGrooms(db, [appointmentId, ...linkedCompleteIds]);
       }
       if (fields.workflowState !== undefined && workflowChangedAtMs !== null) {
         const [portalStaff] = await db.select({ id: staff.id, tenantId: staff.tenantId }).from(staff)
@@ -7128,6 +7153,8 @@ const clientsRouter = router({
           // shared/membershipBillingState.ts.
           stripeSubscriptionId: memberships.stripeSubscriptionId,
           gatewaySubscriptionId: memberships.gatewaySubscriptionId,
+          // `cash` is a prepaid plan: badge "Prepaid", no billing controls.
+          paymentGateway: memberships.paymentGateway,
           bookingSuspended: memberships.bookingSuspended,
           // So the client's page can tell a failed-payment suspension from a
           // holiday pause and offer Retry payment (shared/membershipBillingState.ts).
@@ -9958,7 +9985,12 @@ const membershipsRouter = router({
       // Who is billing it (shared/membershipBillingSource.ts): Groomigo,
       // through a subscription, or still MoeGo. Splits Active into "Active"
       // and "To be migrated" (Andy, 25/11/2026).
-      billing: z.enum(["groomigo", "moego"]).optional(),
+      // "prepaid" is the plans paid up front from store credit, which
+      // nobody bills (shared/prepaidMembership.ts, Andy 04/12/2026).
+      billing: z.enum(["groomigo", "moego", "prepaid"]).optional(),
+      // Only prepaid clients whose credit is under one groom cycle: the
+      // "Prepaid running low" tab, Lauren's list of who to ring.
+      prepaidLow: z.boolean().optional(),
       tier: z.enum(["diamond", "platinum", "gold", "silver", "bronze"]).optional(),
       search: z.string().optional(),
       page: z.number().default(1),
@@ -9972,10 +10004,25 @@ const membershipsRouter = router({
       const conditions = [eq(memberships.tenantId, tenantOf(ctx, input))];
       if (input.status) conditions.push(eq(memberships.status, input.status));
       if (input.billing) {
-        // The same test as billingSourceOf: a non-blank subscription id of
-        // either kind means Groomigo is the one charging it.
+        // The same test as billingSourceOf: prepaid first, then a non-blank
+        // subscription id of either kind means Groomigo is the one charging it.
         const billedHere = sql`(COALESCE(TRIM(${memberships.stripeSubscriptionId}), '') <> '' OR COALESCE(TRIM(${memberships.gatewaySubscriptionId}), '') <> '')`;
-        conditions.push(input.billing === "groomigo" ? billedHere : sql`NOT ${billedHere}`);
+        if (input.billing === "prepaid") {
+          conditions.push(eq(memberships.paymentGateway, PREPAID_PAYMENT_GATEWAY));
+        } else {
+          conditions.push(ne(memberships.paymentGateway, PREPAID_PAYMENT_GATEWAY));
+          conditions.push(input.billing === "groomigo" ? billedHere : sql`NOT ${billedHere}`);
+        }
+      }
+      // Every prepaid client's position, worked out once: it drives the
+      // Prepaid running low filter and the badge on each prepaid row.
+      const prepaidPositions = await loadPrepaidCreditPositions(db, tenantOf(ctx, input));
+      if (input.prepaidLow) {
+        const lowClientIds = Array.from(prepaidPositions.entries())
+          .filter(([, position]) => prepaidNeedsContact(position))
+          .map(([clientId]) => clientId);
+        conditions.push(eq(memberships.paymentGateway, PREPAID_PAYMENT_GATEWAY));
+        conditions.push(inArray(memberships.clientId, lowClientIds.length > 0 ? lowClientIds : [-1]));
       }
       if (input.tier) conditions.push(eq(memberships.tier, input.tier));
       if (input.search) {
@@ -10016,6 +10063,8 @@ const membershipsRouter = router({
           pauseResumesAt: memberships.pauseResumesAt,
           // So the row can show whether weekly Stripe billing is live.
           stripeSubscriptionId: memberships.stripeSubscriptionId,
+          // `cash` is a prepaid plan: shown as Prepaid, never offered billing.
+          paymentGateway: memberships.paymentGateway,
           isTest: memberships.isTest,
           clientFirstName: clients.firstName,
           clientLastName: clients.lastName,
@@ -10067,6 +10116,8 @@ const membershipsRouter = router({
           sharedPaymentWith: row.stripeSubscriptionId
             ? Math.max(0, (openOnPayment.get(row.stripeSubscriptionId) ?? 1) - 1)
             : 0,
+          // The running-low badge, for a prepaid row whose client needs a call.
+          prepaidCredit: isPrepaidMembership(row) ? (prepaidPositions.get(row.clientId) ?? null) : null,
         })),
         total: Number(countRow?.total ?? 0),
       };
@@ -10102,7 +10153,7 @@ const membershipsRouter = router({
 
       const [membership] = await db.select({
         id: memberships.id, status: memberships.status, name: memberships.name,
-        pricePerCycle: memberships.pricePerCycle,
+        pricePerCycle: memberships.pricePerCycle, paymentGateway: memberships.paymentGateway,
       }).from(memberships)
         .where(and(eq(memberships.id, input.membershipId), eq(memberships.tenantId, tenantId)))
         .limit(1);
@@ -10112,6 +10163,15 @@ const membershipsRouter = router({
       }
       if (membership.status === "active") {
         throw new Error("That membership is already billing weekly.");
+      }
+      // Prepaid is paid up front from store credit and never billed
+      // (shared/prepaidMembership.ts). Neither starting "billing" on one
+      // nor turning a billed one into it belongs on this button.
+      if (isPrepaidMembership(membership)) {
+        throw new Error("That membership is prepaid from store credit, so it is never billed.");
+      }
+      if (isPrepaidMembership(input)) {
+        throw new Error("Prepaid is not a billing method. Add a prepaid membership from the Memberships page instead.");
       }
 
       const day = input.nextBillingDate
@@ -10201,7 +10261,15 @@ const membershipsRouter = router({
       petId: z.number(),
       packageId: z.string().min(1),
       manualWeightClass: z.enum(["small", "small_medium", "medium", "large", "extra_large", "giant"]).optional(),
-      paymentGateway: z.enum(["square", "stripe", "cash", "other"]).default("cash"),
+      /**
+       * Defaults to "other", NOT "cash". Since 04/12/2026 "cash" means a
+       * PREPAID plan, drawn from store credit and never billed
+       * (shared/prepaidMembership.ts). It used to be the default, which
+       * would have made every membership added from a client's page a
+       * prepaid one, and taken Set Weekly Billing away from it. Prepaid
+       * has to be chosen on purpose, by an administrator.
+       */
+      paymentGateway: z.enum(["square", "stripe", "cash", "other"]).default("other"),
       nextBillingDate: z.string().optional(),
       isTest: z.boolean().default(false),
       /**
@@ -10221,7 +10289,7 @@ const membershipsRouter = router({
       if (portalStaff && portalStaff.tenantId !== tenantOf(ctx, input)) {
         throw new Error("This membership setup is not available to your salon staff profile");
       }
-      if (portalStaff && (input.paymentGateway !== "cash" || input.nextBillingDate)) {
+      if (portalStaff && (input.paymentGateway !== "other" || input.nextBillingDate)) {
         throw new Error("Only an administrator can configure payment collection or a billing date");
       }
       const [pet] = await db.select({
@@ -10763,7 +10831,9 @@ const membershipsRouter = router({
         .leftJoin(pets, eq(memberships.petId, pets.id))
         .where(and(
           eq(memberships.tenantId, tenantOf(ctx, input)),
-          sql`${memberships.failedPaymentCount} > 0`
+          sql`${memberships.failedPaymentCount} > 0`,
+          // Never listed as a failed payment: prepaid is never billed.
+          ne(memberships.paymentGateway, PREPAID_PAYMENT_GATEWAY),
         ))
         .orderBy(desc(memberships.lastFailedPaymentAt));
       if (rows.length === 0) return [];
@@ -10839,6 +10909,7 @@ const membershipsRouter = router({
           billingCycle: memberships.billingCycle,
           failedPaymentCount: memberships.failedPaymentCount,
           bookingSuspended: memberships.bookingSuspended,
+          paymentGateway: memberships.paymentGateway,
           membershipTenantId: memberships.tenantId,
           clientId: memberships.clientId,
           petId: memberships.petId,
@@ -10857,6 +10928,10 @@ const membershipsRouter = router({
         .where(eq(memberships.id, input.membershipId))
         .limit(1);
       if (!row) throw new Error("Membership not found");
+      // A prepaid plan has no payment to fail, and recording one would
+      // email the client and suspend their bookings over money they have
+      // already paid (shared/prepaidMembership.ts, Andy 04/12/2026).
+      if (isPrepaidMembership(row)) throw new Error("This membership is prepaid from store credit, so it has no payment to fail");
 
       const newFailCount = (row.failedPaymentCount ?? 0) + 1;
 
@@ -11015,6 +11090,7 @@ const membershipsRouter = router({
         membershipStatus: memberships.status,
         failedPaymentCount: memberships.failedPaymentCount,
         bookingSuspended: memberships.bookingSuspended,
+        paymentGateway: memberships.paymentGateway,
         startedAt: memberships.startedAt,
         cancelledAt: memberships.cancelledAt,
         clientFirstName: clients.firstName,
@@ -11057,6 +11133,8 @@ const membershipsRouter = router({
           appointmentGroomValue,
           ledgerGroomValue,
           unvaluedCompletedGrooms,
+          // Paid from store credit: never in arrears (shared/prepaidMembership.ts).
+          prepaid: isPrepaidMembership(membership),
         });
         const [openInvoice] = await db.select({ id: invoices.id, invoiceNumber: invoices.invoiceNumber, status: invoices.status })
           .from(invoices).where(and(eq(invoices.membershipId, membership.id), sql`${invoices.status} IN ('draft', 'sent', 'overdue')`)).limit(1);
@@ -11154,8 +11232,10 @@ const membershipsRouter = router({
       if (!db) throw new Error("DB unavailable");
       const [membership] = await db.select({
         id: memberships.id, clientId: memberships.clientId, petId: memberships.petId, name: memberships.name, startedAt: memberships.startedAt,
+        paymentGateway: memberships.paymentGateway,
       }).from(memberships).where(and(eq(memberships.id, input.membershipId), eq(memberships.tenantId, tenantOf(ctx, input)))).limit(1);
       if (!membership) throw new Error("Membership not found");
+      if (isPrepaidMembership(membership)) throw new Error("This membership is prepaid from store credit, so there are no arrears to invoice");
       const [openInvoice] = await db.select({ invoiceNumber: invoices.invoiceNumber }).from(invoices)
         .where(and(eq(invoices.membershipId, membership.id), sql`${invoices.status} IN ('draft', 'sent', 'overdue')`)).limit(1);
       if (openInvoice) throw new Error(`An open membership arrears invoice already exists: ${openInvoice.invoiceNumber}`);
@@ -19332,6 +19412,9 @@ const clientPortalRouter = router({
           eq(memberships.clientId, clientId),
           eq(memberships.tenantId, tenantId),
           inArray(memberships.status, ["active", "pending_payment", "paused"]),
+          // A prepaid plan is already paid for: no "keeps your membership
+          // running without anyone having to chase a payment" nudge.
+          ne(memberships.paymentGateway, PREPAID_PAYMENT_GATEWAY),
         ))
         .limit(1);
 
@@ -19579,6 +19662,7 @@ export const appRouter = router({
   cancellationFees: cancellationFeesRouter,
   // Mark an imported booking as a membership groom (ticket 0124).
   bookingMembership: bookingMembershipRouter,
+  prepaidCredit: prepaidCreditRouter,
 });
 
 export type AppRouter = typeof appRouter;

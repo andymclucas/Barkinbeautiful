@@ -33,6 +33,13 @@ export function membershipTabCount(input: {
   if (input.tab === "to_migrate") {
     return { heading: `${input.listTotal} ${plural(input.listTotal)} to be migrated, still billed in MoeGo`, showPager: true };
   }
+  // Paid up front from store credit (shared/prepaidMembership.ts, Andy 04/12/2026).
+  if (input.tab === "prepaid") {
+    return { heading: `${input.listTotal} prepaid ${plural(input.listTotal)}, paid from store credit`, showPager: true };
+  }
+  if (input.tab === "prepaid_low") {
+    return { heading: `${input.listTotal} prepaid ${plural(input.listTotal)} running low on credit`, showPager: true };
+  }
   const label = STATUS_TAB_LABELS[input.tab];
   if (label) {
     return { heading: `${input.listTotal} ${label} ${plural(input.listTotal)}`, showPager: true };

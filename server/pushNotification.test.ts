@@ -201,3 +201,15 @@ describe("onlineBookingPush", () => {
     expect(PUSH_URGENCY["online-booking"]).toBe("normal");
   });
 });
+
+describe("prepaid credit running low (Andy, 04/12/2026)", () => {
+  it("lands on the client's card, once per client, with the amount", async () => {
+    const { prepaidCreditPush, PUSH_TTL_SECONDS, PUSH_URGENCY } = await import("../shared/pushNotification");
+    const push = prepaidCreditPush({ clientId: 12, clientName: "Sam Lee", summary: "Prepaid credit running low: $40.00 left" });
+    expect(push).toMatchObject({ url: "/clients/12", tag: "prepaid-credit:12", kind: "prepaid-credit", requireInteraction: false });
+    expect(push.title).toBe("Sam Lee: prepaid credit low");
+    expect(push.body).toContain("$40.00 left");
+    expect(PUSH_TTL_SECONDS["prepaid-credit"]).toBeGreaterThanOrEqual(86400);
+    expect(PUSH_URGENCY["prepaid-credit"]).toBe("normal");
+  });
+});
