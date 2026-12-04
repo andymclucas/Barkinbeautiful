@@ -7290,7 +7290,7 @@ const clientsRouter = router({
 
       // Membership payments (last 50)
       const membershipIds = clientMemberships.map(m => m.id);
-      let payments: { id: number; amount: string; status: string; paidAt: Date | null; membershipName: string | null; petName: string | null; stripeInvoiceId: string | null }[] = [];
+      let payments: { id: number; amount: string; status: string; paidAt: Date | null; membershipName: string | null; petName: string | null; stripeInvoiceId: string | null; membershipId: number; createdAt: Date }[] = [];
       if (membershipIds.length > 0) {
         payments = await db
           .select({
@@ -7303,12 +7303,18 @@ const clientsRouter = router({
             // one payment on the client's card (shared/familyBilling.ts).
             petName: pets.name,
             stripeInvoiceId: membershipPayments.stripeInvoiceId,
+            // Two rows for one membership on one invoice are two attempts
+            // (ticket 0144); createdAt dates a failed one, which has no paidAt.
+            membershipId: membershipPayments.membershipId,
+            createdAt: membershipPayments.createdAt,
           })
           .from(membershipPayments)
           .leftJoin(memberships, eq(membershipPayments.membershipId, memberships.id))
           .leftJoin(pets, eq(memberships.petId, pets.id))
           .where(inArray(membershipPayments.membershipId, membershipIds))
-          .orderBy(desc(membershipPayments.paidAt))
+          // Newest first by when it happened, so failed attempts (no paidAt)
+          // sit in time order rather than all at the bottom.
+          .orderBy(desc(sql`COALESCE(${membershipPayments.paidAt}, ${membershipPayments.createdAt})`), desc(membershipPayments.id))
           .limit(50);
       }
       return { client, contacts: additionalContacts, pets: clientPets, memberships: clientMembershipsWithCover, appointments: clientAppointments, styleNotes: clientStyleNotes, payments, photos: clientPhotos, petMembershipEvents: clientPetMembershipEvents };
