@@ -93,6 +93,24 @@ describe("PortalBookingDialog", () => {
     expect(createBooking).toHaveBeenCalledWith(expect.objectContaining({ dogs: [{ petId: 2, serviceType: "bath_only" }], addOnIds: [9], staffId: null, acceptedPriceTerms: true }));
   });
 
+  it("lets the client pick a groomer with one tap, and books with them (ticket 0140)", async () => {
+    g.__options = { ...OPTIONS, groomers: [{ id: 5, name: "Ash" }, { id: 6, name: "Megs" }] };
+    g.__slots = [{ scheduledStart: "2026-12-02T00:00:00.000Z", scheduledEnd: "2026-12-02T02:00:00.000Z", durationMinutes: 120 }];
+    render(<PortalBookingDialog open onClose={() => {}} onBooked={() => {}} />);
+    const u = user();
+    await u.click(screen.getByRole("button", { name: "Louie" }));
+    await u.click(screen.getByRole("button", { name: /Classic groom/ }));
+    expect(screen.getByRole("button", { name: "No preference" })).toHaveAttribute("aria-pressed", "true");
+    await u.click(screen.getByRole("button", { name: "Megs" }));
+    expect(screen.getByRole("button", { name: "Megs" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "No preference" })).toHaveAttribute("aria-pressed", "false");
+    await u.type(screen.getByLabelText("Date"), "2026-12-02");
+    await u.click(screen.getByRole("button", { name: "10:00 am" }));
+    await u.click(screen.getByRole("checkbox", { name: /price may change on the day/ }));
+    await u.click(screen.getByRole("button", { name: "Book now" }));
+    expect(createBooking).toHaveBeenCalledWith(expect.objectContaining({ dogs: [{ petId: 2, serviceType: "classic_groom" }], staffId: 6 }));
+  });
+
   it("jumps to the next free time with one press", async () => {
     nextAvailable.mockResolvedValue({ date: "2026-12-09", scheduledStart: "2026-12-09T01:00:00.000Z", staffId: 5 });
     g.__slots = [{ scheduledStart: "2026-12-09T01:00:00.000Z", scheduledEnd: "2026-12-09T03:00:00.000Z", durationMinutes: 120 }];

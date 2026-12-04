@@ -8,7 +8,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DateField } from "@/components/DateField";
 import { getActiveTimeZone } from "@/lib/timezone";
 import { brisbaneDateKey } from "@shared/localDateTime";
@@ -231,17 +230,23 @@ export function PortalBookingDialog({ token, open, onClose, onBooked }: { token?
 
             {ready && (
               <>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label>Groomer</Label>
-                    <Select value={staffId} onValueChange={(v) => { setStaffId(v); setSlot(""); }}>
-                      <SelectTrigger aria-label="Groomer"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="any">No preference</SelectItem>
-                        {data.groomers.map((g) => <SelectItem key={g.id} value={String(g.id)}>{g.name}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
+                {/* Buttons, like the dogs, services and times, rather than a
+                    dropdown (ticket 0140, Lauren 04/12/2026: "you cant select
+                    any groomer through the portal" — a client on her phone
+                    could not change it). Every choice is on screen and one
+                    tap picks it. */}
+                <div className="space-y-1.5">
+                  <Label>Groomer</Label>
+                  <div className="flex flex-wrap gap-2" role="group" aria-label="Groomer">
+                    {[{ id: "any", name: "No preference" }, ...data.groomers.map((g) => ({ id: String(g.id), name: g.name }))].map((g) => (
+                      <Button key={g.id} type="button" size="sm" variant={staffId === g.id ? "default" : "outline"} aria-pressed={staffId === g.id}
+                        onClick={() => { setStaffId(g.id); setSlot(""); }}>
+                        {g.name}
+                      </Button>
+                    ))}
                   </div>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <Label>Date</Label>
                     <DateField value={date} min={dayKeyFromToday(1)} max={dayKeyFromToday(90)} onChange={(next) => { setDate(next); setSlot(""); }} />
