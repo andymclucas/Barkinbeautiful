@@ -2829,7 +2829,7 @@ export default function ClientDetail() {
                             className="group block"
                             title="Open this booking on the calendar"
                           >
-                            <div className="font-medium text-primary group-hover:underline">{new Date(a.scheduledStart).toLocaleDateString("en-AU", { timeZone: getActiveTimeZone(), day: "numeric", month: "short", year: "numeric" })}</div>
+                            <div className="font-medium text-primary group-hover:underline">{new Date(a.scheduledStart).toLocaleDateString("en-AU", { timeZone: getActiveTimeZone(), weekday: "short", day: "numeric", month: "short", year: "numeric" })}</div>
                             <div className="text-xs text-muted-foreground">{new Date(a.scheduledStart).toLocaleTimeString("en-AU", { timeZone: getActiveTimeZone(), hour: "2-digit", minute: "2-digit", hour12: true })}</div>
                           </Link>
                         </td>
