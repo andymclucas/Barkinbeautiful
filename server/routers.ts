@@ -1,6 +1,7 @@
 import { onlineBookingClientFill, onlineBookingPetFill } from "../shared/onlineBookingPetDetails";
 import { getSalonClientBaseUrl, getSalonStaffBaseUrl } from "./salonLinks";
 import { dateOfBirthFromAge } from "../shared/newClientForm";
+import { planFamilyLink, strandedAfterUnlink } from "@shared/familyLink";
 import { dateTimeFormat } from "@shared/intlCache";
 import { petPhotoDeletionVerdict } from "@shared/petPhotoDeletion";
 import { declineHistoryByMembership, NO_DECLINES, type DeclineHistory } from "@shared/declineHistory";
@@ -16529,8 +16530,10 @@ const familyRouter = router({
         throw new Error("Family links are limited to dogs in your salon");
       }
       const tenantId = tenantIds[0]!;
-      const existingGroupId = existingPets.find(p => p.familyGroupId)?.familyGroupId;
-      let groupId = existingGroupId;
+      // A merge, not "the first dog's group" (ticket 0146): every family any
+      // chosen dog is in comes together, so nobody is left behind.
+      const plan = planFamilyLink(existingPets);
+      let groupId: number | null = plan.keepGroupId;
       if (!groupId) {
         const [result] = await db.insert(familyGroups).values({ tenantId, name: input.groupName ?? null });
         groupId = (result as any).insertId;
@@ -16538,6 +16541,10 @@ const familyRouter = router({
       const resolvedGroupId = Number(groupId);
       if (!Number.isInteger(resolvedGroupId) || resolvedGroupId <= 0) throw new Error("Unable to create the family group");
       await db.update(pets).set({ familyGroupId: resolvedGroupId }).where(inArray(pets.id, uniquePetIds));
+      if (plan.absorbGroupIds.length > 0) {
+        await db.update(pets).set({ familyGroupId: resolvedGroupId })
+          .where(and(eq(pets.tenantId, tenantId), inArray(pets.familyGroupId, plan.absorbGroupIds)));
+      }
       const linkedAppointments = await db.select({
         id: appointments.id,
         scheduledStart: appointments.scheduledStart,
@@ -16565,7 +16572,15 @@ const familyRouter = router({
       const db = await getDb();
       if (!db) throw new Error('DB unavailable');
       await requireApprovedStaffPetAccess(db, ctx.user, input.petId);
+      const [leaving] = await db.select({ familyGroupId: pets.familyGroupId, tenantId: pets.tenantId }).from(pets).where(eq(pets.id, input.petId)).limit(1);
       await db.update(pets).set({ familyGroupId: null }).where(eq(pets.id, input.petId));
+      // A family of one is not a family (ticket 0146).
+      if (leaving?.familyGroupId) {
+        const remaining = await db.select({ id: pets.id }).from(pets)
+          .where(and(eq(pets.familyGroupId, leaving.familyGroupId), eq(pets.tenantId, leaving.tenantId)));
+        const stranded = strandedAfterUnlink(remaining);
+        if (stranded.length > 0) await db.update(pets).set({ familyGroupId: null }).where(inArray(pets.id, stranded));
+      }
       return { success: true };
     }),
 
