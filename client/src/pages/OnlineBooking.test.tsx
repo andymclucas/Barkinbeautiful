@@ -35,6 +35,7 @@ vi.mock("@/lib/trpc", () => {
         listPreviewAvailableSlots: { useQuery: () => ({ data: [], isLoading: false }) },
         listAvailableSlotsAnyGroomer: { useQuery: (input: unknown, opts: { enabled: boolean }) => { anySlotQuery(input, opts); return { data: opts.enabled ? g.__anySlots ?? [] : undefined, isLoading: false }; } },
         listPreviewAvailableSlotsAnyGroomer: { useQuery: () => ({ data: [], isLoading: false }) },
+        noTimesHelp: { useQuery: () => ({ data: { phone: "07 3823 4567", email: "hello@example.com", waitlistOpen: true } }) },
       },
     },
   };
@@ -128,13 +129,17 @@ describe("Online booking: Find next available", () => {
     expect(nextAvailable).toHaveBeenCalledWith({ staffId: 5, serviceType: "classic_groom", petWeightKg: 8 });
   });
 
-  it("says so, and selects nothing, when no time is free", async () => {
+  // Ticket 0147: a panel that stays, with the waitlist and the salon's
+  // phone and email, instead of a toast that vanished.
+  it("says so, offers the waitlist and the salon's contacts, and selects nothing, when no time is free", async () => {
     nextAvailable.mockResolvedValue(null);
     const u = userEvent.setup();
     render(<OnlineBooking />);
     await u.type(screen.getByPlaceholderText("e.g. 14.5"), "8");
     await u.click(screen.getByRole("button", { name: "Find next available" }));
-    expect(toastError).toHaveBeenCalledWith(expect.stringContaining("No free times in the next 8 weeks"));
+    expect(await screen.findByText("No free times in the next 8 weeks")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Join the waitlist" })).toHaveAttribute("href", "/waitlist");
+    expect(screen.getByRole("link", { name: /07 3823 4567/ })).toBeInTheDocument();
     expect(screen.queryByText(/Selected time:/)).not.toBeInTheDocument();
     expect(screen.getByLabelText("Date")).toHaveValue("");
   });

@@ -2,8 +2,8 @@
  * "Next available" for a client booking in the portal.
  *
  * Andy, 24/11/2026: "Add in a 'book next available' date button so clients
- * don't have to try and find the right day." With 30 minutes clear either
- * side of every booking (shared/clientBookingBuffer.ts) a full groom is
+ * don't have to try and find the right day." Even with drop-offs spaced 30
+ * minutes apart (shared/clientBookingBuffer.ts) a full groom is
  * free on only a few days a month, and clicking through a calendar to find
  * them is not something a client will do.
  *
@@ -50,9 +50,8 @@ export function clearCandidatesOnDay(input: {
   const out: Candidate[] = [];
   for (const scheduledStart of starts) {
     if (scheduledStart.getTime() < input.notBefore.getTime()) continue;
-    const end = new Date(scheduledStart.getTime() + input.durationMinutes * 60_000);
     for (const staffId of input.groomerIds) {
-      if (isClearOfBookings(input.bookingsByGroomer.get(staffId) ?? [], scheduledStart, end)) {
+      if (isClearOfBookings(input.bookingsByGroomer.get(staffId) ?? [], scheduledStart)) {
         out.push({ scheduledStart, staffId });
       }
     }

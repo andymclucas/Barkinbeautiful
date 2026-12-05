@@ -162,6 +162,10 @@ const PUBLIC = [
   // nothing, and every time it returns has passed the same capacity check
   // as listAvailableSlots.
   "onlineBookingRouter.nextAvailable",
+  // What the booking page offers when nothing is free (ticket 0147): the
+  // salon's public phone and email and whether its waitlist is open. No
+  // client data; null while online booking is switched off.
+  "onlineBookingRouter.noTimesHelp",
   // Weight and service in, a catalogue price out. No client data, and the
   // figure has to appear before anyone has identified themselves.
   "onlineBookingRouter.priceEstimate",
@@ -712,7 +716,8 @@ describe("tRPC procedure surface", () => {
     // 496 since 02/12/2026: bookingMembership.coverFor and
     // markAsMembershipGroom, turning an imported booking into a membership
     // groom (ticket 0124). protectedProcedure: what a client is charged.
-    expect(surface).toHaveLength(496);
+    // 497 since 06/12/2026: onlineBooking.noTimesHelp, in PUBLIC (ticket 0147).
+    expect(surface).toHaveLength(497);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 
@@ -732,7 +737,8 @@ describe("tRPC procedure surface", () => {
     // 75 since 26/11/2026: onlineBooking.nextAvailable.
     // 76 since 26/11/2026: onlineBooking.listAvailableSlotsAnyGroomer.
     // 78 since 30/11/2026: the two portal phone sign-in procedures.
-    expect(PUBLIC).toHaveLength(78);
+    // 79 since 06/12/2026: onlineBooking.noTimesHelp (ticket 0147).
+    expect(PUBLIC).toHaveLength(79);
   });
 
   it("exposes exactly these procedures to restricted staff", () => {
