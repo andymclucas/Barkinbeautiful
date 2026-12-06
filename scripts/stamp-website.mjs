@@ -16,8 +16,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "website");
-const SIGNUP = "https://staff.barkinbeautiful.com.au/signup";
-const SIGNIN = "https://staff.barkinbeautiful.com.au/login";
+const SIGNUP = "https://app.groomigo.com.au/signup";
+const SIGNIN = "https://app.groomigo.com.au/login";
 
 const NAV = [
   ["features", "/features/", "Features"],
