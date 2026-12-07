@@ -707,7 +707,7 @@ function DashboardLayoutContent({
                 server checks the operator on every call; this only hides
                 the link from everyone else. */}
             {groomigoOperator && (
-              <DropdownMenuItem className="cursor-pointer" onClick={() => setLocation("/groomigo-admin")}>
+              <DropdownMenuItem className="cursor-pointer" onClick={() => window.location.assign("/groomigo-admin")}>
                 <Building2 className="mr-2 h-4 w-4" />
                 <span>Groomigo admin</span>
               </DropdownMenuItem>

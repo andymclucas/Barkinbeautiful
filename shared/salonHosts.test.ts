@@ -56,6 +56,7 @@ describe("Groomigo's own pages on Barkin' Beautiful's address", () => {
     expect(go("staff.barkinbeautiful.com.au", "/signup")).toBe("https://app.groomigo.com.au/signup");
     expect(go("staff.barkinbeautiful.com.au", "/welcome?x=1")).toBe("https://app.groomigo.com.au/welcome?x=1");
     expect(go("clients.barkinbeautiful.com.au", "/signup/")).toBe("https://app.groomigo.com.au/signup/");
+    expect(go("staff.barkinbeautiful.com.au", "/groomigo-admin")).toBe("https://app.groomigo.com.au/groomigo-admin");
   });
 
   it("leaves the salon's own pages, other hosts, and everything while off", () => {

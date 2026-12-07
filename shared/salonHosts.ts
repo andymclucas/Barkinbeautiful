@@ -84,7 +84,9 @@ export function salonLinkBases(input: {
  * /welcome steps after it. Andy, 01/12/2026: "This shouldn't be on the
  * Barkin Beautiful URL - this has nothing to do with it. It's Groomigo."
  */
-export const GROOMIGO_OWN_PAGES: readonly string[] = ["/signup", "/welcome"];
+// "/groomigo-admin" too (07/12/2026): Andy, "No Barkin' Beautiful branding
+// on this admin login page at all" — so it signs in on Groomigo's door.
+export const GROOMIGO_OWN_PAGES: readonly string[] = ["/signup", "/welcome", "/groomigo-admin"];
 
 /**
  * Where to send a request for one of Groomigo's own pages that arrived on
