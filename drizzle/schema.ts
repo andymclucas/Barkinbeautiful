@@ -127,6 +127,13 @@ export const tenants = mysqlTable("tenants", {
    * questions that come apart for partners and pilots.
    */
   billingExempt: boolean("billing_exempt").default(false).notNull(),
+  /**
+   * Switched off from the Groomigo admin screen (migration 0184,
+   * 07/12/2026). Null means on. Locks the salon whatever its trial or
+   * billing state; Barkin' Beautiful can never be suspended.
+   */
+  suspendedAt: timestamp("suspended_at"),
+  suspendedReason: varchar("suspended_reason", { length: 255 }),
   stripeBillingMode: mysqlEnum("stripe_billing_mode", ["prototype", "live"]).default("prototype").notNull(),
   stripeConnectedAt: timestamp("stripe_connected_at"),
   /** The Express connected account this salon's clients pay into. */
@@ -311,6 +318,18 @@ export const staffInvitations = mysqlTable("staff_invitations", {
 }, (t) => [
   index("idx_staff_invitation_staff").on(t.staffId),
   index("idx_staff_invitation_tenant_status").on(t.tenantId, t.status),
+]);
+
+/** Changes made from the Groomigo admin screen, per salon (migration 0185). */
+export const groomigoAdminEvents = mysqlTable("groomigo_admin_events", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenant_id").notNull(),
+  actorUserId: int("actor_user_id").notNull(),
+  action: varchar("action", { length: 40 }).notNull(),
+  detail: text("detail"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (t) => [
+  index("idx_groomigo_admin_events_tenant").on(t.tenantId, t.createdAt),
 ]);
 
 export const staffAccessEvents = mysqlTable("staff_access_events", {

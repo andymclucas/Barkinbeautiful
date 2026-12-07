@@ -45,6 +45,7 @@ const BookingRequests = lazyPage(() => import("./pages/BookingRequests"));
 const EmailCampaigns = lazyPage(() => import("./pages/EmailCampaigns"));
 const Reporting = lazyPage(() => import("./pages/Reporting"));
 const Migration = lazyPage(() => import("./pages/Migration"));
+const GroomigoAdmin = lazyPage(() => import("./pages/GroomigoAdmin"));
 const Settings = lazyPage(() => import("./pages/Settings"));
 const NotFound = lazyPage(() => import("./pages/NotFound"));
 
@@ -124,6 +125,7 @@ function Router() {
       <Route path="/email-campaigns" component={EmailCampaigns} />
       <Route path="/reporting" component={Reporting} />
       <Route path="/migration" component={Migration} />
+      <Route path="/groomigo-admin" component={GroomigoAdmin} />
       <Route path="/settings" component={Settings} />
 
       {/* Public — no auth required */}
