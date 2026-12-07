@@ -9,6 +9,8 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { Eye, EyeOff, X } from "lucide-react";
 import { GROOMIGO_TAGLINE } from "@shared/salonTitle";
+import { GROOMIGO_PLATFORM_DOMAIN, platformStaffBase } from "@shared/salonHosts";
+import { isGroomigoOperator } from "@shared/groomigoAdmin";
 
 import { usePublicBrandTheme } from "@/hooks/usePublicBrandTheme";
 export default function Login() {
@@ -63,6 +65,15 @@ export default function Login() {
     onSuccess: async (result) => {
       await utils.auth.me.invalidate();
       toast.success("Welcome back!");
+      // On Groomigo's own door, Groomigo's operators go straight to the
+      // all-salons console (Andy, 07/12/2026: "groomigo.com.au/login ...
+      // so I can login as the admin and see all the salons"). On a salon's
+      // own address they land in the salon as before.
+      const onGroomigoDoor = window.location.hostname === new URL(platformStaffBase(GROOMIGO_PLATFORM_DOMAIN)!).hostname;
+      if (onGroomigoDoor && isGroomigoOperator(result.user)) {
+        window.location.href = "/groomigo-admin";
+        return;
+      }
       navigate(result.user.role === "admin" ? "/" : "/calendar");
     },
     onError: (err) => {
