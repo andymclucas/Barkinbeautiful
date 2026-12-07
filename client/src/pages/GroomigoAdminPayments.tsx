@@ -18,8 +18,8 @@ const STATUS_STYLE: Record<string, string> = {
   paid: "bg-emerald-500/15 text-emerald-300",
   open: "bg-amber-500/15 text-amber-300",
   uncollectible: "bg-red-500/15 text-red-300",
-  void: "bg-white/10 text-[#9aa7ac]",
-  draft: "bg-white/10 text-[#9aa7ac]",
+  void: "bg-white/10 text-[var(--gs-ink-3)]",
+  draft: "bg-white/10 text-[var(--gs-ink-3)]",
 };
 
 function Payments({ signedIn }: { signedIn: boolean }) {
@@ -54,7 +54,7 @@ function Payments({ signedIn }: { signedIn: boolean }) {
       {q.error && <p className="text-sm text-destructive">{q.error.message}</p>}
 
       {q.data && !q.data.configured && (
-        <div className="rounded-[18px] border border-[#1c2529] bg-[#0b0f11] p-6 text-sm">
+        <div className="rounded-[18px] border border-[var(--gs-line)] bg-[var(--gs-surface)] p-6 text-sm">
           <p className="font-medium">Groomigo's Stripe isn't connected yet.</p>
           <p className="mt-1 text-muted-foreground">
             Once GROOMIGO_STRIPE_SECRET_KEY is set on Render, every salon's subscription payments show here, live.
@@ -72,11 +72,11 @@ function Payments({ signedIn }: { signedIn: boolean }) {
           </div>
 
           {bySalon.length > 0 && (
-            <div className="rounded-[18px] border border-[#1c2529] bg-[#0b0f11] p-5">
+            <div className="rounded-[18px] border border-[var(--gs-line)] bg-[var(--gs-surface)] p-5">
               <h2 className="mb-3 text-lg">By salon</h2>
-              <ul className="divide-y divide-[#1c2529] text-sm">
+              <ul className="divide-y divide-[var(--gs-line)] text-sm">
                 {bySalon.map((s) => (
-                  <li key={s.name} className={`flex items-center justify-between py-2 ${s.id ? "cursor-pointer hover:text-white" : ""}`} onClick={() => s.id && navigate(`/groomigo-admin/salon/${s.id}`)}>
+                  <li key={s.name} className={`flex items-center justify-between py-2 ${s.id ? "cursor-pointer hover:text-foreground" : ""}`} onClick={() => s.id && navigate(`/groomigo-admin/salon/${s.id}`)}>
                     <span>{s.name}</span>
                     <span className="text-muted-foreground">{s.count} payment{s.count === 1 ? "" : "s"} · <span className="font-medium text-foreground">${s.total.toFixed(2)}</span></span>
                   </li>
@@ -85,14 +85,14 @@ function Payments({ signedIn }: { signedIn: boolean }) {
             </div>
           )}
 
-          <div className="overflow-x-auto rounded-[18px] border border-[#1c2529] bg-[#0b0f11]">
+          <div className="overflow-x-auto rounded-[18px] border border-[var(--gs-line)] bg-[var(--gs-surface)]">
             <table className="w-full text-sm">
-              <thead className="bg-[#10161a] text-left text-xs text-muted-foreground">
+              <thead className="bg-[var(--gs-surface-2)] text-left text-xs text-muted-foreground">
                 <tr><th className="p-3">Date</th><th className="p-3">Salon</th><th className="p-3">For</th><th className="p-3">Status</th><th className="p-3 text-right">Amount</th><th className="p-3" /></tr>
               </thead>
               <tbody>
                 {payments.map((p) => (
-                  <tr key={p.id} className="border-t border-[#1c2529]">
+                  <tr key={p.id} className="border-t border-[var(--gs-line)]">
                     <td className="p-3 text-muted-foreground">{dateOnly(p.paidAt ?? p.createdAt)}</td>
                     <td className="p-3">{p.salon ? <button type="button" className="hover:underline" onClick={() => navigate(`/groomigo-admin/salon/${p.salon!.id}`)}>{p.salon.name}</button> : <span className="text-muted-foreground">Unmatched</span>}</td>
                     <td className="p-3 text-xs text-muted-foreground">{p.description ?? "—"}</td>
@@ -113,7 +113,7 @@ function Payments({ signedIn }: { signedIn: boolean }) {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-[18px] border border-[#1c2529] bg-[#0b0f11] p-4">
+    <div className="rounded-[18px] border border-[var(--gs-line)] bg-[var(--gs-surface)] p-4">
       <div className="text-xs text-muted-foreground">{label}</div>
       <div className="mt-1 text-2xl font-semibold">{value}</div>
     </div>

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { GroomigoLogo } from "@/components/GroomigoLogo";
+import { GroomigoThemeToggle, useGroomigoTheme } from "@/components/groomigoTheme";
 import { usePoppins } from "@/components/GroomigoAuthShell";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -26,6 +27,7 @@ export default function Login() {
   const [logoHovered, setLogoHovered] = useState(false);
   const [mounted, setMounted] = useState(false);
   usePoppins();
+  const [gsTheme] = useGroomigoTheme();
   const [forgotOpen, setForgotOpen] = useState(false);
   const [forgotEmail, setForgotEmail] = useState("");
   const [forgotSent, setForgotSent] = useState(false);
@@ -143,6 +145,7 @@ export default function Login() {
       // Dark, as groomigo.com.au (Andy, 01/12/2026: "Make the sign-in page
       // dark too"). .groomigo-site in index.css carries the site's tokens.
       className="groomigo-site min-h-screen flex flex-col items-center justify-center p-4 relative overflow-hidden"
+      data-gs-theme={gsTheme}
       style={{
         background: "var(--auth-page-gradient)",
         // min-h-screen computes to 0 here; on the old light page nobody
@@ -159,9 +162,11 @@ export default function Login() {
         }}
       />
 
+      <GroomigoThemeToggle className="absolute right-4 top-4 z-20" />
+
       {/* Ambient glow blobs */}
       <div className="absolute top-1/4 left-1/4 w-96 h-96 rounded-full opacity-10 blur-3xl pointer-events-none" style={{ background: "radial-gradient(circle, #1fe3df 0%, transparent 70%)" }} />
-      <div className="absolute bottom-1/4 right-1/4 w-80 h-80 rounded-full opacity-[0.08] blur-3xl pointer-events-none" style={{ background: "radial-gradient(circle, #5cedea 0%, transparent 70%)" }} />
+      <div className="absolute bottom-1/4 right-1/4 w-80 h-80 rounded-full opacity-[0.08] blur-3xl pointer-events-none" style={{ background: `radial-gradient(circle, ${gsTheme === "light" ? "#e8743f" : "#5cedea"} 0%, transparent 70%)` }} />
 
       <div className="relative w-full max-w-md z-10">
 
@@ -182,7 +187,7 @@ export default function Login() {
             {/* The logo carries the word itself now, in ink that shows on
                 this light screen. The old drawing's lettering was white, so
                 "Groomigo" had been typed again underneath it. */}
-            <GroomigoLogo tone="on-dark" height={132} />
+            <GroomigoLogo tone={gsTheme === "light" ? "on-light" : "on-dark"} height={132} />
           </div>
           <p className="mt-3 text-sm italic" style={{ color: "var(--auth-text-faint)" }}>
             {GROOMIGO_TAGLINE}
