@@ -50,7 +50,13 @@ function SalonPage({ salonId, signedIn }: { salonId: number; signedIn: boolean }
 
   const { salon, access, owner, team, counts, events, billingOpen, founder } = q.data;
   const home = salon.id === 1;
-  const confirmThen = (message: string, then: () => void) => { if (window.confirm(message)) then(); };
+  // On the live salon, anything that locks it asks a second time, naming what it does.
+  const LIVE_WARNING = "This is Barkin' Beautiful, the live salon. Lauren and every groomer and bather are locked out the moment you confirm, until you resume it. Go ahead?";
+  const confirmThen = (message: string, then: () => void) => {
+    if (!window.confirm(message)) return;
+    if (home && !window.confirm(LIVE_WARNING)) return;
+    then();
+  };
 
   return (
     <>
@@ -103,9 +109,12 @@ function SalonPage({ salonId, signedIn }: { salonId: number; signedIn: boolean }
             </dl>
             {!billingOpen && <p className="mt-3 text-xs text-muted-foreground">Groomigo isn't taking payments yet, so an ended trial doesn't lock anyone.</p>}
 
-            {home ? (
-              <p className="mt-4 text-sm text-muted-foreground">Barkin' Beautiful is Groomigo's own salon; its plan isn't changed from here.</p>
-            ) : (
+            {home && (
+              <p className="mt-4 rounded-lg border border-amber-400/30 bg-amber-400/5 p-2.5 text-xs text-amber-200">
+                This is the live salon. Pause, cancel and switch off really do lock Lauren and the team out until you resume it.
+              </p>
+            )}
+            {(
               <div className="mt-5 space-y-4">
                 <TrialControls disabled={update.isPending} onExtend={(days) => run("extend_trial", { days })} onSetEnd={(date) => run("set_trial_end", { date })} />
                 <div>
@@ -120,7 +129,7 @@ function SalonPage({ salonId, signedIn }: { salonId: number; signedIn: boolean }
                         <Button size="sm" variant="outline" className="border-red-500/40 text-red-300 hover:bg-red-500/10" disabled={update.isPending}
                           onClick={() => confirmThen(`Cancel ${salon.name}'s subscription? ${salon.stripeSubscriptionId ? "Stripe stops billing at the end of the paid period. " : ""}They're switched off but can still export their records.`, () => run("cancel"))}>Cancel subscription</Button>
                         <Button size="sm" variant="ghost" disabled={update.isPending}
-                          onClick={() => { const reason = window.prompt(`Why switch ${salon.name} off?`); if (reason?.trim()) run("suspend", { reason: reason.trim() }); }}>Switch off…</Button>
+                          onClick={() => { const reason = window.prompt(`Why switch ${salon.name} off?`); if (reason?.trim() && (!home || window.confirm(LIVE_WARNING))) run("suspend", { reason: reason.trim() }); }}>Switch off…</Button>
                       </>
                     )}
                   </div>

@@ -9,7 +9,8 @@ import { FounderBadge, GroomigoConsoleShell, STATE_LABEL, STATE_STYLE, dateOnly 
 import { GroomigoDashboard } from "@/components/GroomigoDashboard";
 import { SALON_SORTS, sortSalons, type SalonSort } from "@shared/groomigoAdmin";
 
-const SORT_KEY = "groomigo-admin-sort";
+// v2: the default became A–Z (Andy, 07/12/2026), so an older saved order is let go once.
+const SORT_KEY = "groomigo-admin-sort-v2";
 const MOBILE_SORTS: { value: string; label: string }[] = [
   { value: "signedUp:desc", label: "Newest first" },
   { value: "signedUp:asc", label: "Oldest first" },
@@ -26,7 +27,7 @@ function loadSort(): SortState {
     const saved = JSON.parse(localStorage.getItem(SORT_KEY) ?? "null");
     if (saved && SALON_SORTS.includes(saved.by) && (saved.dir === "asc" || saved.dir === "desc")) return saved;
   } catch { /* fall through */ }
-  return { by: "signedUp", dir: "desc" };
+  return { by: "salon", dir: "asc" };
 }
 
 /**

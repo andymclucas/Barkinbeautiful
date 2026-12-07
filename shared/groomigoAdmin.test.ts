@@ -21,16 +21,18 @@ describe("switching a salon off", () => {
     expect(trialLocksSalon({ trialEnded: false, billingExempt: true, billingOpen: false, suspended: true })).toBe(true);
     expect(trialLocksSalon({ trialEnded: false, billingExempt: false, billingOpen: false })).toBe(false);
   });
-  it("is refused for Barkin' Beautiful, and needs a reason", () => {
-    expect(adminActionProblem(1, "suspend", { reason: "x" })).toMatch(/Groomigo's own salon/);
+  it("works on Barkin' Beautiful like any salon, and needs a reason", () => {
+    expect(adminActionProblem(1, "suspend", { reason: "x" })).toBeNull();
+    expect(adminActionProblem(1, "set_plan")).toBeNull();
     expect(adminActionProblem(7, "suspend", { reason: " " })).toMatch(/Say why/);
     expect(adminActionProblem(7, "suspend", { reason: "Unpaid since November" })).toBeNull();
   });
 });
 
 describe("what each salon's state reads as", () => {
-  it("covers home, suspended, free, trial and paying", () => {
-    expect(describeSalonAccess({ ...base, id: 1 }, false, NOW).state).toBe("home");
+  it("covers suspended, free, trial and paying, Barkin' Beautiful included", () => {
+    expect(describeSalonAccess({ ...base, id: 1, billingExempt: 1 }, false, NOW).state).toBe("free");
+    expect(describeSalonAccess({ ...base, id: 1, suspendedAt: NOW }, false, NOW).state).toBe("suspended");
     expect(describeSalonAccess({ ...base, suspendedAt: NOW }, false, NOW)).toMatchObject({ state: "suspended", canUse: false });
     expect(describeSalonAccess({ ...base, billingExempt: 1 }, false, NOW).state).toBe("free");
     expect(describeSalonAccess({ ...base, trialEndsAt: "2026-12-10T00:00:00Z" }, false, NOW)).toMatchObject({ state: "trial", detail: "3 days of trial left" });
@@ -59,7 +61,7 @@ describe("pause, cancel and the new actions", () => {
   it("needs a real date to set a trial end", () => {
     expect(adminActionProblem(7, "set_trial_end", { date: "nonsense" })).toMatch(/Choose a date/);
     expect(adminActionProblem(7, "set_trial_end", { date: "2026-12-31" })).toBeNull();
-    expect(adminActionProblem(1, "pause")).toMatch(/Groomigo's own salon/);
+    expect(adminActionProblem(1, "pause")).toBeNull(); // Barkin' Beautiful too, since 07/12/2026
   });
 });
 
