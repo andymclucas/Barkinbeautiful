@@ -88,9 +88,9 @@ describe("Founder Salons", () => {
     expect(isFounderSalon({ id: 7, createdAt: "2027-06-30T13:59:59Z" })).toBe(true);   // 11:59 pm 30 June in Brisbane
     expect(isFounderSalon({ id: 7, createdAt: "2027-06-30T14:00:00Z" })).toBe(false);  // midnight 1 July in Brisbane
   });
-  it("never includes Barkin' Beautiful, Groomigo's own salon", async () => {
+  it("includes Barkin' Beautiful, the first salon on Groomigo", async () => {
     const { isFounderSalon } = await import("./groomigoAdmin");
-    expect(isFounderSalon({ id: 1, createdAt: "2026-08-03T00:00:00Z" })).toBe(false);
+    expect(isFounderSalon({ id: 1, createdAt: "2026-08-03T00:00:00Z" })).toBe(true);
   });
 });
 

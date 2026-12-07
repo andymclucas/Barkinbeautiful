@@ -150,12 +150,14 @@ export function salonDetailsProblem(d: SalonDetails, opts: { hasOwner?: boolean 
  * worked out later)", so this only marks them for now.
  *
  * Decided by when the salon signed up, so it never changes after the
- * fact. Barkin' Beautiful is Groomigo's own salon, not a subscriber.
+ * fact. Barkin' Beautiful is a Founder too (Andy, 07/12/2026: "Barkin'
+ * Beautiful needs to have Founder Salon badge also") — the first salon on
+ * Groomigo.
  */
 export const FOUNDER_WINDOW_ENDS = "2027-07-01T00:00:00+10:00";
 
 export function isFounderSalon(salon: { id: number; createdAt: Date | string | null | undefined }): boolean {
-  if (salon.id === PLATFORM_HOME_TENANT_ID || !salon.createdAt) return false;
+  if (!salon.createdAt) return false;
   const joined = new Date(salon.createdAt).getTime();
   return !Number.isNaN(joined) && joined < new Date(FOUNDER_WINDOW_ENDS).getTime();
 }
