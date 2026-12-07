@@ -142,3 +142,20 @@ export function salonDetailsProblem(d: SalonDetails, opts: { hasOwner?: boolean 
   if (d.ownerMobile.trim() && !isAustralianMobile(d.ownerMobile)) return "The owner's mobile should be an Australian mobile, starting 04.";
   return null;
 }
+
+/**
+ * Founder Salons: Andy, 07/12/2026, "for now, any salons that are coming
+ * on sub, will be founders. I would say this will be active until 1 July,
+ * 2027." Those salons "may be eligible for discounts or something (to be
+ * worked out later)", so this only marks them for now.
+ *
+ * Decided by when the salon signed up, so it never changes after the
+ * fact. Barkin' Beautiful is Groomigo's own salon, not a subscriber.
+ */
+export const FOUNDER_WINDOW_ENDS = "2027-07-01T00:00:00+10:00";
+
+export function isFounderSalon(salon: { id: number; createdAt: Date | string | null | undefined }): boolean {
+  if (salon.id === PLATFORM_HOME_TENANT_ID || !salon.createdAt) return false;
+  const joined = new Date(salon.createdAt).getTime();
+  return !Number.isNaN(joined) && joined < new Date(FOUNDER_WINDOW_ENDS).getTime();
+}

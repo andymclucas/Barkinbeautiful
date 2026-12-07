@@ -80,3 +80,16 @@ describe("editing a salon's details", () => {
     expect(salonDetailsProblem({ ...ok, tradingName: " " })).toMatch(/trading name/);
   });
 });
+
+describe("Founder Salons", () => {
+  it("are salons that signed up before 1 July 2027, Brisbane time", async () => {
+    const { isFounderSalon } = await import("./groomigoAdmin");
+    expect(isFounderSalon({ id: 7, createdAt: "2026-12-07T00:00:00Z" })).toBe(true);
+    expect(isFounderSalon({ id: 7, createdAt: "2027-06-30T13:59:59Z" })).toBe(true);   // 11:59 pm 30 June in Brisbane
+    expect(isFounderSalon({ id: 7, createdAt: "2027-06-30T14:00:00Z" })).toBe(false);  // midnight 1 July in Brisbane
+  });
+  it("never includes Barkin' Beautiful, Groomigo's own salon", async () => {
+    const { isFounderSalon } = await import("./groomigoAdmin");
+    expect(isFounderSalon({ id: 1, createdAt: "2026-08-03T00:00:00Z" })).toBe(false);
+  });
+});
