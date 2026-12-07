@@ -10,7 +10,7 @@ import { STATE_LABEL, STATE_STYLE, dateOnly } from "@/components/GroomigoConsole
  * 07/12/2026: "shows payments, active salons, new subscriptions,
  * cancelled, paused etc. Make it detailed." Figures: shared/groomigoDashboard.ts.
  */
-const card = "rounded-[18px] border border-[#1c2529] bg-[#0b0f11] p-4 sm:p-5";
+const card = "rounded-[18px] border border-[var(--gs-line)] bg-[var(--gs-surface)] p-4 sm:p-5";
 const money = (n: number) => `$${n.toLocaleString("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const num = (n: number) => n.toLocaleString("en-AU");
 
@@ -92,7 +92,7 @@ export function GroomigoDashboard({ signedIn }: { signedIn: boolean }) {
               )}
             </>
           ) : (
-            <div className="flex h-40 items-center justify-center rounded-xl border border-dashed border-[#1c2529] px-6 text-center text-sm text-muted-foreground">
+            <div className="flex h-40 items-center justify-center rounded-xl border border-dashed border-[var(--gs-line)] px-6 text-center text-sm text-muted-foreground">
               {stripeConfigured ? paymentsError : "Payments appear here once Groomigo's Stripe is connected (GROOMIGO_STRIPE_SECRET_KEY on Render)."}
             </div>
           )}
@@ -111,8 +111,8 @@ export function GroomigoDashboard({ signedIn }: { signedIn: boolean }) {
                     <Badge variant="secondary" className={STATE_STYLE[x.state]}>{STATE_LABEL[x.state] ?? x.state}</Badge>
                     <span className="tabular-nums">{num(x.count)}</span>
                   </button>
-                  <div className="mt-1 h-1.5 rounded-full bg-[#10161a]">
-                    <div className="h-1.5 rounded-full bg-[#1fe3df]" style={{ width: `${Math.max(3, (x.count / s.salons.total) * 100)}%` }} />
+                  <div className="mt-1 h-1.5 rounded-full bg-[var(--gs-surface-2)]">
+                    <div className="h-1.5 rounded-full bg-[var(--gs-teal)]" style={{ width: `${Math.max(3, (x.count / s.salons.total) * 100)}%` }} />
                   </div>
                 </li>
               ))}
@@ -125,14 +125,14 @@ export function GroomigoDashboard({ signedIn }: { signedIn: boolean }) {
           <div className="mb-3 flex items-baseline justify-between gap-2">
             <h2 className="text-base">Trials ending this week</h2>
             {s.trialsEndingSoonCount > s.trialsEndingSoon.length && (
-              <button type="button" onClick={() => seeAll("trial")} className="text-xs text-[#5cedea] hover:underline">all {num(s.trialsEndingSoonCount)}</button>
+              <button type="button" onClick={() => seeAll("trial")} className="text-xs text-[var(--gs-accent-ink)] hover:underline">all {num(s.trialsEndingSoonCount)}</button>
             )}
           </div>
           {s.trialsEndingSoon.length === 0 ? <p className="text-sm text-muted-foreground">None in the next 7 days.</p> : (
-            <ul className="divide-y divide-[#1c2529] text-sm">
+            <ul className="divide-y divide-[var(--gs-line)] text-sm">
               {s.trialsEndingSoon.map((t) => (
                 <li key={t.id}>
-                  <button type="button" onClick={() => open(t.id)} className="flex w-full items-center justify-between gap-2 py-2 text-left hover:text-white">
+                  <button type="button" onClick={() => open(t.id)} className="flex w-full items-center justify-between gap-2 py-2 text-left hover:text-foreground">
                     <span className="truncate">{t.name}</span>
                     <span className={`shrink-0 text-xs ${t.daysLeft <= 2 ? "text-amber-300" : "text-muted-foreground"}`}>
                       {t.daysLeft} day{t.daysLeft === 1 ? "" : "s"} · {dateOnly(t.endsAt)}
@@ -178,12 +178,12 @@ export function GroomigoDashboard({ signedIn }: { signedIn: boolean }) {
         <section className={card}>
           <h2 className="mb-3 text-base">Recent activity</h2>
           {activity.length === 0 ? <p className="text-sm text-muted-foreground">Nothing changed from the console in the last 60 days.</p> : (
-            <ul className="divide-y divide-[#1c2529] text-sm">
+            <ul className="divide-y divide-[var(--gs-line)] text-sm">
               {activity.map((a) => (
                 <li key={a.id} className="flex items-start justify-between gap-3 py-2">
                   <div className="min-w-0">
                     <div>
-                      <span className="text-[#5cedea]">{ACTION_LABEL[a.action] ?? a.action}</span>
+                      <span className="text-[var(--gs-accent-ink)]">{ACTION_LABEL[a.action] ?? a.action}</span>
                       {" · "}
                       {a.salonName ? <button type="button" className="hover:underline" onClick={() => open(a.salonId)}>{a.salonName}</button> : <span className="text-muted-foreground">deleted salon</span>}
                     </div>
@@ -204,10 +204,10 @@ function Kpi({ label, value, sub, accent, delta }: { label: string; value: strin
   const [now, before] = delta ?? [0, 0];
   const change = delta && before > 0 ? Math.round(((now - before) / before) * 100) : null;
   return (
-    <div className={`rounded-[18px] border p-4 ${accent ? "border-[#1fe3df]/40 bg-[#1fe3df]/[0.06]" : "border-[#1c2529] bg-[#0b0f11]"}`}>
+    <div className={`rounded-[18px] border p-4 ${accent ? "border-[var(--gs-teal)]/40 bg-[var(--gs-teal)]/[0.06]" : "border-[var(--gs-line)] bg-[var(--gs-surface)]"}`}>
       <div className="text-xs text-muted-foreground">{label}</div>
       <div className="mt-1 flex items-baseline gap-2">
-        <span className={`text-2xl font-semibold tabular-nums sm:text-3xl ${accent ? "text-[#5cedea]" : ""}`}>{value}</span>
+        <span className={`text-2xl font-semibold tabular-nums sm:text-3xl ${accent ? "text-[var(--gs-accent-ink)]" : ""}`}>{value}</span>
         {change !== null && change !== 0 && (
           <span className={`flex items-center text-xs ${change > 0 ? "text-emerald-300" : "text-red-300"}`} title="Against the 30 days before">
             {change > 0 ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}{Math.abs(change)}%
@@ -221,7 +221,7 @@ function Kpi({ label, value, sub, accent, delta }: { label: string; value: strin
 
 function Mini({ label, value, tone }: { label: string; value: number; tone?: string }) {
   return (
-    <div className="rounded-xl border border-[#1c2529] bg-[#10161a] px-3 py-2.5">
+    <div className="rounded-xl border border-[var(--gs-line)] bg-[var(--gs-surface-2)] px-3 py-2.5">
       <div className={`text-xl font-semibold tabular-nums ${value > 0 && tone ? tone : ""}`}>{num(value)}</div>
       <div className="text-[11px] leading-tight text-muted-foreground">{label}</div>
     </div>
@@ -239,9 +239,9 @@ function AttentionGroup({ title, sample, tone, onOpen, onAll }: {
       <div className={`text-xs ${tone ?? "text-muted-foreground"}`}>{title} · {num(sample.count)}</div>
       <div className="mt-1 flex flex-wrap gap-1.5">
         {sample.salons.map((i) => (
-          <button key={i.id} type="button" onClick={() => onOpen(i.id)} className="rounded-full border border-[#1c2529] px-2 py-0.5 text-xs hover:border-[#1fe3df]/50 hover:text-white">{i.name}</button>
+          <button key={i.id} type="button" onClick={() => onOpen(i.id)} className="rounded-full border border-[var(--gs-line)] px-2 py-0.5 text-xs hover:border-[var(--gs-teal)]/50 hover:text-foreground">{i.name}</button>
         ))}
-        {more > 0 && <button type="button" onClick={onAll} className="text-xs text-[#5cedea] hover:underline">+{num(more)} more</button>}
+        {more > 0 && <button type="button" onClick={onAll} className="text-xs text-[var(--gs-accent-ink)] hover:underline">+{num(more)} more</button>}
       </div>
     </div>
   );
@@ -260,7 +260,7 @@ function BarChart({ bars, format }: { bars: { key: string; value: number; label:
     <div>
       <div className="relative">
         <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-between text-[10px] text-muted-foreground"><span>{format(max)}</span></div>
-        <div className="flex h-40 items-end gap-[2px] border-b border-[#1c2529] pt-4" onMouseLeave={() => setHover(null)}>
+        <div className="flex h-40 items-end gap-[2px] border-b border-[var(--gs-line)] pt-4" onMouseLeave={() => setHover(null)}>
           {bars.map((b, i) => (
             <button
               key={b.key}
@@ -272,7 +272,7 @@ function BarChart({ bars, format }: { bars: { key: string; value: number; label:
               className="group relative flex h-full flex-1 items-end"
             >
               <div
-                className={`w-full rounded-t-[4px] transition-colors ${hover === i ? "bg-[#5cedea]" : "bg-[#1fe3df]/80"}`}
+                className={`w-full rounded-t-[4px] transition-colors ${hover === i ? "bg-[var(--gs-accent-ink)]" : "bg-[var(--gs-teal)]/80"}`}
                 style={{ height: b.value > 0 ? `${Math.max(3, (b.value / max) * 100)}%` : "2px", opacity: b.value > 0 ? 1 : 0.25 }}
               />
             </button>
@@ -280,7 +280,7 @@ function BarChart({ bars, format }: { bars: { key: string; value: number; label:
         </div>
         {hover !== null && (
           <div
-            className="pointer-events-none absolute -top-2 z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-lg border border-[#1c2529] bg-black px-2.5 py-1.5 text-xs shadow-lg"
+            className="pointer-events-none absolute -top-2 z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-lg border border-[var(--gs-line)] bg-[var(--gs-surface)] px-2.5 py-1.5 text-xs shadow-lg"
             style={{ left: `${((hover + 0.5) / bars.length) * 100}%` }}
           >
             {bars[hover].tip}

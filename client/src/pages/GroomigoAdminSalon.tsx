@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DateField } from "@/components/DateField";
+import { useGroomigoTheme } from "@/components/groomigoTheme";
 import { FounderBadge, GroomigoConsoleShell, SetupProgress, STATE_LABEL, STATE_STYLE, dateOnly } from "@/components/GroomigoConsoleShell";
 import { PLANS, salonDetailsProblem, type AdminAction, type SalonDetails } from "@shared/groomigoAdmin";
 
@@ -29,7 +30,7 @@ export default function GroomigoAdminSalon() {
   );
 }
 
-const card = "rounded-[18px] border border-[#1c2529] bg-[#0b0f11] p-5 sm:p-6";
+const card = "rounded-[18px] border border-[var(--gs-line)] bg-[var(--gs-surface)] p-5 sm:p-6";
 
 function SalonPage({ salonId, signedIn }: { salonId: number; signedIn: boolean }) {
   const [, navigate] = useLocation();
@@ -60,7 +61,7 @@ function SalonPage({ salonId, signedIn }: { salonId: number; signedIn: boolean }
 
   return (
     <>
-      <button type="button" onClick={() => navigate("/groomigo-admin/salons")} className="flex items-center gap-1 text-sm text-[#b9c4c8] hover:text-white">
+      <button type="button" onClick={() => navigate("/groomigo-admin/salons")} className="flex items-center gap-1 text-sm text-[var(--gs-ink-2)] hover:text-foreground">
         <ArrowLeft className="h-4 w-4" /> All salons
       </button>
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -162,7 +163,7 @@ function SalonPage({ salonId, signedIn }: { salonId: number; signedIn: boolean }
               : !payments.data?.configured ? <p className="text-sm text-muted-foreground">Groomigo's Stripe isn't connected yet, so there are no payments to show.</p>
               : payments.data.payments.length === 0 ? <p className="text-sm text-muted-foreground">No payments from this salon yet.</p>
               : (
-                <ul className="divide-y divide-[#1c2529] text-sm">
+                <ul className="divide-y divide-[var(--gs-line)] text-sm">
                   {payments.data.payments.map((p) => (
                     <li key={p.id} className="flex items-center justify-between gap-3 py-2">
                       <span>{dateOnly(p.paidAt ?? p.createdAt)}</span>
@@ -179,7 +180,7 @@ function SalonPage({ salonId, signedIn }: { salonId: number; signedIn: boolean }
             {events.length === 0 ? <p className="text-sm text-muted-foreground">Nothing changed from the console yet.</p> : (
               <ul className="space-y-2 text-sm">
                 {events.map((e: any) => (
-                  <li key={e.id} className="border-b border-[#1c2529] pb-2 last:border-0">
+                  <li key={e.id} className="border-b border-[var(--gs-line)] pb-2 last:border-0">
                     <div>{e.detail}</div>
                     <div className="text-xs text-muted-foreground">{new Date(e.createdAt).toLocaleString("en-AU")}</div>
                   </li>
@@ -270,7 +271,7 @@ function DetailsForm({ salonId, salon, owner, onSaved }: {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-[#1c2529] bg-[#10161a] px-3 py-2.5">
+    <div className="rounded-xl border border-[var(--gs-line)] bg-[var(--gs-surface-2)] px-3 py-2.5">
       <div className="text-xl font-semibold">{value}</div>
       <div className="text-[11px] text-muted-foreground">{label}</div>
     </div>
@@ -289,6 +290,8 @@ type TeamMember = {
  * owner to begin with": the owner sets up their own team inside the salon.
  */
 function OwnerAccess({ salonId, team, onChanged }: { salonId: number; team: TeamMember[]; onChanged: () => void }) {
+  // Dialogs render outside the console frame, so they carry the theme themselves.
+  const [gsTheme] = useGroomigoTheme();
   const [shown, setShown] = useState<{ name: string; email: string; password: string; created: boolean } | null>(null);
   const [settingUp, setSettingUp] = useState<TeamMember | null>(null);
   const [email, setEmail] = useState("");
@@ -304,7 +307,7 @@ function OwnerAccess({ salonId, team, onChanged }: { salonId: number; team: Team
         Their team ({team.length - owners.length} {team.length - owners.length === 1 ? "person" : "people"}) is set up by the owner inside their salon.
       </p>
       {owners.length === 0 && <p className="text-sm text-amber-300">This salon has no owner on its team.</p>}
-      <ul className="divide-y divide-[#1c2529]">
+      <ul className="divide-y divide-[var(--gs-line)]">
         {owners.map((m) => (
           <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
             <div className="min-w-0">
@@ -338,7 +341,7 @@ function OwnerAccess({ salonId, team, onChanged }: { salonId: number; team: Team
       </ul>
 
       <Dialog open={Boolean(settingUp)} onOpenChange={(o) => { if (!o) setSettingUp(null); }}>
-        <DialogContent className="groomigo-site">
+        <DialogContent className="groomigo-site" data-gs-theme={gsTheme}>
           <DialogHeader>
             <DialogTitle>Set up a login for {settingUp?.name}</DialogTitle>
             <DialogDescription>
@@ -363,7 +366,7 @@ function OwnerAccess({ salonId, team, onChanged }: { salonId: number; team: Team
       </Dialog>
 
       <Dialog open={Boolean(shown)} onOpenChange={(o) => { if (!o) setShown(null); }}>
-        <DialogContent className="groomigo-site">
+        <DialogContent className="groomigo-site" data-gs-theme={gsTheme}>
           <DialogHeader>
             <DialogTitle>{shown?.created ? `Login ready for ${shown?.name}` : `New password for ${shown?.name}`}</DialogTitle>
             <DialogDescription>This is the only time it's shown. Give it to them, then they change it in Settings.</DialogDescription>
@@ -372,7 +375,7 @@ function OwnerAccess({ salonId, team, onChanged }: { salonId: number; team: Team
             <dt className="text-muted-foreground">Email</dt><dd>{shown?.email}</dd>
             <dt className="text-muted-foreground">Password</dt>
             <dd className="flex items-center gap-2">
-              <code className="rounded-md bg-[#10161a] px-2.5 py-1 font-mono text-base tracking-wide text-[#5cedea]">{shown?.password}</code>
+              <code className="rounded-md bg-[var(--gs-surface-2)] px-2.5 py-1 font-mono text-base tracking-wide text-[var(--gs-accent-ink)]">{shown?.password}</code>
               <Button size="sm" variant="ghost" aria-label="Copy password"
                 onClick={() => { void navigator.clipboard?.writeText(shown?.password ?? "").then(() => toast.success("Copied"), () => toast.error("Couldn't copy")); }}>
                 <Copy className="h-3.5 w-3.5" />
@@ -388,6 +391,7 @@ function OwnerAccess({ salonId, team, onChanged }: { salonId: number; team: Team
 
 /** Andy, 07/12/2026: "Add in feature to delete salons". For good: typed name to confirm. */
 function DeleteSalon({ salonId, name, hasStripe }: { salonId: number; name: string; hasStripe: boolean }) {
+  const [gsTheme] = useGroomigoTheme();
   const [, navigate] = useLocation();
   const utils = trpc.useUtils();
   const [open, setOpen] = useState(false);
@@ -413,7 +417,7 @@ function DeleteSalon({ salonId, name, hasStripe }: { salonId: number; name: stri
         <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Delete salon…
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="groomigo-site">
+        <DialogContent className="groomigo-site" data-gs-theme={gsTheme}>
           <DialogHeader>
             <DialogTitle>Delete {name} for good?</DialogTitle>
             <DialogDescription>Every record in this salon is removed and cannot be brought back. Type the salon's name to confirm.</DialogDescription>

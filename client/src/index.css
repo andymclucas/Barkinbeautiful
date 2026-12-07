@@ -1919,11 +1919,99 @@ textarea[data-slot="textarea"]:focus-visible,
   --auth-text-brand-mid: rgba(31, 227, 223, 0.8);
   --auth-text-brand-soft: rgba(31, 227, 223, 0.7);
   --auth-text-brand-faint: rgba(31, 227, 223, 0.5);
+  /* Groomigo's own console tokens; light mode below redefines them. */
+  --gs-surface: #0b0f11;
+  --gs-surface-2: #10161a;
+  --gs-line: #1c2529;
+  --gs-header: rgba(0, 0, 0, 0.9);
+  --gs-teal: #1fe3df;
+  --gs-accent-ink: #5cedea;
+  --gs-ink-2: #b9c4c8;
+  --gs-ink-3: #9aa7ac;
+  --gs-orange: #e8743f;
+  --gs-orange-ink: #e8743f;
   color-scheme: dark;
   background: #000000;
   color: #ffffff;
   font-family: "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
 }
+
+/*
+ * Light mode for Groomigo's own pages (Andy, 07/12/2026: "a light mode
+ * version as well for people that may not want the black ... an orange as
+ * the third colour"). Warm paper instead of black. Teal #1FE3DF is 1.6:1
+ * on white, unreadable, so here it deepens to #0A7F7C for text (4.8:1)
+ * and #12A5A1 for fills, and Groomigo orange #E8743F (Claude's warm
+ * orange, nudged brighter to sit beside the teal) carries the solid
+ * buttons, with near-black ink on it (6.3:1). Orange as text is #B5501F
+ * (5.1:1). Switched by data-gs-theme="light" (useGroomigoTheme).
+ */
+.groomigo-site[data-gs-theme="light"],
+[data-gs-theme="light"] .groomigo-site,
+.groomigo-site[data-gs-theme="light"] .groomigo-site {
+  --brand-primary: #e8743f;
+  --brand-text: #b5501f;
+  --background: #faf7f2;
+  --foreground: #15191b;
+  --card: #ffffff;
+  --card-foreground: #15191b;
+  --popover: #ffffff;
+  --popover-foreground: #15191b;
+  --primary: #e8743f;
+  --primary-foreground: #1a0f08;
+  --secondary: #f3efe8;
+  --secondary-foreground: #15191b;
+  --muted: #f3efe8;
+  --muted-foreground: #626b70;
+  --accent: #f3efe8;
+  --accent-foreground: #15191b;
+  --border: #e6e0d6;
+  --input: #ddd6ca;
+  --ring: #e8743f;
+  --auth-card-bg: #ffffff;
+  --auth-card-border: #e6e0d6;
+  --auth-card-shadow: 0 30px 80px -30px rgba(232, 116, 63, 0.25);
+  --auth-field-border: #ddd6ca;
+  --auth-text-body: #4a5357;
+  --auth-text-muted: #626b70;
+  --auth-text-faint: #7a8388;
+  --auth-page-gradient: radial-gradient(1200px 800px at 50% -10%, rgba(232, 116, 63, 0.14), rgba(31, 227, 223, 0.06) 55%, transparent 75%), #faf7f2;
+  --auth-grid-line: rgba(21, 25, 27, 0.35);
+  --auth-field-border-focus: rgba(232, 116, 63, 0.7);
+  --auth-text-brand: #0a7f7c;
+  --auth-text-brand-mid: rgba(10, 127, 124, 0.85);
+  --auth-text-brand-soft: rgba(10, 127, 124, 0.75);
+  --auth-text-brand-faint: rgba(10, 127, 124, 0.55);
+  --gs-surface: #ffffff;
+  --gs-surface-2: #f3efe8;
+  --gs-line: #e6e0d6;
+  --gs-header: rgba(250, 247, 242, 0.92);
+  --gs-teal: #12a5a1;
+  --gs-accent-ink: #0a7f7c;
+  --gs-ink-2: #4a5357;
+  --gs-ink-3: #626b70;
+  --gs-orange: #e8743f;
+  --gs-orange-ink: #b5501f;
+  color-scheme: light;
+  background: #faf7f2;
+  color: #15191b;
+}
+.groomigo-site[data-gs-theme="light"] .gs-teal,
+[data-gs-theme="light"] .groomigo-site .gs-teal { color: #0a7f7c; }
+.groomigo-site[data-gs-theme="light"] input,
+.groomigo-site[data-gs-theme="light"] select,
+[data-gs-theme="light"] .groomigo-site input,
+[data-gs-theme="light"] .groomigo-site select { background: #ffffff; color: #15191b; }
+.groomigo-site[data-gs-theme="light"] input::placeholder,
+[data-gs-theme="light"] .groomigo-site input::placeholder { color: #8a9296; }
+/* The dark screens' pastel status text (amber-300 and friends) is too
+   faint on paper; light mode reads the same hue two steps deeper. */
+[data-gs-theme="light"] .text-amber-200, [data-gs-theme="light"] .text-amber-300 { color: var(--color-amber-700); }
+[data-gs-theme="light"] .text-red-300 { color: var(--color-red-700); }
+[data-gs-theme="light"] .text-emerald-300 { color: var(--color-emerald-700); }
+[data-gs-theme="light"] .text-violet-300 { color: var(--color-violet-700); }
+[data-gs-theme="light"] .text-orange-300 { color: var(--color-orange-700); }
+[data-gs-theme="light"] .text-sky-300 { color: var(--color-sky-700); }
 .groomigo-site h1,
 .groomigo-site h2 {
   font-family: "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
@@ -1933,12 +2021,15 @@ textarea[data-slot="textarea"]:focus-visible,
   text-wrap: balance;
 }
 .groomigo-site .gs-teal {
-  color: #1fe3df;
+  color: var(--gs-teal);
+}
+.groomigo-site .gs-orange {
+  color: var(--gs-orange-ink);
 }
 .groomigo-site input,
 .groomigo-site select {
-  background: #10161a;
-  color: #ffffff;
+  background: var(--gs-surface-2);
+  color: var(--foreground);
 }
 .groomigo-site input::placeholder {
   color: #5e6b70;

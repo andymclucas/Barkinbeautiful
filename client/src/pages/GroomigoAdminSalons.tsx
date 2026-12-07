@@ -109,7 +109,7 @@ function SalonList({ signedIn }: { signedIn: boolean }) {
                 type="button"
                 onClick={() => setStateFilter((cur) => (cur === state ? undefined : state))}
                 title={stateFilter === state ? "Show every state" : `Show only ${STATE_LABEL[state] ?? state}`}
-                className={`rounded-full transition-shadow ${stateFilter === state ? "ring-2 ring-[#1fe3df]/60" : ""}`}
+                className={`rounded-full transition-shadow ${stateFilter === state ? "ring-2 ring-[var(--gs-teal)]/60" : ""}`}
               >
                 <Badge variant="secondary" className={STATE_STYLE[state]}>{STATE_LABEL[state] ?? state} {n.toLocaleString("en-AU")}</Badge>
               </button>
@@ -149,7 +149,7 @@ function SalonList({ signedIn }: { signedIn: boolean }) {
                   const [by, dir] = e.target.value.split(":") as [SalonSort, "asc" | "desc"];
                   setSortTo({ by, dir });
                 }}
-                className="rounded-lg border border-[#1c2529] bg-[#0b0f11] px-2 py-1.5 text-sm text-foreground"
+                className="rounded-lg border border-[var(--gs-line)] bg-[var(--gs-surface)] px-2 py-1.5 text-sm text-foreground"
               >
                 {MOBILE_SORTS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
@@ -159,7 +159,7 @@ function SalonList({ signedIn }: { signedIn: boolean }) {
                 key={s.id}
                 type="button"
                 onClick={() => navigate(`/groomigo-admin/salon/${s.id}`)}
-                className="block w-full rounded-[18px] border border-[#1c2529] bg-[#0b0f11] p-4 text-left transition-colors active:bg-[#10161a]"
+                className="block w-full rounded-[18px] border border-[var(--gs-line)] bg-[var(--gs-surface)] p-4 text-left transition-colors active:bg-[var(--gs-surface-2)]"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -182,9 +182,9 @@ function SalonList({ signedIn }: { signedIn: boolean }) {
             {shown.length === 0 && <p className="text-sm text-muted-foreground">No salons match.</p>}
           </div>
 
-          <div className="hidden overflow-x-auto rounded-[18px] border border-[#1c2529] bg-[#0b0f11] md:block">
+          <div className="hidden overflow-x-auto rounded-[18px] border border-[var(--gs-line)] bg-[var(--gs-surface)] md:block">
             <table className="w-full text-sm">
-              <thead className="bg-[#10161a] text-left text-xs text-muted-foreground">
+              <thead className="bg-[var(--gs-surface-2)] text-left text-xs text-muted-foreground">
                 <tr>
                   <SortHeader label="Salon" by="salon" sort={sort} onSort={sortBy} />
                   <SortHeader label="Owner" by="owner" sort={sort} onSort={sortBy} />
@@ -199,7 +199,7 @@ function SalonList({ signedIn }: { signedIn: boolean }) {
                   <tr
                     key={s.id}
                     onClick={() => navigate(`/groomigo-admin/salon/${s.id}`)}
-                    className="cursor-pointer border-t border-[#1c2529] align-top transition-colors hover:bg-[#10161a]"
+                    className="cursor-pointer border-t border-[var(--gs-line)] align-top transition-colors hover:bg-[var(--gs-surface-2)]"
                   >
                     <td className="p-3">
                       <div className="flex flex-wrap items-center gap-2 font-medium">{s.name}{s.founder && <FounderBadge />}</div>
@@ -248,7 +248,7 @@ function SortHeader({ label, by, sort, onSort }: { label: string; by: SalonSort;
       <button
         type="button"
         onClick={() => onSort(by)}
-        className={`flex w-full items-center gap-1 p-3 text-left transition-colors hover:text-white ${active ? "text-[#5cedea]" : ""}`}
+        className={`flex w-full items-center gap-1 p-3 text-left transition-colors hover:text-foreground ${active ? "text-[var(--gs-accent-ink)]" : ""}`}
       >
         {label} <Icon className={`h-3 w-3 ${active ? "" : "opacity-40"}`} />
       </button>
@@ -262,7 +262,7 @@ function Pager({ page, pages, pageSize, matching, onPage, onPageSize }: {
 }) {
   const first = matching === 0 ? 0 : (page - 1) * pageSize + 1;
   const last = Math.min(page * pageSize, matching);
-  const btn = "rounded-lg border border-[#1c2529] px-3 py-1.5 text-sm transition-colors enabled:hover:border-[#1fe3df]/50 enabled:hover:text-white disabled:opacity-40";
+  const btn = "rounded-lg border border-[var(--gs-line)] px-3 py-1.5 text-sm transition-colors enabled:hover:border-[var(--gs-teal)]/50 enabled:hover:text-foreground disabled:opacity-40";
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
       <span>{first.toLocaleString("en-AU")}–{last.toLocaleString("en-AU")} of {matching.toLocaleString("en-AU")}</span>
@@ -273,7 +273,7 @@ function Pager({ page, pages, pageSize, matching, onPage, onPageSize }: {
       </div>
       <label className="flex items-center gap-2">
         Show
-        <select value={pageSize} onChange={(e) => onPageSize(Number(e.target.value))} className="rounded-lg border border-[#1c2529] bg-[#0b0f11] px-2 py-1 text-sm text-foreground">
+        <select value={pageSize} onChange={(e) => onPageSize(Number(e.target.value))} className="rounded-lg border border-[var(--gs-line)] bg-[var(--gs-surface)] px-2 py-1 text-sm text-foreground">
           {SALON_PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
         a page

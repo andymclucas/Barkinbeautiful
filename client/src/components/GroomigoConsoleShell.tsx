@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import { useLocation } from "wouter";
 import { LogOut } from "lucide-react";
+import { GroomigoThemeToggle, useGroomigoTheme } from "@/components/groomigoTheme";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { GroomigoLogo } from "@/components/GroomigoLogo";
@@ -24,6 +25,7 @@ const TABS = [
 
 export function GroomigoConsoleShell({ title, children }: { title: string; children: (signedIn: boolean) => ReactNode }) {
   usePoppins();
+  const [theme] = useGroomigoTheme();
   const { user, loading, logout } = useAuth();
   const [location, navigate] = useLocation();
   useEffect(() => { document.title = `${title} — Groomigo admin`; }, [title]);
@@ -45,13 +47,13 @@ export function GroomigoConsoleShell({ title, children }: { title: string; child
     : TABS[0].path;
 
   return (
-    <div className="groomigo-site min-h-dvh">
-      <header className="sticky top-0 z-20 border-b border-[#1c2529] bg-black/90 backdrop-blur">
+    <div className="groomigo-site min-h-dvh" data-gs-theme={theme}>
+      <header className="sticky top-0 z-20 border-b border-[var(--gs-line)] bg-[var(--gs-header)] backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-4 sm:px-6 sm:py-3">
           <div className="flex min-w-0 items-center gap-2 sm:gap-5">
             <button type="button" onClick={() => navigate("/groomigo-admin")} className="flex shrink-0 items-center gap-2 sm:gap-3" aria-label="Dashboard">
-              <GroomigoLogo tone="on-dark" height={36} />
-              <span className="hidden rounded-full sm:inline border border-[#1fe3df]/40 bg-[#1fe3df]/10 px-2.5 py-0.5 text-xs font-semibold text-[#5cedea]">Admin</span>
+              <GroomigoLogo tone={theme === "light" ? "on-light" : "on-dark"} height={36} />
+              <span className="hidden rounded-full sm:inline border border-[var(--gs-teal)]/40 bg-[var(--gs-teal)]/10 px-2.5 py-0.5 text-xs font-semibold text-[var(--gs-accent-ink)]">Admin</span>
             </button>
             <nav className="flex gap-1">
               {TABS.map((t) => (
@@ -59,15 +61,16 @@ export function GroomigoConsoleShell({ title, children }: { title: string; child
                   key={t.path}
                   type="button"
                   onClick={() => navigate(t.path)}
-                  className={`rounded-lg px-2.5 py-1.5 text-sm transition-colors sm:px-3 ${activeTab === t.path ? "bg-[#1fe3df]/15 text-[#5cedea]" : "text-[#b9c4c8] hover:text-white"}`}
+                  className={`rounded-lg px-2.5 py-1.5 text-sm transition-colors sm:px-3 ${activeTab === t.path ? "bg-[var(--gs-teal)]/15 text-[var(--gs-accent-ink)]" : "text-[var(--gs-ink-2)] hover:text-foreground"}`}
                 >
                   {t.label}
                 </button>
               ))}
             </nav>
           </div>
-          <div className="flex items-center gap-3 text-sm text-[#b9c4c8]">
+          <div className="flex items-center gap-3 text-sm text-[var(--gs-ink-2)]">
             <span className="hidden md:inline">{user?.email}</span>
+            <GroomigoThemeToggle />
             <Button variant="outline" size="sm" onClick={() => logout()} aria-label="Sign out"><LogOut className="h-4 w-4 sm:mr-1.5" /><span className="hidden sm:inline">Sign out</span></Button>
           </div>
         </div>
@@ -79,7 +82,7 @@ export function GroomigoConsoleShell({ title, children }: { title: string; child
 
 /** Badge tints for the console's black background. */
 export const STATE_STYLE: Record<string, string> = {
-  home: "bg-[#1fe3df]/15 text-[#5cedea]",
+  home: "bg-[var(--gs-teal)]/15 text-[var(--gs-accent-ink)]",
   suspended: "bg-red-500/15 text-red-300",
   paused: "bg-orange-500/15 text-orange-300",
   free: "bg-violet-500/15 text-violet-300",
@@ -87,7 +90,7 @@ export const STATE_STYLE: Record<string, string> = {
   trial_ended: "bg-amber-500/15 text-amber-300",
   paying: "bg-emerald-500/15 text-emerald-300",
   past_due: "bg-amber-500/15 text-amber-300",
-  cancelled: "bg-white/10 text-[#9aa7ac]",
+  cancelled: "bg-white/10 text-[var(--gs-ink-3)]",
 };
 export const STATE_LABEL: Record<string, string> = {
   home: "Home salon", suspended: "Switched off", paused: "Paused", free: "Free", trial: "Trial", trial_ended: "Trial over",
@@ -131,7 +134,7 @@ export function SetupProgress({ setup, full = false }: { setup: Setup; full?: bo
     <ol className="space-y-1.5">
       {setup.steps.map((s, i) => (
         <li key={s.step} className="flex items-start gap-2 text-sm">
-          <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${s.done ? "bg-[#1fe3df] text-black" : "border border-amber-400/60 text-amber-300"}`}>
+          <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${s.done ? "bg-[var(--gs-teal)] text-black" : "border border-amber-400/60 text-amber-300"}`}>
             {s.done ? "✓" : i + 1}
           </span>
           <span>
