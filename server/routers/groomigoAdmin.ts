@@ -19,6 +19,7 @@ import { isPlatformBillingOpen } from "../platformStripe";
 import {
   ADMIN_ACTIONS, CANCELLED_REASON, PAUSED_REASON, PLANS, adminActionProblem, describeSalonAccess, extendedTrialEnd,
   isFounderSalon, isGroomigoOperator, salonDetailsProblem,
+  SALON_PAGE_SIZES, SALON_SORTS, filterSalons, pageOf, sortSalons,
 } from "@shared/groomigoAdmin";
 import { formatAbn, normaliseAbn, onboardingProgress } from "@shared/salonOnboarding";
 import { summariseDashboard, type DashboardPayment } from "@shared/groomigoDashboard";
@@ -52,7 +53,49 @@ async function countBySalon(db: any, table: any, where?: any): Promise<Map<numbe
   return new Map(rows.map((r: { tenantId: number; n: number }) => [Number(r.tenantId), Number(r.n)]));
 }
 
-/** Every salon with its access, owner and usage: the list and the dashboard both read it. */
+/**
+ * How much each salon uses Groomigo, for the list and the dashboard.
+ * Four grouped counts over the busiest tables, so they are cached for
+ * five minutes rather than run on every page view: with 1000+ salons
+ * (Andy, 07/12/2026) that is millions of rows per look. A salon's own
+ * page counts its figures fresh.
+ */
+type Usage = { clients: number; pets: number; bookingsLast30Days: number; staff: number };
+const USAGE_TTL_MS = 5 * 60 * 1000;
+let usageCache: { at: number; bySalon: Map<number, Usage> } | null = null;
+
+async function usageBySalon(db: any): Promise<Map<number, Usage>> {
+  if (usageCache && Date.now() - usageCache.at < USAGE_TTL_MS) return usageCache.bySalon;
+  const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  const [clientCounts, petCounts, bookingCounts, staffCounts] = await Promise.all([
+    countBySalon(db, clients),
+    countBySalon(db, pets),
+    countBySalon(db, appointments, gte(appointments.scheduledStart, since)),
+    countBySalon(db, staff),
+  ]);
+  const bySalon = new Map<number, Usage>();
+  const ids = new Set<number>([...clientCounts.keys(), ...petCounts.keys(), ...bookingCounts.keys(), ...staffCounts.keys()]);
+  for (const id of ids) {
+    bySalon.set(id, {
+      clients: clientCounts.get(id) ?? 0, pets: petCounts.get(id) ?? 0,
+      bookingsLast30Days: bookingCounts.get(id) ?? 0, staff: staffCounts.get(id) ?? 0,
+    });
+  }
+  usageCache = { at: Date.now(), bySalon };
+  return bySalon;
+}
+
+/** Forget the cached usage, after a salon is deleted. */
+function forgetUsage() { usageCache = null; }
+
+const NO_USAGE: Usage = { clients: 0, pets: 0, bookingsLast30Days: 0, staff: 0 };
+
+/**
+ * Every salon with its access, owner and usage: the list and the dashboard
+ * both read it. One row per salon from `tenants` plus one per owner; at
+ * thousands of salons that is still a small read, and it is what lets the
+ * list sort by state and usage, which are worked out here, not stored.
+ */
 async function loadSalons(db: any) {
   const rows = await db.select({
     id: tenants.id, name: tenants.name, slug: tenants.slug, email: tenants.email, phone: tenants.phone, address: tenants.address,
@@ -64,12 +107,8 @@ async function loadSalons(db: any) {
     platformStripeSubscriptionId: tenants.platformStripeSubscriptionId,
   }).from(tenants);
 
-  const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-  const [clientCounts, petCounts, bookingCounts, staffCounts, owners] = await Promise.all([
-    countBySalon(db, clients),
-    countBySalon(db, pets),
-    countBySalon(db, appointments, gte(appointments.scheduledStart, since)),
-    countBySalon(db, staff),
+  const [usage, owners] = await Promise.all([
+    usageBySalon(db),
     db.select({ tenantId: staff.tenantId, name: staff.name, email: staff.email }).from(staff).where(eq(staff.role, "owner")),
   ]);
   const ownerBySalon = new Map<number, { name: string; email: string | null }>();
@@ -85,11 +124,8 @@ async function loadSalons(db: any) {
       founder: isFounderSalon(t),
       setup: onboardingProgress(t),
       owner: ownerBySalon.get(t.id) ?? null,
-      counts: {
-        clients: clientCounts.get(t.id) ?? 0, pets: petCounts.get(t.id) ?? 0,
-        bookingsLast30Days: bookingCounts.get(t.id) ?? 0, staff: staffCounts.get(t.id) ?? 0,
-      },
-    })).sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+      counts: usage.get(t.id) ?? NO_USAGE,
+    })),
   };
 }
 
@@ -97,10 +133,33 @@ export const groomigoAdminRouter = router({
   /** Whether to show the screen's link at all. Any signed-in account may ask about itself. */
   amOperator: operationalProcedure.query(({ ctx }) => ({ operator: isGroomigoOperator(ctx.user) })),
 
-  salons: protectedProcedure.query(async ({ ctx }) => {
-    requireOperator(ctx.user);
-    return loadSalons(await database());
-  }),
+  /**
+   * One page of the salon list, searched, filtered and sorted on the
+   * server, so the browser holds 25 to 100 salons however many there are.
+   * The tallies count every salon, not just the page.
+   */
+  salons: protectedProcedure
+    .input(z.object({
+      search: z.string().max(200).optional(),
+      foundersOnly: z.boolean().optional(),
+      state: z.string().max(30).optional(),
+      sort: z.enum(SALON_SORTS).default("salon"),
+      dir: z.enum(["asc", "desc"]).default("asc"),
+      page: z.number().int().min(1).default(1),
+      pageSize: z.number().int().refine((n) => (SALON_PAGE_SIZES as readonly number[]).includes(n)).default(50),
+    }))
+    .query(async ({ input, ctx }) => {
+      requireOperator(ctx.user);
+      const { salons, billingOpen } = await loadSalons(await database());
+      const tally: Record<string, number> = {};
+      for (const s of salons) tally[s.access.state] = (tally[s.access.state] ?? 0) + 1;
+      const matching = sortSalons(filterSalons(salons, input), input.sort, input.dir);
+      const { items, page, pages } = pageOf(matching, input.page, input.pageSize);
+      return {
+        billingOpen, total: salons.length, matching: matching.length, page, pages, pageSize: input.pageSize,
+        tally, founders: salons.filter((s: any) => s.founder).length, salons: items,
+      };
+    }),
 
   /** The home screen's figures (shared/groomigoDashboard.ts). */
   dashboard: protectedProcedure.query(async ({ ctx }) => {
@@ -478,6 +537,7 @@ export const groomigoAdminRouter = router({
       forgetTrialState(salon.id);
       forgetSalonLinks(salon.id);
       forgetHostTenant();
+      forgetUsage();
       // Kept after the salon is gone: Groomigo's record that it existed and who removed it.
       await db.insert(groomigoAdminEvents).values({
         tenantId: salon.id, actorUserId: ctx.user.id, action: "delete_salon",

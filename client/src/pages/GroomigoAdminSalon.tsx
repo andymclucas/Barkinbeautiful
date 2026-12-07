@@ -60,7 +60,7 @@ function SalonPage({ salonId, signedIn }: { salonId: number; signedIn: boolean }
 
   return (
     <>
-      <button type="button" onClick={() => navigate("/groomigo-admin")} className="flex items-center gap-1 text-sm text-[#b9c4c8] hover:text-white">
+      <button type="button" onClick={() => navigate("/groomigo-admin/salons")} className="flex items-center gap-1 text-sm text-[#b9c4c8] hover:text-white">
         <ArrowLeft className="h-4 w-4" /> All salons
       </button>
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -396,7 +396,7 @@ function DeleteSalon({ salonId, name, hasStripe }: { salonId: number; name: stri
     onSuccess: (r) => {
       toast.success(`${r.name} deleted: ${r.rowsDeleted.toLocaleString("en-AU")} records removed`);
       void utils.groomigoAdmin.salons.invalidate();
-      navigate("/groomigo-admin");
+      navigate("/groomigo-admin/salons");
     },
     onError: (e) => toast.error(e.message),
   });

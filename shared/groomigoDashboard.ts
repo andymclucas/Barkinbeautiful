@@ -42,6 +42,11 @@ export const ACTIVE_STATES = ["trial", "paying", "free", "past_due"] as const;
 /** The order states are listed in, most healthy first. */
 export const STATE_ORDER = ["paying", "trial", "free", "past_due", "trial_ended", "paused", "cancelled", "suspended"] as const;
 
+export type SalonSample = { count: number; salons: { id: number; name: string }[] };
+
+/** How many salons a dashboard list names before it says "and N more". */
+export const LIST_CAP = 8;
+
 export type DashboardSummary = {
   salons: {
     total: number;
@@ -73,12 +78,15 @@ export type DashboardSummary = {
     byMonth: { month: string; total: number }[];
     payingSalons: number;
   };
+  /** Soonest first; at most LIST_CAP, with the full count beside it. */
   trialsEndingSoon: { id: number; name: string; endsAt: string; daysLeft: number }[];
+  trialsEndingSoonCount: number;
+  /** Each a count and the first LIST_CAP salons: at 1000+ salons the screen shows a sample, the Salons tab the rest. */
   attention: {
-    setupNotFinished: { id: number; name: string }[];
-    importRequests: { id: number; name: string }[];
-    overdue: { id: number; name: string }[];
-    trialOver: { id: number; name: string }[];
+    setupNotFinished: SalonSample;
+    importRequests: SalonSample;
+    overdue: SalonSample;
+    trialOver: SalonSample;
   };
   usage: { clients: number; pets: number; bookingsLast30Days: number; staff: number };
   homeSalon: { clients: number; pets: number; bookingsLast30Days: number } | null;
@@ -173,13 +181,13 @@ export function summariseDashboard(
     };
   }
 
-  const trialsEndingSoon = salons
+  const endingSoon = salons
     .filter((s) => s.state === "trial" && time(s.trialEndsAt) >= nowMs && time(s.trialEndsAt) < nowMs + 7 * DAY)
     .map((s) => ({ id: s.id, name: s.name, endsAt: new Date(s.trialEndsAt!).toISOString(), // Floored, as trialDaysLeft does for the salon list, so both say the same.
       daysLeft: Math.floor((time(s.trialEndsAt) - nowMs) / DAY) }))
     .sort((a, b) => a.endsAt.localeCompare(b.endsAt));
 
-  const pick = (s: DashboardSalon) => ({ id: s.id, name: s.name });
+  const sample = (list: DashboardSalon[]): SalonSample => ({ count: list.length, salons: list.slice(0, LIST_CAP).map((s) => ({ id: s.id, name: s.name })) });
   const sum = (key: keyof DashboardSalon["counts"]) => salons.reduce((n, s) => n + (s.counts[key] ?? 0), 0);
 
   return {
@@ -204,12 +212,13 @@ export function summariseDashboard(
       trialsExtended: countAction("extend_trial") + countAction("set_trial_end"),
     },
     payments: paymentSummary,
-    trialsEndingSoon,
+    trialsEndingSoon: endingSoon.slice(0, LIST_CAP),
+    trialsEndingSoonCount: endingSoon.length,
     attention: {
-      setupNotFinished: salons.filter((s) => !s.onboardedAt).map(pick),
-      importRequests: salons.filter((s) => s.migrationPlan === "done_for_you").map(pick),
-      overdue: salons.filter((s) => s.state === "past_due").map(pick),
-      trialOver: salons.filter((s) => s.state === "trial_ended").map(pick),
+      setupNotFinished: sample(salons.filter((s) => !s.onboardedAt)),
+      importRequests: sample(salons.filter((s) => s.migrationPlan === "done_for_you")),
+      overdue: sample(salons.filter((s) => s.state === "past_due")),
+      trialOver: sample(salons.filter((s) => s.state === "trial_ended")),
     },
     usage: { clients: sum("clients"), pets: sum("pets"), bookingsLast30Days: sum("bookingsLast30Days"), staff: sum("staff") },
     homeSalon: home ? { clients: home.counts.clients, pets: home.counts.pets, bookingsLast30Days: home.counts.bookingsLast30Days } : null,
