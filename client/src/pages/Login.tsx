@@ -359,32 +359,30 @@ export default function Login() {
               ) : "Sign in"}
             </Button>
 
-            {/* Remember Me */}
+            {/* Remember Me. A real checkbox (keyboard and screen readers),
+                drawn in the theme's colours so it reads in light and dark. */}
             <label className="flex items-center gap-2.5 cursor-pointer select-none group">
-              <div
-                className="relative flex-shrink-0"
-                onClick={() => setRememberMe(v => !v)}
-              >
-                <div
-                  className="w-4 h-4 rounded border transition-all"
-                  style={{
-                    background: rememberMe ? "#1fe3df" : "#10161a",
-                    border: rememberMe ? "1px solid var(--brand-primary)" : "1px solid var(--auth-field-border)",
-                    boxShadow: "none",
-                  }}
-                >
-                  {rememberMe && (
-                    <svg className="absolute inset-0 m-auto w-2.5 h-2.5 text-white" fill="none" viewBox="0 0 12 12" stroke="currentColor" strokeWidth={2.5}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M2 6l3 3 5-5" />
-                    </svg>
-                  )}
-                </div>
-              </div>
+              <input
+                type="checkbox"
+                className="peer sr-only"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+              />
               <span
-                className="text-xs transition-colors"
-                style={{ color: rememberMe ? "#b9c4c8" : "#7e8b90" }}
-                onClick={() => setRememberMe(v => !v)}
+                aria-hidden="true"
+                className="relative h-4 w-4 flex-shrink-0 rounded border transition-all peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--ring)]"
+                style={{
+                  background: rememberMe ? "var(--brand-primary)" : "var(--gs-surface-2)",
+                  borderColor: rememberMe ? "var(--brand-primary)" : "var(--auth-field-border)",
+                }}
               >
+                {rememberMe && (
+                  <svg className="absolute inset-0 m-auto h-2.5 w-2.5" style={{ color: "var(--primary-foreground)" }} fill="none" viewBox="0 0 12 12" stroke="currentColor" strokeWidth={2.5}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M2 6l3 3 5-5" />
+                  </svg>
+                )}
+              </span>
+              <span className="text-xs transition-colors" style={{ color: rememberMe ? "var(--auth-text-body)" : "var(--auth-text-faint)" }}>
                 Remember me for 30 days
               </span>
             </label>
@@ -397,7 +395,7 @@ export default function Login() {
               onClick={() => { setForgotOpen(true); setForgotEmail(email); setForgotSent(false); }}
               className="text-xs transition-colors hover:underline"
               style={{ color: "var(--auth-text-brand-soft)" }}
-              onMouseEnter={e => (e.currentTarget.style.color = "#1fe3df")}
+              onMouseEnter={e => (e.currentTarget.style.color = "var(--auth-text-brand)")}
               onMouseLeave={e => (e.currentTarget.style.color = "var(--auth-text-brand-soft)")}
             >
               Forgot password?
@@ -460,8 +458,8 @@ export default function Login() {
               onClick={() => setForgotOpen(false)}
               className="absolute top-4 right-4 transition-colors"
               style={{ color: "var(--auth-text-faint)" }}
-              onMouseEnter={e => (e.currentTarget.style.color = "#fff")}
-              onMouseLeave={e => (e.currentTarget.style.color = "#9ca3af")}
+              onMouseEnter={e => (e.currentTarget.style.color = "var(--foreground)")}
+              onMouseLeave={e => (e.currentTarget.style.color = "var(--auth-text-faint)")}
             >
               <X className="w-4 h-4" />
             </button>
