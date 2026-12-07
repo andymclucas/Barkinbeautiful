@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, Loader2, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useLocation } from "wouter";
-import { FounderBadge, GroomigoConsoleShell, STATE_LABEL, STATE_STYLE, dateOnly } from "@/components/GroomigoConsoleShell";
+import { FounderBadge, GroomigoConsoleShell, SetupProgress, STATE_LABEL, STATE_STYLE, dateOnly } from "@/components/GroomigoConsoleShell";
 import { GroomigoDashboard } from "@/components/GroomigoDashboard";
 import { SALON_SORTS, sortSalons, type SalonSort } from "@shared/groomigoAdmin";
 
@@ -141,7 +141,7 @@ function SalonList({ signedIn }: { signedIn: boolean }) {
                 <div className="mt-1 text-xs text-muted-foreground">
                   {s.counts.clients} clients · {s.counts.pets} pets · {s.counts.bookingsLast30Days} bookings in 30 days · joined {dateOnly(s.createdAt)}
                 </div>
-                {!s.onboardedAt && s.id !== 1 && <div className="mt-1 text-xs text-amber-300">Setup steps not finished</div>}
+                {s.id !== 1 && <SetupProgress setup={s.setup} />}
                 {s.migrationPlan === "done_for_you" && <div className="mt-1 text-xs text-violet-300">Asked us to import from {s.migrationSource ?? "another system"}</div>}
               </button>
             ))}
@@ -170,7 +170,7 @@ function SalonList({ signedIn }: { signedIn: boolean }) {
                     <td className="p-3">
                       <div className="flex flex-wrap items-center gap-2 font-medium">{s.name}{s.founder && <FounderBadge />}</div>
                       <div className="text-xs text-muted-foreground">{s.slug}{s.abn ? ` · ABN ${s.abn}` : ""}</div>
-                      {!s.onboardedAt && s.id !== 1 && <div className="text-xs text-amber-300">Setup steps not finished</div>}
+                      {s.id !== 1 && <SetupProgress setup={s.setup} />}
                       {s.migrationPlan === "done_for_you" && <div className="text-xs text-violet-300">Asked us to import from {s.migrationSource ?? "another system"}</div>}
                     </td>
                     <td className="p-3 text-xs">

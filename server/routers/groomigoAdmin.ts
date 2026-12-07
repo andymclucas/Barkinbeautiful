@@ -20,7 +20,7 @@ import {
   ADMIN_ACTIONS, CANCELLED_REASON, PAUSED_REASON, PLANS, adminActionProblem, describeSalonAccess, extendedTrialEnd,
   isFounderSalon, isGroomigoOperator, salonDetailsProblem,
 } from "@shared/groomigoAdmin";
-import { formatAbn, normaliseAbn } from "@shared/salonOnboarding";
+import { formatAbn, normaliseAbn, onboardingProgress } from "@shared/salonOnboarding";
 import { summariseDashboard, type DashboardPayment } from "@shared/groomigoDashboard";
 import {
   generateTempPassword, loginEmailProblem, loginPasswordProblem, loginRoleForStaffRole, salonDeletionProblem,
@@ -55,7 +55,7 @@ async function countBySalon(db: any, table: any, where?: any): Promise<Map<numbe
 /** Every salon with its access, owner and usage: the list and the dashboard both read it. */
 async function loadSalons(db: any) {
   const rows = await db.select({
-    id: tenants.id, name: tenants.name, slug: tenants.slug, email: tenants.email, phone: tenants.phone,
+    id: tenants.id, name: tenants.name, slug: tenants.slug, email: tenants.email, phone: tenants.phone, address: tenants.address,
     abn: tenants.abn, legalName: tenants.legalName, createdAt: tenants.createdAt, onboardedAt: tenants.onboardedAt,
     subscriptionPlan: tenants.subscriptionPlan, subscriptionStatus: tenants.subscriptionStatus,
     billingExempt: tenants.billingExempt, trialEndsAt: tenants.trialEndsAt,
@@ -83,6 +83,7 @@ async function loadSalons(db: any) {
       billingExempt: Boolean(t.billingExempt),
       access: describeSalonAccess(t, billingOpen),
       founder: isFounderSalon(t),
+      setup: onboardingProgress(t),
       owner: ownerBySalon.get(t.id) ?? null,
       counts: {
         clients: clientCounts.get(t.id) ?? 0, pets: petCounts.get(t.id) ?? 0,
@@ -281,6 +282,7 @@ export const groomigoAdminRouter = router({
       },
       access: describeSalonAccess(t, billingOpen),
       founder: isFounderSalon(t),
+      setup: onboardingProgress(t),
       owner: ownerRow ? { name: ownerRow.name, mobile: t.ownerMobile ?? ownerRow.phone ?? "", contactEmail: ownerRow.email, loginEmail: ownerLoginEmail } : null,
       team: team.map((m: any) => ({
         id: m.id, name: m.name, role: m.role, email: m.email, active: m.isActive !== false,
