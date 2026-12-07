@@ -93,3 +93,29 @@ describe("Founder Salons", () => {
     expect(isFounderSalon({ id: 1, createdAt: "2026-08-03T00:00:00Z" })).toBe(false);
   });
 });
+
+describe("sorting the salon list", () => {
+  const s = (name: string, owner: string | null, state: string, clients: number, createdAt: string) =>
+    ({ name, owner: owner ? { name: owner } : null, access: { state }, counts: { clients }, createdAt });
+  const list = [
+    s("zest Grooming", "Amy Lee", "paying", 40, "2026-11-01"),
+    s("Barkin' Beautiful", "Lauren Romari", "home", 10000, "2026-08-03"),
+    s("Alpha Paws", null, "suspended", 5, "2026-12-01"),
+  ];
+  it("sorts by salon name alphabetically, ignoring case, and reverses", async () => {
+    const { sortSalons } = await import("./groomigoAdmin");
+    expect(sortSalons(list, "salon", "asc").map((x) => x.name)).toEqual(["Alpha Paws", "Barkin' Beautiful", "zest Grooming"]);
+    expect(sortSalons(list, "salon", "desc").map((x) => x.name)).toEqual(["zest Grooming", "Barkin' Beautiful", "Alpha Paws"]);
+  });
+  it("sorts by owner name with a missing owner last, either way", async () => {
+    const { sortSalons } = await import("./groomigoAdmin");
+    expect(sortSalons(list, "owner", "asc").map((x) => x.owner?.name ?? "-")).toEqual(["Amy Lee", "Lauren Romari", "-"]);
+    expect(sortSalons(list, "owner", "desc").map((x) => x.owner?.name ?? "-")).toEqual(["Lauren Romari", "Amy Lee", "-"]);
+  });
+  it("puts trouble first by subscription, and sorts by clients and sign-up date", async () => {
+    const { sortSalons } = await import("./groomigoAdmin");
+    expect(sortSalons(list, "subscription", "asc")[0].name).toBe("Alpha Paws");
+    expect(sortSalons(list, "usage", "desc")[0].name).toBe("Barkin' Beautiful");
+    expect(sortSalons(list, "signedUp", "desc")[0].name).toBe("Alpha Paws");
+  });
+});
