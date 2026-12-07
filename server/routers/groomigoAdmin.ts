@@ -22,6 +22,15 @@ import {
 } from "@shared/groomigoAdmin";
 import { formatAbn, normaliseAbn } from "@shared/salonOnboarding";
 import {
+  generateTempPassword, loginEmailProblem, loginPasswordProblem, loginRoleForStaffRole, salonDeletionProblem,
+} from "@shared/groomigoAdmin";
+import bcrypt from "bcryptjs";
+import { nanoid } from "nanoid";
+import { randomBytes } from "node:crypto";
+import { deleteSalonEverywhere } from "../salonDeletion";
+import { forgetSalonLinks } from "../salonLinks";
+import { forgetHostTenant } from "../hostTenant";
+import {
   cancelSalonSubscriptionAtPeriodEnd, groomigoStripeConfigured, listSalonPayments, pauseSalonSubscription, resumeSalonSubscription,
 } from "../groomigoAdminStripe";
 
@@ -195,7 +204,9 @@ export const groomigoAdminRouter = router({
     if (!t) throw new TRPCError({ code: "NOT_FOUND", message: "Salon not found" });
     const team = await db.select({
       id: staff.id, name: staff.name, role: staff.role, email: staff.email, phone: staff.phone, userId: staff.userId,
-    }).from(staff).where(eq(staff.tenantId, input.salonId));
+      isActive: staff.isActive,
+      loginEmail: users.email, loginRole: users.role, lastSignedIn: users.lastSignedIn, hasPassword: sql<number>`(${users.passwordHash} IS NOT NULL)`,
+    }).from(staff).leftJoin(users, eq(users.id, staff.userId)).where(eq(staff.tenantId, input.salonId));
     const ownerRow = team.find((m: { role: string }) => m.role === "owner") ?? null;
     let ownerLoginEmail: string | null = null;
     if (ownerRow?.userId) {
@@ -224,7 +235,12 @@ export const groomigoAdminRouter = router({
       access: describeSalonAccess(t, billingOpen),
       founder: isFounderSalon(t),
       owner: ownerRow ? { name: ownerRow.name, mobile: t.ownerMobile ?? ownerRow.phone ?? "", contactEmail: ownerRow.email, loginEmail: ownerLoginEmail } : null,
-      team: team.map((m: any) => ({ id: m.id, name: m.name, role: m.role, email: m.email })),
+      team: team.map((m: any) => ({
+        id: m.id, name: m.name, role: m.role, email: m.email, active: m.isActive !== false,
+        login: m.userId && m.loginEmail !== null
+          ? { email: m.loginEmail, role: m.loginRole, lastSignedIn: m.lastSignedIn, hasPassword: Boolean(Number(m.hasPassword)) }
+          : null,
+      })),
       counts: {
         clients: clientCounts.get(input.salonId) ?? 0, pets: petCounts.get(input.salonId) ?? 0,
         bookingsLast30Days: bookingCounts.get(input.salonId) ?? 0,
@@ -306,5 +322,113 @@ export const groomigoAdminRouter = router({
       payments: payments.map((p) => ({ ...p, salon: p.customerId ? byCustomer.get(p.customerId) ?? null : null })),
     };
   }),
-});
 
+  /**
+   * Give a team member a temporary password, for a login that forgot its
+   * own or got locked out. Returned ONCE, to show the operator; only the
+   * hash is stored. Any reset link they had is cancelled.
+   */
+  setTempPassword: protectedProcedure
+    .input(z.object({ salonId: z.number().int().positive(), staffId: z.number().int().positive() }))
+    .mutation(async ({ input, ctx }) => {
+      requireOperator(ctx.user);
+      const db = await database();
+      const [member] = await db.select({ id: staff.id, name: staff.name, userId: staff.userId }).from(staff)
+        .where(and(eq(staff.id, input.staffId), eq(staff.tenantId, input.salonId))).limit(1);
+      if (!member) throw new TRPCError({ code: "NOT_FOUND", message: "That team member isn't in this salon." });
+      if (!member.userId) throw new TRPCError({ code: "BAD_REQUEST", message: `${member.name} has no login yet. Set one up first.` });
+      const [login] = await db.select({ id: users.id, email: users.email }).from(users).where(eq(users.id, member.userId)).limit(1);
+      if (!login) throw new TRPCError({ code: "BAD_REQUEST", message: `${member.name} has no login yet. Set one up first.` });
+      const problem = loginPasswordProblem(login);
+      if (problem) throw new TRPCError({ code: "FORBIDDEN", message: problem });
+
+      const password = generateTempPassword((n) => randomBytes(n));
+      await db.update(users).set({
+        passwordHash: await bcrypt.hash(password, 12), loginMethod: "password",
+        passwordResetTokenHash: null, passwordResetExpiresAt: null,
+      }).where(eq(users.id, login.id));
+      await db.insert(groomigoAdminEvents).values({
+        tenantId: input.salonId, actorUserId: ctx.user.id, action: "temp_password",
+        detail: `Temporary password set for ${member.name} (${login.email})`,
+      });
+      console.log(`[groomigoAdmin] ${ctx.user.email} set a temporary password for user ${login.id} in salon ${input.salonId}`);
+      return { email: login.email, password };
+    }),
+
+  /**
+   * Set up a login for a team member who has none: their sign-in email
+   * and a temporary password, shown once. Owners and groomers get the
+   * full app, everyone else the staff view (loginRoleForStaffRole).
+   */
+  createLogin: protectedProcedure
+    .input(z.object({ salonId: z.number().int().positive(), staffId: z.number().int().positive(), email: z.string().max(320) }))
+    .mutation(async ({ input, ctx }) => {
+      requireOperator(ctx.user);
+      const emailProblem = loginEmailProblem(input.email);
+      if (emailProblem) throw new TRPCError({ code: "BAD_REQUEST", message: emailProblem });
+      const email = input.email.trim().toLowerCase();
+      const db = await database();
+      const [member] = await db.select({ id: staff.id, name: staff.name, role: staff.role, userId: staff.userId }).from(staff)
+        .where(and(eq(staff.id, input.staffId), eq(staff.tenantId, input.salonId))).limit(1);
+      if (!member) throw new TRPCError({ code: "NOT_FOUND", message: "That team member isn't in this salon." });
+      if (member.userId) {
+        const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.id, member.userId)).limit(1);
+        if (existing) throw new TRPCError({ code: "CONFLICT", message: `${member.name} already has a login. Give them a temporary password instead.` });
+      }
+      const [taken] = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
+      if (taken) throw new TRPCError({ code: "CONFLICT", message: "Another Groomigo login already uses that email." });
+      const pwProblem = loginPasswordProblem({ email });
+      if (pwProblem) throw new TRPCError({ code: "FORBIDDEN", message: pwProblem });
+
+      const password = generateTempPassword((n) => randomBytes(n));
+      const [result] = await db.insert(users).values({
+        openId: `staff_${nanoid(20)}`, tenantId: input.salonId, name: member.name, email,
+        loginMethod: "password", passwordHash: await bcrypt.hash(password, 12), role: loginRoleForStaffRole(member.role),
+      });
+      const userId = Number((result as { insertId?: number } | undefined)?.insertId ?? 0);
+      if (!userId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Could not create the login." });
+      await db.update(staff).set({ userId, email, portalStatus: "approved" }).where(eq(staff.id, member.id));
+      await db.insert(groomigoAdminEvents).values({
+        tenantId: input.salonId, actorUserId: ctx.user.id, action: "create_login",
+        detail: `Login set up for ${member.name} (${email})`,
+      });
+      console.log(`[groomigoAdmin] ${ctx.user.email} set up login ${userId} for staff ${member.id} in salon ${input.salonId}`);
+      return { email, password };
+    }),
+
+  /**
+   * Delete a salon and everything it owns, for good (server/salonDeletion.ts).
+   * The operator types the salon's name to confirm.
+   */
+  deleteSalon: protectedProcedure
+    .input(z.object({ salonId: z.number().int().positive(), confirmName: z.string().max(200) }))
+    .mutation(async ({ input, ctx }) => {
+      requireOperator(ctx.user);
+      const db = await database();
+      const [salon] = await db.select({
+        id: tenants.id, name: tenants.name, slug: tenants.slug,
+        stripeSubscriptionId: tenants.platformStripeSubscriptionId, subscriptionStatus: tenants.subscriptionStatus,
+      }).from(tenants).where(eq(tenants.id, input.salonId)).limit(1);
+      if (!salon) throw new TRPCError({ code: "NOT_FOUND", message: "Salon not found" });
+      const problem = salonDeletionProblem(salon, input.confirmName);
+      if (problem) throw new TRPCError({ code: "BAD_REQUEST", message: problem });
+
+      let result;
+      try {
+        result = await deleteSalonEverywhere(db, salon.id);
+      } catch (error) {
+        console.error(`[groomigoAdmin] deleting salon ${salon.id} failed; nothing was deleted`, error);
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "The salon couldn't be deleted, and nothing was removed. The server log has the reason." });
+      }
+      forgetTrialState(salon.id);
+      forgetSalonLinks(salon.id);
+      forgetHostTenant();
+      // Kept after the salon is gone: Groomigo's record that it existed and who removed it.
+      await db.insert(groomigoAdminEvents).values({
+        tenantId: salon.id, actorUserId: ctx.user.id, action: "delete_salon",
+        detail: `Deleted ${salon.name} (${salon.slug}): ${result.rowsDeleted} rows, ${result.loginsDeleted} logins removed, ${result.loginsKept} kept`,
+      });
+      console.log(`[groomigoAdmin] ${ctx.user.email} DELETED salon ${salon.id} (${salon.name})`, JSON.stringify(result));
+      return { name: salon.name, ...result };
+    }),
+});

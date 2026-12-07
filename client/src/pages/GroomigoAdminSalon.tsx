@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useLocation, useParams } from "wouter";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, Copy, KeyRound, Loader2, Trash2, UserPlus } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { trpc } from "@/lib/trpc";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -60,9 +61,6 @@ function SalonPage({ salonId, signedIn }: { salonId: number; signedIn: boolean }
         <div>
           <h1 className="text-[clamp(26px,3.6vw,36px)]">{salon.name}</h1>
           {founder && <div className="mt-2"><FounderBadge /></div>}
-          <p className="mt-1 text-sm text-muted-foreground">
-            {salon.slug} · signed up {dateOnly(salon.createdAt)} · {counts.clients} clients · {counts.pets} pets · {counts.bookingsLast30Days} bookings in 30 days
-          </p>
         </div>
         <div className="text-right">
           <Badge variant="secondary" className={STATE_STYLE[access.state]}>{STATE_LABEL[access.state]}</Badge>
@@ -71,9 +69,28 @@ function SalonPage({ salonId, signedIn }: { salonId: number; signedIn: boolean }
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
-        <DetailsForm salonId={salonId} salon={salon} owner={owner} onSaved={refresh} />
+        <div className="space-y-5">
+          <DetailsForm salonId={salonId} salon={salon} owner={owner} onSaved={refresh} />
+          <TeamAccess salonId={salonId} team={team} onChanged={refresh} />
+          {!home && <DeleteSalon salonId={salonId} name={salon.name} hasStripe={Boolean(salon.stripeSubscriptionId) && salon.subscriptionStatus !== "cancelled"} />}
+        </div>
 
         <div className="space-y-5">
+          <section className={card}>
+            <h2 className="mb-3 text-lg">At a glance</h2>
+            <div className="grid grid-cols-2 gap-3">
+              <Stat label="Clients" value={counts.clients.toLocaleString("en-AU")} />
+              <Stat label="Pets" value={counts.pets.toLocaleString("en-AU")} />
+              <Stat label="Bookings, last 30 days" value={counts.bookingsLast30Days.toLocaleString("en-AU")} />
+              <Stat label="Team" value={String(team.length)} />
+            </div>
+            <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+              <dt className="text-muted-foreground">Signed up</dt><dd>{dateOnly(salon.createdAt)}</dd>
+              <dt className="text-muted-foreground">Link name</dt><dd className="font-mono text-xs leading-5">{salon.slug}</dd>
+              <dt className="text-muted-foreground">Setup steps</dt><dd>{home || salon.onboardedAt ? "Finished" : <span className="text-amber-300">Not finished</span>}</dd>
+            </dl>
+          </section>
+
           <section className={card}>
             <h2 className="mb-3 text-lg">Plan</h2>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
@@ -139,13 +156,6 @@ function SalonPage({ salonId, signedIn }: { salonId: number; signedIn: boolean }
                   ))}
                 </ul>
               )}
-          </section>
-
-          <section className={card}>
-            <h2 className="mb-3 text-lg">Team</h2>
-            <ul className="space-y-1 text-sm">
-              {team.map((m) => <li key={m.id}>{m.name} <span className="capitalize text-muted-foreground">· {m.role}</span></li>)}
-            </ul>
           </section>
 
           <section className={card}>
@@ -239,5 +249,166 @@ function DetailsForm({ salonId, salon, owner, onSaved }: {
         {problem && <span className="text-xs text-amber-300">{problem}</span>}
       </div>
     </form>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl border border-[#1c2529] bg-[#10161a] px-3 py-2.5">
+      <div className="text-xl font-semibold">{value}</div>
+      <div className="text-[11px] text-muted-foreground">{label}</div>
+    </div>
+  );
+}
+
+type TeamMember = {
+  id: number; name: string; role: string; email: string | null; active: boolean;
+  login: { email: string | null; role: string; lastSignedIn: string | Date | null; hasPassword: boolean } | null;
+};
+
+/**
+ * Who can sign in, and the two things an operator does for them. Andy,
+ * 07/12/2026: "being able to set up their access & change their password
+ * for a temp one if they get locked out or forget it."
+ */
+function TeamAccess({ salonId, team, onChanged }: { salonId: number; team: TeamMember[]; onChanged: () => void }) {
+  const [shown, setShown] = useState<{ name: string; email: string; password: string; created: boolean } | null>(null);
+  const [settingUp, setSettingUp] = useState<TeamMember | null>(null);
+  const [email, setEmail] = useState("");
+  const temp = trpc.groomigoAdmin.setTempPassword.useMutation({ onError: (e) => toast.error(e.message) });
+  const create = trpc.groomigoAdmin.createLogin.useMutation({ onError: (e) => toast.error(e.message) });
+  const sorted = [...team].sort((a, b) => Number(b.role === "owner") - Number(a.role === "owner") || a.name.localeCompare(b.name));
+
+  return (
+    <section className={card}>
+      <h2 className="text-lg">Team &amp; access</h2>
+      <p className="mb-4 mt-1 text-xs text-muted-foreground">
+        Set up a login for someone who has none, or give a temporary password to someone locked out. The password shows once; read it to them, and they change it in Settings.
+      </p>
+      <ul className="divide-y divide-[#1c2529]">
+        {sorted.map((m) => (
+          <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+            <div className="min-w-0">
+              <div className="text-sm font-medium">
+                {m.name} <span className="font-normal capitalize text-muted-foreground">· {m.role}</span>
+                {!m.active && <span className="ml-2 text-xs text-muted-foreground">(inactive)</span>}
+              </div>
+              <div className="truncate text-xs text-muted-foreground">
+                {m.login
+                  ? <>{m.login.email} · {m.login.role === "staff" ? "staff view" : "full app"} · last in {m.login.lastSignedIn ? dateOnly(m.login.lastSignedIn) : "never"}</>
+                  : <span className="text-amber-300">No login</span>}
+              </div>
+            </div>
+            {m.login ? (
+              <Button size="sm" variant="outline" disabled={temp.isPending}
+                onClick={() => {
+                  if (!window.confirm(`Give ${m.name} a new temporary password? Their current password stops working.`)) return;
+                  temp.mutate({ salonId, staffId: m.id }, {
+                    onSuccess: (r) => { setShown({ name: m.name, email: r.email ?? "", password: r.password, created: false }); onChanged(); },
+                  });
+                }}>
+                <KeyRound className="mr-1.5 h-3.5 w-3.5" /> Temporary password
+              </Button>
+            ) : (
+              <Button size="sm" variant="outline" onClick={() => { setSettingUp(m); setEmail(m.email ?? ""); }}>
+                <UserPlus className="mr-1.5 h-3.5 w-3.5" /> Set up login
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+
+      <Dialog open={Boolean(settingUp)} onOpenChange={(o) => { if (!o) setSettingUp(null); }}>
+        <DialogContent className="groomigo-site">
+          <DialogHeader>
+            <DialogTitle>Set up a login for {settingUp?.name}</DialogTitle>
+            <DialogDescription>
+              They sign in with this email and a temporary password you'll see next.
+              {settingUp && ` As a ${settingUp.role}, they get ${settingUp.role === "owner" || settingUp.role === "groomer" ? "the full app" : "the staff view"}.`}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1">
+            <Label htmlFor="login-email" className="text-xs text-muted-foreground">Sign-in email</Label>
+            <Input id="login-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setSettingUp(null)}>Cancel</Button>
+            <Button disabled={!email.trim() || create.isPending}
+              onClick={() => settingUp && create.mutate({ salonId, staffId: settingUp.id, email }, {
+                onSuccess: (r) => { setShown({ name: settingUp.name, email: r.email, password: r.password, created: true }); setSettingUp(null); onChanged(); },
+              })}>
+              {create.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Create login
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(shown)} onOpenChange={(o) => { if (!o) setShown(null); }}>
+        <DialogContent className="groomigo-site">
+          <DialogHeader>
+            <DialogTitle>{shown?.created ? `Login ready for ${shown?.name}` : `New password for ${shown?.name}`}</DialogTitle>
+            <DialogDescription>This is the only time it's shown. Give it to them, then they change it in Settings.</DialogDescription>
+          </DialogHeader>
+          <dl className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 text-sm">
+            <dt className="text-muted-foreground">Email</dt><dd>{shown?.email}</dd>
+            <dt className="text-muted-foreground">Password</dt>
+            <dd className="flex items-center gap-2">
+              <code className="rounded-md bg-[#10161a] px-2.5 py-1 font-mono text-base tracking-wide text-[#5cedea]">{shown?.password}</code>
+              <Button size="sm" variant="ghost" aria-label="Copy password"
+                onClick={() => { void navigator.clipboard?.writeText(shown?.password ?? "").then(() => toast.success("Copied"), () => toast.error("Couldn't copy")); }}>
+                <Copy className="h-3.5 w-3.5" />
+              </Button>
+            </dd>
+          </dl>
+          <DialogFooter><Button onClick={() => setShown(null)}>Done</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </section>
+  );
+}
+
+/** Andy, 07/12/2026: "Add in feature to delete salons". For good: typed name to confirm. */
+function DeleteSalon({ salonId, name, hasStripe }: { salonId: number; name: string; hasStripe: boolean }) {
+  const [, navigate] = useLocation();
+  const utils = trpc.useUtils();
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const del = trpc.groomigoAdmin.deleteSalon.useMutation({
+    onSuccess: (r) => {
+      toast.success(`${r.name} deleted: ${r.rowsDeleted.toLocaleString("en-AU")} records removed`);
+      void utils.groomigoAdmin.salons.invalidate();
+      navigate("/groomigo-admin");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const matches = typed.trim().toLowerCase() === name.trim().toLowerCase();
+  return (
+    <section className={`${card} border-red-500/30`}>
+      <h2 className="text-lg text-red-300">Delete salon</h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Removes {name} and everything in it: clients, pets, bookings, invoices, team and logins. It can't be undone.
+      </p>
+      {hasStripe && <p className="mt-2 text-xs text-amber-300">This salon still has a Stripe subscription. Cancel it in the Plan section first.</p>}
+      <Button size="sm" variant="outline" className="mt-4 border-red-500/40 text-red-300 hover:bg-red-500/10" disabled={hasStripe}
+        onClick={() => { setTyped(""); setOpen(true); }}>
+        <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Delete salon…
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="groomigo-site">
+          <DialogHeader>
+            <DialogTitle>Delete {name} for good?</DialogTitle>
+            <DialogDescription>Every record in this salon is removed and cannot be brought back. Type the salon's name to confirm.</DialogDescription>
+          </DialogHeader>
+          <Input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={name} autoFocus aria-label="Salon name" />
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setOpen(false)}>Keep it</Button>
+            <Button className="bg-red-600 text-white hover:bg-red-700" disabled={!matches || del.isPending}
+              onClick={() => del.mutate({ salonId, confirmName: typed })}>
+              {del.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Delete for good
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </section>
   );
 }

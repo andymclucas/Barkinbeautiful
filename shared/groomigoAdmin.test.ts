@@ -119,3 +119,61 @@ describe("sorting the salon list", () => {
     expect(sortSalons(list, "signedUp", "desc")[0].name).toBe("Alpha Paws");
   });
 });
+
+describe("deleting a salon", () => {
+  const salon = { id: 7, name: "Test Salon", stripeSubscriptionId: null, subscriptionStatus: "trialing" };
+  it("needs the salon's name typed, ignoring case and spaces", async () => {
+    const { salonDeletionProblem } = await import("./groomigoAdmin");
+    expect(salonDeletionProblem(salon, "")).toMatch(/Type the salon's name/);
+    expect(salonDeletionProblem(salon, "Test")).toMatch(/Type the salon's name/);
+    expect(salonDeletionProblem(salon, "  test salon ")).toBeNull();
+  });
+  it("never deletes Barkin' Beautiful, even with the name typed", async () => {
+    const { salonDeletionProblem } = await import("./groomigoAdmin");
+    expect(salonDeletionProblem({ ...salon, id: 1, name: "Barkin Beautiful" }, "Barkin Beautiful")).toMatch(/cannot be deleted/);
+  });
+  it("refuses while a Stripe subscription is still live", async () => {
+    const { salonDeletionProblem } = await import("./groomigoAdmin");
+    expect(salonDeletionProblem({ ...salon, stripeSubscriptionId: "sub_1", subscriptionStatus: "active" }, "Test Salon")).toMatch(/Cancel it first/);
+    expect(salonDeletionProblem({ ...salon, stripeSubscriptionId: "sub_1", subscriptionStatus: "cancelled" }, "Test Salon")).toBeNull();
+  });
+});
+
+describe("logins and temporary passwords", () => {
+  it("gives owners and groomers the full app, everyone else the staff view", async () => {
+    const { loginRoleForStaffRole } = await import("./groomigoAdmin");
+    expect(loginRoleForStaffRole("owner")).toBe("admin");
+    expect(loginRoleForStaffRole("groomer")).toBe("admin");
+    expect(loginRoleForStaffRole("bather")).toBe("staff");
+    expect(loginRoleForStaffRole("receptionist")).toBe("staff");
+    expect(loginRoleForStaffRole("manager")).toBe("staff");
+  });
+  it("makes a 4-4-4 password with no look-alike characters", async () => {
+    const { generateTempPassword } = await import("./groomigoAdmin");
+    const { randomBytes } = await import("node:crypto");
+    for (let i = 0; i < 200; i++) {
+      const p = generateTempPassword((n) => randomBytes(n));
+      expect(p).toMatch(/^[a-zA-Z2-9]{4}-[a-zA-Z2-9]{4}-[a-zA-Z2-9]{4}$/);
+      expect(p).not.toMatch(/[01OolI]/);
+    }
+  });
+  it("skips bytes that would bias the alphabet", async () => {
+    const { generateTempPassword } = await import("./groomigoAdmin");
+    // 224 and above are thrown away; 0 maps to the first letter.
+    let calls = 0;
+    const p = generateTempPassword((n) => { calls++; return new Uint8Array(n).fill(calls === 1 ? 250 : 0); });
+    expect(p).toBe("aaaa-aaaa-aaaa");
+    expect(calls).toBe(2);
+  });
+  it("won't reset Groomigo's own admin login, whatever its role", async () => {
+    const { loginPasswordProblem } = await import("./groomigoAdmin");
+    expect(loginPasswordProblem({ email: "Mclucas.Andy@gmail.com" })).toMatch(/can't be reset/);
+    expect(loginPasswordProblem({ email: "owner@salon.com" })).toBeNull();
+  });
+  it("checks the shape of a new login email", async () => {
+    const { loginEmailProblem } = await import("./groomigoAdmin");
+    expect(loginEmailProblem("")).toMatch(/Enter/);
+    expect(loginEmailProblem("nope")).toMatch(/doesn't look right/);
+    expect(loginEmailProblem("a@b.co")).toBeNull();
+  });
+});

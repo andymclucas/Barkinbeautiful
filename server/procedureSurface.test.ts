@@ -719,7 +719,9 @@ describe("tRPC procedure surface", () => {
     // markAsMembershipGroom, turning an imported booking into a membership
     // groom (ticket 0124). protectedProcedure: what a client is charged.
     // 497 since 06/12/2026: onlineBooking.noTimesHelp, in PUBLIC (ticket 0147).
-    expect(surface).toHaveLength(504);
+    // 507 since 07/12/2026: groomigoAdmin.setTempPassword, createLogin and
+    // deleteSalon (protectedProcedure plus the Groomigo operator check).
+    expect(surface).toHaveLength(507);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 

@@ -201,3 +201,90 @@ export function sortSalons<T extends SortableSalon>(salons: readonly T[], by: Sa
   };
   return [...salons].sort((a, b) => compare(a, b) * sign || collate(text(a.name), text(b.name)));
 }
+
+// ─── Deleting a salon ──────────────────────────────────────────────────────
+// Andy, 07/12/2026: "Add in feature to delete salons". It removes the
+// salon and every row it owns, for good (server/salonDeletion.ts), so it
+// asks for the salon's name typed out and refuses the cases where a
+// delete would cost money or the home salon.
+
+/**
+ * Why this salon cannot be deleted as asked, or null when it can.
+ * `typedName` is what the operator typed to confirm; it must match the
+ * salon's trading name, ignoring case and surrounding spaces.
+ */
+export function salonDeletionProblem(salon: {
+  id: number;
+  name: string;
+  stripeSubscriptionId: string | null | undefined;
+  subscriptionStatus: string | null | undefined;
+}, typedName: string): string | null {
+  if (salon.id === 1) return "Barkin' Beautiful is Groomigo's own salon and cannot be deleted.";
+  if (typedName.trim().toLowerCase() !== salon.name.trim().toLowerCase()) {
+    return `Type the salon's name exactly, "${salon.name}", to delete it.`;
+  }
+  // A live Stripe subscription would go on charging a salon that no longer
+  // exists, and nothing here could stop it once the row is gone.
+  if (salon.stripeSubscriptionId && salon.subscriptionStatus !== "cancelled") {
+    return "This salon still has a Stripe subscription. Cancel it first, then delete the salon.";
+  }
+  return null;
+}
+
+// ─── Logins: access and temporary passwords ───────────────────────────────
+// Andy, 07/12/2026: "being able to set up their access & change their
+// password for a temp one if they get locked out or forget it."
+
+/**
+ * The platform role a new login gets from its salon role. Owners and
+ * groomers get the full app, as the staff invitation already gives
+ * groomers (routers.ts, acceptStaffInvitation); everyone else gets the
+ * restricted staff view.
+ */
+export function loginRoleForStaffRole(staffRole: string): "admin" | "staff" {
+  return staffRole === "owner" || staffRole === "groomer" ? "admin" : "staff";
+}
+
+/** No 0/O, 1/l/I: it is read aloud or typed off a screen. */
+const TEMP_PASSWORD_ALPHABET = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/**
+ * A temporary password in three groups of four, e.g. "kq7P-xm3T-9bWe":
+ * 12 characters from a 56-letter alphabet, about 70 bits. `randomBytes`
+ * is injected so the rule is testable; the server passes crypto's.
+ */
+export function generateTempPassword(randomBytes: (n: number) => Uint8Array): string {
+  const out: string[] = [];
+  // Rejection sampling: 56 does not divide 256, so bytes of 224 and above
+  // are skipped rather than folded, which would favour the first letters.
+  while (out.length < 12) {
+    for (const b of randomBytes(24)) {
+      if (b >= 224) continue;
+      out.push(TEMP_PASSWORD_ALPHABET[b % TEMP_PASSWORD_ALPHABET.length]);
+      if (out.length === 12) break;
+    }
+  }
+  return `${out.slice(0, 4).join("")}-${out.slice(4, 8).join("")}-${out.slice(8).join("")}`;
+}
+
+/**
+ * Why this login's password cannot be set from the admin console, or null.
+ * Groomigo's own operator accounts are refused: a console that can reset
+ * the console's own login is one stolen session away from a takeover.
+ */
+export function loginPasswordProblem(target: { email: string | null | undefined }): string | null {
+  // By email alone, whatever the role: an operator's address demoted to
+  // staff is still the console's own login.
+  if (GROOMIGO_OPERATOR_EMAILS.includes((target.email ?? "").trim().toLowerCase())) {
+    return "Groomigo admin logins can't be reset from here.";
+  }
+  return null;
+}
+
+/** A login email the console may create: one address, sensibly shaped. */
+export function loginEmailProblem(email: string): string | null {
+  const e = email.trim();
+  if (!e) return "Enter the email they will sign in with.";
+  if (e.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return "That email doesn't look right.";
+  return null;
+}
