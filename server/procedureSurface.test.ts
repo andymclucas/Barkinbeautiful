@@ -492,6 +492,7 @@ const OPERATIONAL = [
   "waitlistRouter.approveClaim",
   "waitlistRouter.declineClaim",
   "waitlistRouter.join",
+  "waitlistRouter.joinNewClient",
   "waitlistRouter.listClaims",
   "waitlistRouter.listEntries",
   "waitlistRouter.matchesForSlot",
@@ -722,7 +723,9 @@ describe("tRPC procedure surface", () => {
     // 507 since 07/12/2026: groomigoAdmin.setTempPassword, createLogin and
     // deleteSalon (protectedProcedure plus the Groomigo operator check).
     // 508 since 07/12/2026: groomigoAdmin.dashboard, the console home screen.
-    expect(surface).toHaveLength(508);
+    // 509 since 08/12/2026: waitlist.joinNewClient, staff adding a caller
+    // who is not on file yet (ticket 0148).
+    expect(surface).toHaveLength(509);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 
@@ -814,7 +817,8 @@ describe("tRPC procedure surface", () => {
     // 170 since 01/12/2026: salonOnboarding.status, read on every load.
     // 171 since 07/12/2026: groomigoAdmin.amOperator, which only says
     // whether the caller is a Groomigo operator.
-    expect(OPERATIONAL).toHaveLength(171);
+    // 172 since 08/12/2026: waitlist.joinNewClient (ticket 0148).
+    expect(OPERATIONAL).toHaveLength(172);
   });
 
   it("keeps the client list and pet creation reachable by staff", () => {
