@@ -49,3 +49,34 @@ describe("extending a trial", () => {
     expect(extendedTrialEnd("2026-11-01T00:00:00Z", 7, NOW).toISOString()).toBe("2026-12-14T00:00:00.000Z");
   });
 });
+
+describe("pause, cancel and the new actions", () => {
+  it("reads a paused salon and a cancelled one apart from a plain switch-off", async () => {
+    const { describeSalonAccess: d, PAUSED_REASON, CANCELLED_REASON } = await import("./groomigoAdmin");
+    expect(d({ ...base, suspendedAt: NOW, suspendedReason: PAUSED_REASON }, false, NOW).state).toBe("paused");
+    expect(d({ ...base, suspendedAt: NOW, suspendedReason: CANCELLED_REASON, subscriptionStatus: "cancelled" }, false, NOW)).toMatchObject({ state: "cancelled", canUse: false });
+  });
+  it("needs a real date to set a trial end", () => {
+    expect(adminActionProblem(7, "set_trial_end", { date: "nonsense" })).toMatch(/Choose a date/);
+    expect(adminActionProblem(7, "set_trial_end", { date: "2026-12-31" })).toBeNull();
+    expect(adminActionProblem(1, "pause")).toMatch(/Groomigo's own salon/);
+  });
+});
+
+describe("editing a salon's details", () => {
+  const ok = {
+    tradingName: "Paws", legalName: "", abn: "", gstRegistered: false, address: "", phone: "", email: "",
+    ownerName: "Jo Harding", ownerMobile: "", ownerEmail: "jo@example.com",
+  };
+  it("lets an operator fix one field without filling in the rest", async () => {
+    const { salonDetailsProblem } = await import("./groomigoAdmin");
+    expect(salonDetailsProblem(ok)).toBeNull();
+  });
+  it("still refuses what is entered wrongly", async () => {
+    const { salonDetailsProblem } = await import("./groomigoAdmin");
+    expect(salonDetailsProblem({ ...ok, abn: "12 345 678 901" })).toMatch(/ATO check/);
+    expect(salonDetailsProblem({ ...ok, ownerEmail: "not-an-email" })).toMatch(/sign-in email/);
+    expect(salonDetailsProblem({ ...ok, ownerMobile: "07 3000 0000" })).toMatch(/mobile/);
+    expect(salonDetailsProblem({ ...ok, tradingName: " " })).toMatch(/trading name/);
+  });
+});

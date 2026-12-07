@@ -1,0 +1,95 @@
+import { useEffect, type ReactNode } from "react";
+import { useLocation } from "wouter";
+import { LogOut } from "lucide-react";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { Button } from "@/components/ui/button";
+import { GroomigoLogo } from "@/components/GroomigoLogo";
+import { usePoppins } from "@/components/GroomigoAuthShell";
+import { GROOMIGO_PLATFORM_DOMAIN, platformStaffBase } from "@shared/salonHosts";
+
+/**
+ * The frame of Groomigo's admin console: the salons list, one salon's
+ * page, and payments.
+ *
+ * Its own console, not a salon page (Andy, 07/12/2026): no salon sidebar,
+ * no Barkin' Beautiful branding, Groomigo's black-and-teal look, and only
+ * on app.groomigo.com.au. The server checks the operator on every call;
+ * this frame only decides what to draw.
+ */
+const TABS = [
+  { label: "Salons", path: "/groomigo-admin" },
+  { label: "Payments", path: "/groomigo-admin/payments" },
+];
+
+export function GroomigoConsoleShell({ title, children }: { title: string; children: (signedIn: boolean) => ReactNode }) {
+  usePoppins();
+  const { user, loading, logout } = useAuth();
+  const [location, navigate] = useLocation();
+  useEffect(() => { document.title = `${title} — Groomigo admin`; }, [title]);
+
+  // Purely Groomigo's (Andy, 07/12/2026: "it shouldn't be housed on the
+  // Barkin' Beautiful domain"). The server already redirects a direct
+  // load; this catches anything that reaches the page another way.
+  const onSalonHost = typeof window !== "undefined" && window.location.hostname.endsWith("barkinbeautiful.com.au");
+  useEffect(() => {
+    if (onSalonHost) window.location.replace(`${platformStaffBase(GROOMIGO_PLATFORM_DOMAIN)}${window.location.pathname}`);
+  }, [onSalonHost]);
+  useEffect(() => {
+    if (!loading && !user && !onSalonHost) window.location.href = "/login";
+  }, [loading, user, onSalonHost]);
+
+  const signedIn = Boolean(user) && !onSalonHost;
+  const activeTab = location.startsWith("/groomigo-admin/payments") ? TABS[1].path : TABS[0].path;
+
+  return (
+    <div className="groomigo-site min-h-dvh">
+      <header className="sticky top-0 z-20 border-b border-[#1c2529] bg-black/90 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-5">
+            <button type="button" onClick={() => navigate("/groomigo-admin")} className="flex items-center gap-3" aria-label="All salons">
+              <GroomigoLogo tone="on-dark" height={44} />
+              <span className="rounded-full border border-[#1fe3df]/40 bg-[#1fe3df]/10 px-2.5 py-0.5 text-xs font-semibold text-[#5cedea]">Admin</span>
+            </button>
+            <nav className="flex gap-1">
+              {TABS.map((t) => (
+                <button
+                  key={t.path}
+                  type="button"
+                  onClick={() => navigate(t.path)}
+                  className={`rounded-lg px-3 py-1.5 text-sm transition-colors ${activeTab === t.path ? "bg-[#1fe3df]/15 text-[#5cedea]" : "text-[#b9c4c8] hover:text-white"}`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </nav>
+          </div>
+          <div className="flex items-center gap-3 text-sm text-[#b9c4c8]">
+            <span className="hidden md:inline">{user?.email}</span>
+            <Button variant="outline" size="sm" onClick={() => logout()}><LogOut className="mr-1.5 h-4 w-4" /> Sign out</Button>
+          </div>
+        </div>
+      </header>
+      <div className="mx-auto max-w-7xl space-y-5 px-4 py-8 sm:px-6">{children(signedIn)}</div>
+    </div>
+  );
+}
+
+/** Badge tints for the console's black background. */
+export const STATE_STYLE: Record<string, string> = {
+  home: "bg-[#1fe3df]/15 text-[#5cedea]",
+  suspended: "bg-red-500/15 text-red-300",
+  paused: "bg-orange-500/15 text-orange-300",
+  free: "bg-violet-500/15 text-violet-300",
+  trial: "bg-sky-500/15 text-sky-300",
+  trial_ended: "bg-amber-500/15 text-amber-300",
+  paying: "bg-emerald-500/15 text-emerald-300",
+  past_due: "bg-amber-500/15 text-amber-300",
+  cancelled: "bg-white/10 text-[#9aa7ac]",
+};
+export const STATE_LABEL: Record<string, string> = {
+  home: "Home salon", suspended: "Switched off", paused: "Paused", free: "Free", trial: "Trial", trial_ended: "Trial over",
+  paying: "Paying", past_due: "Overdue", cancelled: "Cancelled",
+};
+
+export const dateOnly = (d: string | Date | null | undefined) =>
+  d ? new Date(d).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" }) : "—";

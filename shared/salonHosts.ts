@@ -108,7 +108,8 @@ export function groomigoPageRedirect(input: {
   const host = input.requestHost.trim().toLowerCase().replace(/:\d+$/, "");
   if (!input.salonHosts.map((h) => h.toLowerCase()).includes(host)) return null;
   const path = input.pathAndQuery.split(/[?#]/)[0].replace(/\/+$/, "") || "/";
-  if (!GROOMIGO_OWN_PAGES.includes(path)) return null;
+  // The admin console's own pages (/groomigo-admin/salon/7, /payments) go too.
+  if (!GROOMIGO_OWN_PAGES.includes(path) && !path.startsWith("/groomigo-admin/")) return null;
   return `${base}${input.pathAndQuery.startsWith("/") ? input.pathAndQuery : `/${input.pathAndQuery}`}`;
 }
 
