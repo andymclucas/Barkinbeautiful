@@ -18,7 +18,7 @@ import { forgetTrialState } from "../trialState";
 import { isPlatformBillingOpen } from "../platformStripe";
 import {
   ADMIN_ACTIONS, CANCELLED_REASON, PAUSED_REASON, PLANS, adminActionProblem, describeSalonAccess, extendedTrialEnd,
-  isGroomigoOperator, salonDetailsProblem,
+  isFounderSalon, isGroomigoOperator, salonDetailsProblem,
 } from "@shared/groomigoAdmin";
 import { formatAbn, normaliseAbn } from "@shared/salonOnboarding";
 import {
@@ -77,6 +77,7 @@ export const groomigoAdminRouter = router({
         ...t,
         billingExempt: Boolean(t.billingExempt),
         access: describeSalonAccess(t, billingOpen),
+        founder: isFounderSalon(t),
         owner: ownerBySalon.get(t.id) ?? null,
         counts: {
           clients: clientCounts.get(t.id) ?? 0, pets: petCounts.get(t.id) ?? 0,
@@ -221,6 +222,7 @@ export const groomigoAdminRouter = router({
         currentPeriodEnd: t.subscriptionCurrentPeriodEnd,
       },
       access: describeSalonAccess(t, billingOpen),
+      founder: isFounderSalon(t),
       owner: ownerRow ? { name: ownerRow.name, mobile: t.ownerMobile ?? ownerRow.phone ?? "", contactEmail: ownerRow.email, loginEmail: ownerLoginEmail } : null,
       team: team.map((m: any) => ({ id: m.id, name: m.name, role: m.role, email: m.email })),
       counts: {

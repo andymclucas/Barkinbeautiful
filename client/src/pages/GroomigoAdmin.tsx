@@ -2,10 +2,22 @@ import { trpc } from "@/lib/trpc";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { ChevronRight, Loader2, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, Loader2, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useLocation } from "wouter";
-import { GroomigoConsoleShell, STATE_LABEL, STATE_STYLE, dateOnly } from "@/components/GroomigoConsoleShell";
+import { FounderBadge, GroomigoConsoleShell, STATE_LABEL, STATE_STYLE, dateOnly } from "@/components/GroomigoConsoleShell";
+import { SALON_SORTS, sortSalons, type SalonSort } from "@shared/groomigoAdmin";
+
+const SORT_KEY = "groomigo-admin-sort";
+type SortState = { by: SalonSort; dir: "asc" | "desc" };
+/** Remembered per device only; a missing or blocked store just means the default. */
+function loadSort(): SortState {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SORT_KEY) ?? "null");
+    if (saved && SALON_SORTS.includes(saved.by) && (saved.dir === "asc" || saved.dir === "desc")) return saved;
+  } catch { /* fall through */ }
+  return { by: "signedUp", dir: "desc" };
+}
 
 /**
  * Every salon on Groomigo. Andy, 07/12/2026. Click one to open it and
@@ -19,13 +31,24 @@ function SalonList({ signedIn }: { signedIn: boolean }) {
   const [, navigate] = useLocation();
   const list = trpc.groomigoAdmin.salons.useQuery(undefined, { retry: false, enabled: signedIn });
   const [search, setSearch] = useState("");
+  const [foundersOnly, setFoundersOnly] = useState(false);
+  const [sort, setSort] = useState<SortState>(loadSort);
+  // Clicking the sorted column reverses it; another column starts A–Z (or newest first for dates and counts).
+  const sortBy = (by: SalonSort) => setSort((cur) => {
+    const next: SortState = cur.by === by ? { by, dir: cur.dir === "asc" ? "desc" : "asc" } : { by, dir: by === "signedUp" || by === "usage" ? "desc" : "asc" };
+    try { localStorage.setItem(SORT_KEY, JSON.stringify(next)); } catch { /* per-device nicety only */ }
+    return next;
+  });
 
   const salons = list.data?.salons ?? [];
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return salons;
-    return salons.filter((s: any) => [s.name, s.slug, s.owner?.name, s.owner?.email, s.email, s.abn].some((v) => (v ?? "").toLowerCase().includes(q)));
-  }, [salons, search]);
+    const matching = salons.filter((s: any) =>
+      (!foundersOnly || s.founder) &&
+      (!q || [s.name, s.slug, s.owner?.name, s.owner?.email, s.email, s.abn].some((v) => (v ?? "").toLowerCase().includes(q))));
+    return sortSalons(matching as any[], sort.by, sort.dir);
+  }, [salons, search, foundersOnly, sort]);
+  const founderCount = salons.filter((s: any) => s.founder).length;
   const tally = useMemo(() => {
     const t: Record<string, number> = {};
     for (const s of salons as any[]) t[s.access.state] = (t[s.access.state] ?? 0) + 1;
@@ -52,6 +75,14 @@ function SalonList({ signedIn }: { signedIn: boolean }) {
             {Object.entries(tally).map(([state, n]) => (
               <Badge key={state} variant="secondary" className={STATE_STYLE[state]}>{STATE_LABEL[state]} {n}</Badge>
             ))}
+            <button
+              type="button"
+              onClick={() => setFoundersOnly((v) => !v)}
+              className={`rounded-full border px-2 py-0.5 font-semibold transition-colors ${foundersOnly ? "border-amber-400 bg-amber-400/20 text-amber-200" : "border-amber-400/40 bg-amber-400/10 text-amber-300"}`}
+              title="Show only Founder Salons"
+            >
+              ★ Founders {founderCount}{foundersOnly ? " · showing only" : ""}
+            </button>
           </div>
           <div className="relative max-w-sm">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -62,11 +93,11 @@ function SalonList({ signedIn }: { signedIn: boolean }) {
             <table className="w-full text-sm">
               <thead className="bg-[#10161a] text-left text-xs text-muted-foreground">
                 <tr>
-                  <th className="p-3">Salon</th>
-                  <th className="p-3">Owner</th>
-                  <th className="p-3">Subscription</th>
-                  <th className="p-3">Using it</th>
-                  <th className="p-3">Signed up</th>
+                  <SortHeader label="Salon" by="salon" sort={sort} onSort={sortBy} />
+                  <SortHeader label="Owner" by="owner" sort={sort} onSort={sortBy} />
+                  <SortHeader label="Subscription" by="subscription" sort={sort} onSort={sortBy} />
+                  <SortHeader label="Using it" by="usage" sort={sort} onSort={sortBy} />
+                  <SortHeader label="Signed up" by="signedUp" sort={sort} onSort={sortBy} />
                   <th className="p-3" />
                 </tr>
               </thead>
@@ -78,7 +109,7 @@ function SalonList({ signedIn }: { signedIn: boolean }) {
                     className="cursor-pointer border-t border-[#1c2529] align-top transition-colors hover:bg-[#10161a]"
                   >
                     <td className="p-3">
-                      <div className="font-medium">{s.name}</div>
+                      <div className="flex flex-wrap items-center gap-2 font-medium">{s.name}{s.founder && <FounderBadge />}</div>
                       <div className="text-xs text-muted-foreground">{s.slug}{s.abn ? ` · ABN ${s.abn}` : ""}</div>
                       {!s.onboardedAt && s.id !== 1 && <div className="text-xs text-amber-300">Setup steps not finished</div>}
                       {s.migrationPlan === "done_for_you" && <div className="text-xs text-violet-300">Asked us to import from {s.migrationSource ?? "another system"}</div>}
@@ -107,5 +138,21 @@ function SalonList({ signedIn }: { signedIn: boolean }) {
         </>
       )}
     </>
+  );
+}
+
+function SortHeader({ label, by, sort, onSort }: { label: string; by: SalonSort; sort: SortState; onSort: (by: SalonSort) => void }) {
+  const active = sort.by === by;
+  const Icon = !active ? ArrowUpDown : sort.dir === "asc" ? ArrowUp : ArrowDown;
+  return (
+    <th className="p-0" aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
+      <button
+        type="button"
+        onClick={() => onSort(by)}
+        className={`flex w-full items-center gap-1 p-3 text-left transition-colors hover:text-white ${active ? "text-[#5cedea]" : ""}`}
+      >
+        {label} <Icon className={`h-3 w-3 ${active ? "" : "opacity-40"}`} />
+      </button>
+    </th>
   );
 }

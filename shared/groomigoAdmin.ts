@@ -142,3 +142,60 @@ export function salonDetailsProblem(d: SalonDetails, opts: { hasOwner?: boolean 
   if (d.ownerMobile.trim() && !isAustralianMobile(d.ownerMobile)) return "The owner's mobile should be an Australian mobile, starting 04.";
   return null;
 }
+
+/**
+ * Founder Salons: Andy, 07/12/2026, "for now, any salons that are coming
+ * on sub, will be founders. I would say this will be active until 1 July,
+ * 2027." Those salons "may be eligible for discounts or something (to be
+ * worked out later)", so this only marks them for now.
+ *
+ * Decided by when the salon signed up, so it never changes after the
+ * fact. Barkin' Beautiful is Groomigo's own salon, not a subscriber.
+ */
+export const FOUNDER_WINDOW_ENDS = "2027-07-01T00:00:00+10:00";
+
+export function isFounderSalon(salon: { id: number; createdAt: Date | string | null | undefined }): boolean {
+  if (salon.id === PLATFORM_HOME_TENANT_ID || !salon.createdAt) return false;
+  const joined = new Date(salon.createdAt).getTime();
+  return !Number.isNaN(joined) && joined < new Date(FOUNDER_WINDOW_ENDS).getTime();
+}
+
+/** How the console's salon list can be ordered (Andy, 07/12/2026: "sort alphabetically, owner name etc."). */
+export const SALON_SORTS = ["salon", "owner", "subscription", "usage", "signedUp"] as const;
+export type SalonSort = (typeof SALON_SORTS)[number];
+
+/** Subscription states in the order an operator wants to see them: trouble first. */
+const STATE_ORDER = ["suspended", "past_due", "trial_ended", "paused", "trial", "paying", "free", "cancelled", "home"];
+
+export type SortableSalon = {
+  name: string;
+  createdAt: Date | string | null;
+  owner: { name: string } | null;
+  access: { state: string };
+  counts: { clients: number };
+};
+
+/**
+ * A sorted copy of the list. Names compare without case or accents, so
+ * "barkin" sorts beside "Barkin"; ties fall back to the salon's name so
+ * the order never jumps between reloads. A missing owner sorts last.
+ */
+export function sortSalons<T extends SortableSalon>(salons: readonly T[], by: SalonSort, direction: "asc" | "desc"): T[] {
+  const text = (v: string | null | undefined) => (v ?? "").trim();
+  const collate = (a: string, b: string) => a.localeCompare(b, "en-AU", { sensitivity: "base" });
+  const sign = direction === "asc" ? 1 : -1;
+  const compare = (a: T, b: T): number => {
+    switch (by) {
+      case "salon": return collate(text(a.name), text(b.name));
+      case "owner": {
+        const ao = text(a.owner?.name), bo = text(b.owner?.name);
+        if (!ao !== !bo) return ao ? -1 * sign : 1 * sign; // no owner always last
+        return collate(ao, bo);
+      }
+      case "subscription": return STATE_ORDER.indexOf(a.access.state) - STATE_ORDER.indexOf(b.access.state);
+      case "usage": return a.counts.clients - b.counts.clients;
+      case "signedUp": return new Date(a.createdAt ?? 0).getTime() - new Date(b.createdAt ?? 0).getTime();
+    }
+  };
+  return [...salons].sort((a, b) => compare(a, b) * sign || collate(text(a.name), text(b.name)));
+}

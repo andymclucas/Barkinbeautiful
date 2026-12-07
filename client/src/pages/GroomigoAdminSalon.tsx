@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DateField } from "@/components/DateField";
-import { GroomigoConsoleShell, STATE_LABEL, STATE_STYLE, dateOnly } from "@/components/GroomigoConsoleShell";
+import { FounderBadge, GroomigoConsoleShell, STATE_LABEL, STATE_STYLE, dateOnly } from "@/components/GroomigoConsoleShell";
 import { PLANS, salonDetailsProblem, type AdminAction, type SalonDetails } from "@shared/groomigoAdmin";
 
 /**
@@ -47,7 +47,7 @@ function SalonPage({ salonId, signedIn }: { salonId: number; signedIn: boolean }
   if (q.error) return <p className="text-sm text-destructive">{q.error.message}</p>;
   if (!q.data) return <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>;
 
-  const { salon, access, owner, team, counts, events, billingOpen } = q.data;
+  const { salon, access, owner, team, counts, events, billingOpen, founder } = q.data;
   const home = salon.id === 1;
   const confirmThen = (message: string, then: () => void) => { if (window.confirm(message)) then(); };
 
@@ -59,6 +59,7 @@ function SalonPage({ salonId, signedIn }: { salonId: number; signedIn: boolean }
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-[clamp(26px,3.6vw,36px)]">{salon.name}</h1>
+          {founder && <div className="mt-2"><FounderBadge /></div>}
           <p className="mt-1 text-sm text-muted-foreground">
             {salon.slug} · signed up {dateOnly(salon.createdAt)} · {counts.clients} clients · {counts.pets} pets · {counts.bookingsLast30Days} bookings in 30 days
           </p>

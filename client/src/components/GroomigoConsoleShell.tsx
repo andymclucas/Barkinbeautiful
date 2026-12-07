@@ -93,3 +93,15 @@ export const STATE_LABEL: Record<string, string> = {
 
 export const dateOnly = (d: string | Date | null | undefined) =>
   d ? new Date(d).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" }) : "—";
+
+/** Founder Salon: signed up before 1 July 2027 (shared/groomigoAdmin.ts). */
+export function FounderBadge() {
+  return (
+    <span
+      title="Signed up before 1 July 2027"
+      className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-400/10 px-2 py-0.5 text-[11px] font-semibold text-amber-300"
+    >
+      ★ Founder Salon
+    </span>
+  );
+}
