@@ -126,3 +126,37 @@ export function migrationProblem(d: { plan: MigrationPlan | null; source: Migrat
   if (d.plan !== "none" && !d.source) return "Tell us what you are using now.";
   return null;
 }
+
+/**
+ * Where a salon got to in the setup steps, for Groomigo's admin console.
+ * Andy, 07/12/2026: "Show what steps were unfinished when setting up a
+ * subscription salon in the card of the salon."
+ *
+ * Read from what each step saves, the same tests /welcome uses to decide
+ * which step to open: business is saved once the legal name and ABN are,
+ * the owner once their mobile is, and the last step once a migration
+ * choice is recorded (which is also when onboardedAt is set).
+ */
+export type OnboardingProgress = {
+  done: number;
+  total: number;
+  finished: boolean;
+  steps: { step: OnboardingStep; label: string; done: boolean; missing: string[] }[];
+};
+
+export function onboardingProgress(t: {
+  legalName?: string | null; abn?: string | null; address?: string | null; phone?: string | null;
+  ownerMobile?: string | null; migrationPlan?: string | null; onboardedAt?: Date | string | null;
+}): OnboardingProgress {
+  const blank = (v: string | null | undefined) => !(v ?? "").trim();
+  const businessMissing = [
+    blank(t.legalName) && "legal name", blank(t.abn) && "ABN", blank(t.address) && "address", blank(t.phone) && "phone",
+  ].filter(Boolean) as string[];
+  const steps = [
+    { step: "business" as const, done: !blank(t.legalName) && !blank(t.abn), missing: businessMissing },
+    { step: "owner" as const, done: !blank(t.ownerMobile), missing: blank(t.ownerMobile) ? ["mobile"] : [] },
+    { step: "migration" as const, done: Boolean(t.onboardedAt) || !blank(t.migrationPlan), missing: [] as string[] },
+  ].map((s) => ({ ...s, label: ONBOARDING_STEP_LABELS[s.step] }));
+  const done = steps.filter((s) => s.done).length;
+  return { done, total: steps.length, finished: Boolean(t.onboardedAt) || done === steps.length, steps };
+}

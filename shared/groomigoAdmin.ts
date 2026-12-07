@@ -10,7 +10,6 @@
  */
 import { trialDaysLeft, trialHasEnded } from "./planEntitlements";
 import { isAustralianMobile, isValidAbn } from "./salonOnboarding";
-import { PLATFORM_HOME_TENANT_ID } from "./salonAccess";
 
 /**
  * The people who run Groomigo. Andy, 07/12/2026: "just add
@@ -55,7 +54,9 @@ export type SalonAccessLabel = {
  * Groomigo is taking payments yet: an ended trial only locks once it is.
  */
 export function describeSalonAccess(row: SalonSubscriptionRow, billingOpen: boolean, now: Date = new Date()): SalonAccessLabel {
-  if (row.id === PLATFORM_HOME_TENANT_ID) return { state: "home", detail: "Groomigo's own salon; always on", canUse: true };
+  // Barkin' Beautiful reads like any other salon (Andy, 07/12/2026: "needs
+  // to have all the same functionality as all salons so I can see what a
+  // live salon will look like"). Its real row says free, which it is.
   if (row.suspendedAt) {
     if (row.suspendedReason === PAUSED_REASON) return { state: "paused", detail: "Paused; off until resumed", canUse: false };
     if (row.subscriptionStatus === "cancelled") return { state: "cancelled", detail: "Cancelled; switched off", canUse: false };
@@ -88,9 +89,6 @@ export const PLANS = ["starter", "professional", "enterprise"] as const;
 
 /** Why this change cannot be made, or null when it can. */
 export function adminActionProblem(tenantId: number, action: AdminAction, opts: { days?: number; reason?: string; date?: string } = {}): string | null {
-  if (tenantId === PLATFORM_HOME_TENANT_ID && action !== "reactivate") {
-    return "Barkin' Beautiful is Groomigo's own salon; its access is not changed from here.";
-  }
   if (action === "extend_trial" && (!opts.days || opts.days < 1 || opts.days > 365)) return "Extend by 1 to 365 days.";
   if (action === "suspend" && !(opts.reason ?? "").trim()) return "Say why, so the next person knows.";
   if (action === "set_trial_end") {

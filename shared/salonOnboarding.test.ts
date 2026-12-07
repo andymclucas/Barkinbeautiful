@@ -56,3 +56,26 @@ describe("the steps' checks", () => {
     expect(migrationProblem({ plan: "done_for_you", source: "moego" })).toBeNull();
   });
 });
+
+describe("onboardingProgress", () => {
+  it("reads a salon that has done nothing past sign-up", async () => {
+    const { onboardingProgress } = await import("./salonOnboarding");
+    const p = onboardingProgress({ legalName: null, abn: null, address: null, phone: null, ownerMobile: null, migrationPlan: null, onboardedAt: null });
+    expect(p).toMatchObject({ done: 0, total: 3, finished: false });
+    expect(p.steps.map((s) => [s.label, s.done, s.missing])).toEqual([
+      ["Your business", false, ["legal name", "ABN", "address", "phone"]],
+      ["About you", false, ["mobile"]],
+      ["Bringing your clients", false, []],
+    ]);
+  });
+  it("counts the business step saved by legal name and ABN, as /welcome does", async () => {
+    const { onboardingProgress } = await import("./salonOnboarding");
+    const p = onboardingProgress({ legalName: "Test Pty Ltd", abn: "51 824 753 556", address: "", phone: "", ownerMobile: "0412345678" });
+    expect(p.done).toBe(2);
+    expect(p.steps[0]).toMatchObject({ done: true, missing: ["address", "phone"] });
+  });
+  it("is finished once onboarded, whatever else is blank", async () => {
+    const { onboardingProgress } = await import("./salonOnboarding");
+    expect(onboardingProgress({ onboardedAt: "2026-12-01T00:00:00Z" }).finished).toBe(true);
+  });
+});

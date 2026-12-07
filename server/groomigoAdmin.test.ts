@@ -59,11 +59,11 @@ describe("the Groomigo admin screen", () => {
     expect(writes.find((w) => w.table === groomigoAdminEvents).values).toMatchObject({ tenantId: 7, actorUserId: 3, action: "suspend" });
   });
 
-  it("never switches off Barkin' Beautiful", async () => {
+  it("switches off Barkin' Beautiful when asked, like any salon (Andy, 07/12/2026)", async () => {
     const writes: any[] = [];
     getDb.mockResolvedValue(database(new Map<unknown, any[]>([[tenants, [HOME]]]), writes));
-    await expect(andy().groomigoAdmin.update({ salonId: 1, action: "suspend", reason: "x" })).rejects.toThrow(/Groomigo's own salon/);
-    expect(writes).toEqual([]);
+    await expect(andy().groomigoAdmin.update({ salonId: 1, action: "suspend", reason: "Testing the lock screen" })).resolves.toMatchObject({ ok: true });
+    expect(writes.length).toBeGreaterThan(0);
   });
 });
 

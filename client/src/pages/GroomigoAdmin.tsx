@@ -5,10 +5,12 @@ import { Input } from "@/components/ui/input";
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, Loader2, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useLocation } from "wouter";
-import { FounderBadge, GroomigoConsoleShell, STATE_LABEL, STATE_STYLE, dateOnly } from "@/components/GroomigoConsoleShell";
+import { FounderBadge, GroomigoConsoleShell, SetupProgress, STATE_LABEL, STATE_STYLE, dateOnly } from "@/components/GroomigoConsoleShell";
+import { GroomigoDashboard } from "@/components/GroomigoDashboard";
 import { SALON_SORTS, sortSalons, type SalonSort } from "@shared/groomigoAdmin";
 
-const SORT_KEY = "groomigo-admin-sort";
+// v2: the default became A–Z (Andy, 07/12/2026), so an older saved order is let go once.
+const SORT_KEY = "groomigo-admin-sort-v2";
 const MOBILE_SORTS: { value: string; label: string }[] = [
   { value: "signedUp:desc", label: "Newest first" },
   { value: "signedUp:asc", label: "Oldest first" },
@@ -25,7 +27,7 @@ function loadSort(): SortState {
     const saved = JSON.parse(localStorage.getItem(SORT_KEY) ?? "null");
     if (saved && SALON_SORTS.includes(saved.by) && (saved.dir === "asc" || saved.dir === "desc")) return saved;
   } catch { /* fall through */ }
-  return { by: "signedUp", dir: "desc" };
+  return { by: "salon", dir: "asc" };
 }
 
 /**
@@ -74,6 +76,9 @@ function SalonList({ signedIn }: { signedIn: boolean }) {
         </p>
       </div>
 
+      <GroomigoDashboard signedIn={signedIn} />
+
+      {list.data && <h2 className="pt-2 text-xl">All salons</h2>}
       {list.error && <Card><CardContent className="p-6 text-sm text-destructive">{list.error.message}</CardContent></Card>}
       {list.isLoading && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading salons…</p>}
 
@@ -136,7 +141,7 @@ function SalonList({ signedIn }: { signedIn: boolean }) {
                 <div className="mt-1 text-xs text-muted-foreground">
                   {s.counts.clients} clients · {s.counts.pets} pets · {s.counts.bookingsLast30Days} bookings in 30 days · joined {dateOnly(s.createdAt)}
                 </div>
-                {!s.onboardedAt && s.id !== 1 && <div className="mt-1 text-xs text-amber-300">Setup steps not finished</div>}
+                {s.id !== 1 && <SetupProgress setup={s.setup} />}
                 {s.migrationPlan === "done_for_you" && <div className="mt-1 text-xs text-violet-300">Asked us to import from {s.migrationSource ?? "another system"}</div>}
               </button>
             ))}
@@ -165,7 +170,7 @@ function SalonList({ signedIn }: { signedIn: boolean }) {
                     <td className="p-3">
                       <div className="flex flex-wrap items-center gap-2 font-medium">{s.name}{s.founder && <FounderBadge />}</div>
                       <div className="text-xs text-muted-foreground">{s.slug}{s.abn ? ` · ABN ${s.abn}` : ""}</div>
-                      {!s.onboardedAt && s.id !== 1 && <div className="text-xs text-amber-300">Setup steps not finished</div>}
+                      {s.id !== 1 && <SetupProgress setup={s.setup} />}
                       {s.migrationPlan === "done_for_you" && <div className="text-xs text-violet-300">Asked us to import from {s.migrationSource ?? "another system"}</div>}
                     </td>
                     <td className="p-3 text-xs">

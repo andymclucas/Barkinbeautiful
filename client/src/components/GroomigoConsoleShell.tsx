@@ -105,3 +105,39 @@ export function FounderBadge() {
     </span>
   );
 }
+
+type Setup = { done: number; total: number; finished: boolean; steps: { step: string; label: string; done: boolean; missing: string[] }[] };
+
+/**
+ * Which setup steps a salon left unfinished (shared/salonOnboarding.ts,
+ * onboardingProgress). Andy, 07/12/2026: "Show what steps were unfinished
+ * when setting up a subscription salon in the card of the salon."
+ * Compact for the salon list; `full` is the checklist on the salon page.
+ */
+export function SetupProgress({ setup, full = false }: { setup: Setup; full?: boolean }) {
+  if (setup.finished && !full) return null;
+  const todo = setup.steps.filter((s) => !s.done);
+  if (!full) {
+    return (
+      <div className="mt-1 text-xs text-amber-300">
+        Setup {setup.done} of {setup.total} · still to do: {todo.map((s) => `${s.label}${s.missing.length ? ` (${s.missing.join(", ")})` : ""}`).join("; ")}
+      </div>
+    );
+  }
+  return (
+    <ol className="space-y-1.5">
+      {setup.steps.map((s, i) => (
+        <li key={s.step} className="flex items-start gap-2 text-sm">
+          <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${s.done ? "bg-[#1fe3df] text-black" : "border border-amber-400/60 text-amber-300"}`}>
+            {s.done ? "✓" : i + 1}
+          </span>
+          <span>
+            <span className={s.done ? "text-muted-foreground" : ""}>{s.label}</span>
+            {!s.done && <span className="block text-xs text-amber-300">{s.missing.length ? `Missing ${s.missing.join(", ")}` : "Not answered yet"}</span>}
+            {s.done && s.missing.length > 0 && <span className="block text-xs text-muted-foreground">Saved; still blank: {s.missing.join(", ")}</span>}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}

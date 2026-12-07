@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DateField } from "@/components/DateField";
-import { FounderBadge, GroomigoConsoleShell, STATE_LABEL, STATE_STYLE, dateOnly } from "@/components/GroomigoConsoleShell";
+import { FounderBadge, GroomigoConsoleShell, SetupProgress, STATE_LABEL, STATE_STYLE, dateOnly } from "@/components/GroomigoConsoleShell";
 import { PLANS, salonDetailsProblem, type AdminAction, type SalonDetails } from "@shared/groomigoAdmin";
 
 /**
@@ -48,9 +48,15 @@ function SalonPage({ salonId, signedIn }: { salonId: number; signedIn: boolean }
   if (q.error) return <p className="text-sm text-destructive">{q.error.message}</p>;
   if (!q.data) return <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>;
 
-  const { salon, access, owner, team, counts, events, billingOpen, founder } = q.data;
+  const { salon, access, owner, team, counts, events, billingOpen, founder, setup } = q.data;
   const home = salon.id === 1;
-  const confirmThen = (message: string, then: () => void) => { if (window.confirm(message)) then(); };
+  // On the live salon, anything that locks it asks a second time, naming what it does.
+  const LIVE_WARNING = "This is Barkin' Beautiful, the live salon. Lauren and every groomer and bather are locked out the moment you confirm, until you resume it. Go ahead?";
+  const confirmThen = (message: string, then: () => void) => {
+    if (!window.confirm(message)) return;
+    if (home && !window.confirm(LIVE_WARNING)) return;
+    then();
+  };
 
   return (
     <>
@@ -87,8 +93,15 @@ function SalonPage({ salonId, signedIn }: { salonId: number; signedIn: boolean }
             <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
               <dt className="text-muted-foreground">Signed up</dt><dd>{dateOnly(salon.createdAt)}</dd>
               <dt className="text-muted-foreground">Link name</dt><dd className="font-mono text-xs leading-5">{salon.slug}</dd>
-              <dt className="text-muted-foreground">Setup steps</dt><dd>{home || salon.onboardedAt ? "Finished" : <span className="text-amber-300">Not finished</span>}</dd>
+              <dt className="text-muted-foreground">Setup steps</dt>
+              <dd>{home || setup.finished ? "Finished" : <span className="text-amber-300">{setup.done} of {setup.total} done</span>}</dd>
             </dl>
+            {!home && !setup.finished && (
+              <div className="mt-4 rounded-xl border border-amber-400/25 bg-amber-400/[0.04] p-3">
+                <div className="mb-2 text-xs font-medium text-amber-200">Where they stopped setting up</div>
+                <SetupProgress setup={setup} full />
+              </div>
+            )}
           </section>
 
           <section className={card}>
@@ -103,9 +116,12 @@ function SalonPage({ salonId, signedIn }: { salonId: number; signedIn: boolean }
             </dl>
             {!billingOpen && <p className="mt-3 text-xs text-muted-foreground">Groomigo isn't taking payments yet, so an ended trial doesn't lock anyone.</p>}
 
-            {home ? (
-              <p className="mt-4 text-sm text-muted-foreground">Barkin' Beautiful is Groomigo's own salon; its plan isn't changed from here.</p>
-            ) : (
+            {home && (
+              <p className="mt-4 rounded-lg border border-amber-400/30 bg-amber-400/5 p-2.5 text-xs text-amber-200">
+                This is the live salon. Pause, cancel and switch off really do lock Lauren and the team out until you resume it.
+              </p>
+            )}
+            {(
               <div className="mt-5 space-y-4">
                 <TrialControls disabled={update.isPending} onExtend={(days) => run("extend_trial", { days })} onSetEnd={(date) => run("set_trial_end", { date })} />
                 <div>
@@ -120,7 +136,7 @@ function SalonPage({ salonId, signedIn }: { salonId: number; signedIn: boolean }
                         <Button size="sm" variant="outline" className="border-red-500/40 text-red-300 hover:bg-red-500/10" disabled={update.isPending}
                           onClick={() => confirmThen(`Cancel ${salon.name}'s subscription? ${salon.stripeSubscriptionId ? "Stripe stops billing at the end of the paid period. " : ""}They're switched off but can still export their records.`, () => run("cancel"))}>Cancel subscription</Button>
                         <Button size="sm" variant="ghost" disabled={update.isPending}
-                          onClick={() => { const reason = window.prompt(`Why switch ${salon.name} off?`); if (reason?.trim()) run("suspend", { reason: reason.trim() }); }}>Switch off…</Button>
+                          onClick={() => { const reason = window.prompt(`Why switch ${salon.name} off?`); if (reason?.trim() && (!home || window.confirm(LIVE_WARNING))) run("suspend", { reason: reason.trim() }); }}>Switch off…</Button>
                       </>
                     )}
                   </div>
@@ -184,7 +200,7 @@ function TrialControls({ disabled, onExtend, onSetEnd }: { disabled: boolean; on
       <Label className="text-xs text-muted-foreground">Trial</Label>
       <div className="mt-1.5 flex flex-wrap items-center gap-2">
         {[7, 14, 30].map((d) => <Button key={d} size="sm" variant="outline" disabled={disabled} onClick={() => onExtend(d)}>+ {d} days</Button>)}
-        <DateField value={date} onChange={setDate} className="h-8 w-36" aria-label="Trial end date" />
+        <div className="w-40"><DateField value={date} onChange={setDate} className="h-8" aria-label="Trial end date" /></div>
         <Button size="sm" variant="outline" disabled={disabled || !date} onClick={() => onSetEnd(date)}>Set end date</Button>
       </div>
     </div>

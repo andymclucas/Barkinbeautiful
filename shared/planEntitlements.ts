@@ -144,8 +144,9 @@ export function trialLocksSalon(input: {
   /**
    * Switched off from the Groomigo admin screen (07/12/2026). Wins over
    * everything, exemption included: a free partner salon can be switched
-   * off too. Barkin' Beautiful can never be suspended — the admin screen
-   * refuses it — so exemption still protects the home salon.
+   * off too. Since 07/12/2026 that includes Barkin' Beautiful, at Andy's
+   * request: the console treats it like every other salon, and asks twice
+   * before anything that would lock its team out.
    */
   suspended?: boolean;
 }): boolean {

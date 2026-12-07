@@ -721,7 +721,8 @@ describe("tRPC procedure surface", () => {
     // 497 since 06/12/2026: onlineBooking.noTimesHelp, in PUBLIC (ticket 0147).
     // 507 since 07/12/2026: groomigoAdmin.setTempPassword, createLogin and
     // deleteSalon (protectedProcedure plus the Groomigo operator check).
-    expect(surface).toHaveLength(507);
+    // 508 since 07/12/2026: groomigoAdmin.dashboard, the console home screen.
+    expect(surface).toHaveLength(508);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 
