@@ -71,7 +71,7 @@ function SalonPage({ salonId, signedIn }: { salonId: number; signedIn: boolean }
       <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
         <div className="space-y-5">
           <DetailsForm salonId={salonId} salon={salon} owner={owner} onSaved={refresh} />
-          <TeamAccess salonId={salonId} team={team} onChanged={refresh} />
+          <OwnerAccess salonId={salonId} team={team} onChanged={refresh} />
           {!home && <DeleteSalon salonId={salonId} name={salon.name} hasStripe={Boolean(salon.stripeSubscriptionId) && salon.subscriptionStatus !== "cancelled"} />}
         </div>
 
@@ -267,26 +267,29 @@ type TeamMember = {
 };
 
 /**
- * Who can sign in, and the two things an operator does for them. Andy,
+ * The owner's login, and the two things an operator does for it. Andy,
  * 07/12/2026: "being able to set up their access & change their password
- * for a temp one if they get locked out or forget it."
+ * for a temp one if they get locked out or forget it", then "Just need the
+ * owner to begin with": the owner sets up their own team inside the salon.
  */
-function TeamAccess({ salonId, team, onChanged }: { salonId: number; team: TeamMember[]; onChanged: () => void }) {
+function OwnerAccess({ salonId, team, onChanged }: { salonId: number; team: TeamMember[]; onChanged: () => void }) {
   const [shown, setShown] = useState<{ name: string; email: string; password: string; created: boolean } | null>(null);
   const [settingUp, setSettingUp] = useState<TeamMember | null>(null);
   const [email, setEmail] = useState("");
   const temp = trpc.groomigoAdmin.setTempPassword.useMutation({ onError: (e) => toast.error(e.message) });
   const create = trpc.groomigoAdmin.createLogin.useMutation({ onError: (e) => toast.error(e.message) });
-  const sorted = [...team].sort((a, b) => Number(b.role === "owner") - Number(a.role === "owner") || a.name.localeCompare(b.name));
+  const owners = team.filter((m) => m.role === "owner");
 
   return (
     <section className={card}>
-      <h2 className="text-lg">Team &amp; access</h2>
+      <h2 className="text-lg">Owner access</h2>
       <p className="mb-4 mt-1 text-xs text-muted-foreground">
-        Set up a login for someone who has none, or give a temporary password to someone locked out. The password shows once; read it to them, and they change it in Settings.
+        Set up the owner's login, or give them a temporary password if they're locked out. It shows once; read it to them, and they change it in Settings.
+        Their team ({team.length - owners.length} {team.length - owners.length === 1 ? "person" : "people"}) is set up by the owner inside their salon.
       </p>
+      {owners.length === 0 && <p className="text-sm text-amber-300">This salon has no owner on its team.</p>}
       <ul className="divide-y divide-[#1c2529]">
-        {sorted.map((m) => (
+        {owners.map((m) => (
           <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
             <div className="min-w-0">
               <div className="text-sm font-medium">
