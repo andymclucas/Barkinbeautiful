@@ -346,6 +346,8 @@ const OPERATIONAL = [
   "groomStyleNotesRouter.getLastCompletedStyle",
   "groomStyleNotesRouter.getLastStyle",
   "groomStyleNotesRouter.listByPet",
+  // Whether to show the Groomigo admin link; answers about the caller only.
+  "groomigoAdminRouter.amOperator",
   "groomingReportsRouter.attachStaffPhoto",
   "groomingReportsRouter.emailReport",
   "groomingReportsRouter.ensureShareLink",
@@ -717,7 +719,7 @@ describe("tRPC procedure surface", () => {
     // markAsMembershipGroom, turning an imported booking into a membership
     // groom (ticket 0124). protectedProcedure: what a client is charged.
     // 497 since 06/12/2026: onlineBooking.noTimesHelp, in PUBLIC (ticket 0147).
-    expect(surface).toHaveLength(497);
+    expect(surface).toHaveLength(501);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 
@@ -807,7 +809,9 @@ describe("tRPC procedure surface", () => {
     // 169 since 30/11/2026: appointmentAddOns.daycareOverstay and
     // addDaycareOverstay, daycare suggested at pickup (ticket 0109).
     // 170 since 01/12/2026: salonOnboarding.status, read on every load.
-    expect(OPERATIONAL).toHaveLength(170);
+    // 171 since 07/12/2026: groomigoAdmin.amOperator, which only says
+    // whether the caller is a Groomigo operator.
+    expect(OPERATIONAL).toHaveLength(171);
   });
 
   it("keeps the client list and pet creation reachable by staff", () => {

@@ -81,6 +81,7 @@ import {
   Settings,
   Inbox,
   Camera,
+  Building2,
 } from "lucide-react";
 import { ComponentType, CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -376,6 +377,8 @@ function DashboardLayoutContent({
   const isCollapsed = state === "collapsed";
   const [isResizing, setIsResizing] = useState(false);
   const [brandDialogOpen, setBrandDialogOpen] = useState(false);
+  // The Groomigo admin screen's link, for Groomigo's operators only (07/12/2026).
+  const groomigoOperator = trpc.groomigoAdmin.amOperator.useQuery(undefined, { staleTime: 10 * 60_000 }).data?.operator === true;
   const sidebarRef = useRef<HTMLDivElement>(null);
   const isMobile = useIsMobile();
   const { data: tenantBranding } = trpc.settings.getTenantInfo.useQuery({});
@@ -700,6 +703,15 @@ function DashboardLayoutContent({
               <Settings className="mr-2 h-4 w-4" />
               <span>Settings</span>
             </DropdownMenuItem>
+            {/* Every salon on Groomigo, and switching them on and off. The
+                server checks the operator on every call; this only hides
+                the link from everyone else. */}
+            {groomigoOperator && (
+              <DropdownMenuItem className="cursor-pointer" onClick={() => setLocation("/groomigo-admin")}>
+                <Building2 className="mr-2 h-4 w-4" />
+                <span>Groomigo admin</span>
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuItem
               onClick={logout}

@@ -5,7 +5,7 @@ import type { TrpcContext } from "./context";
 import { readableValidationMessage } from "@shared/clientFacingError";
 import { mayAccessTenant, CROSS_TENANT_MESSAGE } from "@shared/tenantResolution";
 import { getTrialState } from "../trialState";
-import { allowedWhileExpired, TRIAL_ENDED_MESSAGE } from "@shared/planEntitlements";
+import { allowedWhileExpired, SALON_SUSPENDED_MESSAGE, TRIAL_ENDED_MESSAGE } from "@shared/planEntitlements";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
@@ -129,7 +129,7 @@ const enforceTrial = t.middleware(async opts => {
   if (ctx.tenantId === null || allowedWhileExpired(path)) return next();
   try {
     const trial = await getTrialState(ctx.tenantId);
-    if (trial.ended) throw new TRPCError({ code: "FORBIDDEN", message: TRIAL_ENDED_MESSAGE });
+    if (trial.ended) throw new TRPCError({ code: "FORBIDDEN", message: trial.suspended ? SALON_SUSPENDED_MESSAGE : TRIAL_ENDED_MESSAGE });
   } catch (error) {
     if (error instanceof TRPCError) throw error;
     console.error("[trial] check failed, allowing through:", error);

@@ -141,7 +141,15 @@ export function trialLocksSalon(input: {
   trialEnded: boolean;
   billingExempt: boolean;
   billingOpen: boolean;
+  /**
+   * Switched off from the Groomigo admin screen (07/12/2026). Wins over
+   * everything, exemption included: a free partner salon can be switched
+   * off too. Barkin' Beautiful can never be suspended — the admin screen
+   * refuses it — so exemption still protects the home salon.
+   */
+  suspended?: boolean;
 }): boolean {
+  if (input.suspended) return true;
   if (input.billingExempt) return false;
   return input.trialEnded && input.billingOpen;
 }
@@ -339,6 +347,10 @@ export function allowedWhileExpired(path: string): boolean {
     entry.endsWith(".") ? path.startsWith(entry) : path === entry
   );
 }
+
+/** What a suspended salon's staff are told, in place of TRIAL_ENDED_MESSAGE. */
+export const SALON_SUSPENDED_MESSAGE =
+  "Groomigo is switched off for this salon. Your records are safe and you can still export them — get in touch with Groomigo to switch it back on.";
 
 export const TRIAL_ENDED_MESSAGE =
   "Your Groomigo trial has ended. Your salon's records are safe and you can still export them — choose a plan to pick up where you left off.";

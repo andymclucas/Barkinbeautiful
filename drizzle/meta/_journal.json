@@ -1289,6 +1289,20 @@
       "when": 1796094783000,
       "tag": "0183_grooming_report_extra_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 184,
+      "version": "5",
+      "when": 1796094843000,
+      "tag": "0184_tenant_suspension",
+      "breakpoints": true
+    },
+    {
+      "idx": 185,
+      "version": "5",
+      "when": 1796094903000,
+      "tag": "0185_groomigo_admin_events",
+      "breakpoints": true
     }
   ]
 }
