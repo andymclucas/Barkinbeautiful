@@ -62,20 +62,20 @@ function SalonPage({ salonId, signedIn }: { salonId: number; signedIn: boolean }
           <h1 className="text-[clamp(26px,3.6vw,36px)]">{salon.name}</h1>
           {founder && <div className="mt-2"><FounderBadge /></div>}
         </div>
-        <div className="text-right">
+        <div className="sm:text-right">
           <Badge variant="secondary" className={STATE_STYLE[access.state]}>{STATE_LABEL[access.state]}</Badge>
           <div className="mt-1 text-xs text-muted-foreground">{access.detail}</div>
         </div>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
-        <div className="space-y-5">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-5">
           <DetailsForm salonId={salonId} salon={salon} owner={owner} onSaved={refresh} />
           <OwnerAccess salonId={salonId} team={team} onChanged={refresh} />
           {!home && <DeleteSalon salonId={salonId} name={salon.name} hasStripe={Boolean(salon.stripeSubscriptionId) && salon.subscriptionStatus !== "cancelled"} />}
         </div>
 
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           <section className={card}>
             <h2 className="mb-3 text-lg">At a glance</h2>
             <div className="grid grid-cols-2 gap-3">
@@ -220,7 +220,7 @@ function DetailsForm({ salonId, salon, owner, onSaved }: {
     <form className={`${card} space-y-6`} onSubmit={(e) => { e.preventDefault(); if (!problem) save.mutate({ salonId, ...d }); }}>
       <div>
         <h2 className="mb-3 text-lg">Business</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {field("tradingName", "Trading name")}
           {field("legalName", "Legal entity name")}
           {field("abn", "ABN")}
@@ -235,7 +235,7 @@ function DetailsForm({ salonId, salon, owner, onSaved }: {
       <div>
         <h2 className="mb-3 text-lg">Owner</h2>
         {owner ? (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {field("ownerName", "Name")}
             {field("ownerMobile", "Mobile", { type: "tel" })}
             <div className="sm:col-span-2">{field("ownerEmail", "Sign-in email", { type: "email", hint: "What they sign in with. Changing it changes their login." })}</div>
