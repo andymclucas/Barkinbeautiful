@@ -9,6 +9,7 @@
  * reads as, and which changes are allowed.
  */
 import { trialDaysLeft, trialHasEnded } from "./planEntitlements";
+import { isAustralianMobile, isValidAbn } from "./salonOnboarding";
 import { PLATFORM_HOME_TENANT_ID } from "./salonAccess";
 
 /**
@@ -33,11 +34,16 @@ export type SalonSubscriptionRow = {
   billingExempt: boolean | number | null;
   trialEndsAt: Date | string | null;
   suspendedAt: Date | string | null;
+  suspendedReason?: string | null;
 };
+
+/** The reasons Pause and Cancel record, so the screen can tell them from a plain switch-off. */
+export const PAUSED_REASON = "Paused";
+export const CANCELLED_REASON = "Subscription cancelled";
 
 export type SalonAccessLabel = {
   /** One word for the badge. */
-  state: "home" | "suspended" | "free" | "trial" | "trial_ended" | "paying" | "past_due" | "cancelled";
+  state: "home" | "suspended" | "paused" | "free" | "trial" | "trial_ended" | "paying" | "past_due" | "cancelled";
   /** The line under it. */
   detail: string;
   /** Whether the salon can use the app right now. */
@@ -50,7 +56,11 @@ export type SalonAccessLabel = {
  */
 export function describeSalonAccess(row: SalonSubscriptionRow, billingOpen: boolean, now: Date = new Date()): SalonAccessLabel {
   if (row.id === PLATFORM_HOME_TENANT_ID) return { state: "home", detail: "Groomigo's own salon; always on", canUse: true };
-  if (row.suspendedAt) return { state: "suspended", detail: "Switched off from this screen", canUse: false };
+  if (row.suspendedAt) {
+    if (row.suspendedReason === PAUSED_REASON) return { state: "paused", detail: "Paused; off until resumed", canUse: false };
+    if (row.subscriptionStatus === "cancelled") return { state: "cancelled", detail: "Cancelled; switched off", canUse: false };
+    return { state: "suspended", detail: "Switched off from this screen", canUse: false };
+  }
   if (row.billingExempt) return { state: "free", detail: "Free; never billed", canUse: true };
   if (row.trialEndsAt) {
     const tenant = { subscriptionPlan: row.subscriptionPlan as never, subscriptionStatus: row.subscriptionStatus as never, trialEndsAt: row.trialEndsAt as never };
@@ -67,18 +77,26 @@ export function describeSalonAccess(row: SalonSubscriptionRow, billingOpen: bool
   return { state: "paying", detail: `${row.subscriptionPlan} plan`, canUse: true };
 }
 
-export const ADMIN_ACTIONS = ["suspend", "reactivate", "extend_trial", "set_free", "unset_free", "set_plan"] as const;
+export const ADMIN_ACTIONS = [
+  "suspend", "reactivate", "extend_trial", "set_trial_end", "set_free", "unset_free", "set_plan",
+  // Andy, 07/12/2026: "a way to extend trial, pause, cancel etc."
+  "pause", "resume", "cancel",
+] as const;
 export type AdminAction = (typeof ADMIN_ACTIONS)[number];
 
 export const PLANS = ["starter", "professional", "enterprise"] as const;
 
 /** Why this change cannot be made, or null when it can. */
-export function adminActionProblem(tenantId: number, action: AdminAction, opts: { days?: number; reason?: string } = {}): string | null {
+export function adminActionProblem(tenantId: number, action: AdminAction, opts: { days?: number; reason?: string; date?: string } = {}): string | null {
   if (tenantId === PLATFORM_HOME_TENANT_ID && action !== "reactivate") {
     return "Barkin' Beautiful is Groomigo's own salon; its access is not changed from here.";
   }
   if (action === "extend_trial" && (!opts.days || opts.days < 1 || opts.days > 365)) return "Extend by 1 to 365 days.";
   if (action === "suspend" && !(opts.reason ?? "").trim()) return "Say why, so the next person knows.";
+  if (action === "set_trial_end") {
+    const d = opts.date ? new Date(opts.date) : null;
+    if (!d || Number.isNaN(d.getTime())) return "Choose a date for the trial to end.";
+  }
   return null;
 }
 
@@ -87,4 +105,40 @@ export function extendedTrialEnd(current: Date | string | null, days: number, no
   const from = current ? new Date(current) : now;
   const base = Number.isNaN(from.getTime()) || from.getTime() < now.getTime() ? now : from;
   return new Date(base.getTime() + days * 24 * 60 * 60 * 1000);
+}
+
+export type SalonDetails = {
+  tradingName: string;
+  legalName: string;
+  abn: string;
+  gstRegistered: boolean;
+  address: string;
+  phone: string;
+  email: string;
+  ownerName: string;
+  ownerMobile: string;
+  /** What the owner signs in with. */
+  ownerEmail: string;
+};
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * The first thing wrong with an edit to a salon's details, or null.
+ *
+ * Looser than the /welcome steps on purpose: an operator fixing one field
+ * should not be stopped by another the salon never filled in. What IS
+ * entered must be right, though: an ABN that fails the ATO check, or an
+ * email that cannot receive mail, is refused.
+ */
+export function salonDetailsProblem(d: SalonDetails, opts: { hasOwner?: boolean } = {}): string | null {
+  if (!d.tradingName.trim()) return "The salon needs a trading name.";
+  if (d.abn.trim() && !isValidAbn(d.abn)) return "That ABN does not pass the ATO check. It is 11 digits; check for a typo.";
+  if (d.email.trim() && !EMAIL.test(d.email.trim())) return "The salon email is not a valid address.";
+  // A salon with nobody marked owner can still have its business fixed.
+  if (opts.hasOwner === false) return null;
+  if (!d.ownerName.trim()) return "The owner needs a name.";
+  if (!EMAIL.test(d.ownerEmail.trim())) return "The owner's sign-in email is not a valid address.";
+  if (d.ownerMobile.trim() && !isAustralianMobile(d.ownerMobile)) return "The owner's mobile should be an Australian mobile, starting 04.";
+  return null;
 }

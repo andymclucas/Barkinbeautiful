@@ -9,16 +9,21 @@
  * other salons by design. The operator check stands in for it.
  */
 import { TRPCError } from "@trpc/server";
-import { desc, eq, gte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { router, operationalProcedure, protectedProcedure } from "../_core/trpc";
 import { getDb } from "../db";
-import { appointments, clients, groomigoAdminEvents, pets, staff, tenants } from "../../drizzle/schema";
+import { appointments, clients, groomigoAdminEvents, pets, staff, tenants, users } from "../../drizzle/schema";
 import { forgetTrialState } from "../trialState";
 import { isPlatformBillingOpen } from "../platformStripe";
 import {
-  ADMIN_ACTIONS, PLANS, adminActionProblem, describeSalonAccess, extendedTrialEnd, isGroomigoOperator,
+  ADMIN_ACTIONS, CANCELLED_REASON, PAUSED_REASON, PLANS, adminActionProblem, describeSalonAccess, extendedTrialEnd,
+  isGroomigoOperator, salonDetailsProblem,
 } from "@shared/groomigoAdmin";
+import { formatAbn, normaliseAbn } from "@shared/salonOnboarding";
+import {
+  cancelSalonSubscriptionAtPeriodEnd, groomigoStripeConfigured, listSalonPayments, pauseSalonSubscription, resumeSalonSubscription,
+} from "../groomigoAdminStripe";
 
 function requireOperator(user: { role?: string | null; email?: string | null }) {
   if (!isGroomigoOperator(user)) throw new TRPCError({ code: "FORBIDDEN", message: "Only Groomigo's operators can open this." });
@@ -95,14 +100,18 @@ export const groomigoAdminRouter = router({
       days: z.number().int().optional(),
       reason: z.string().max(255).optional(),
       plan: z.enum(PLANS).optional(),
+      /** For set_trial_end: YYYY-MM-DD. */
+      date: z.string().max(30).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       requireOperator(ctx.user);
-      const problem = adminActionProblem(input.salonId, input.action, { days: input.days, reason: input.reason });
+      const problem = adminActionProblem(input.salonId, input.action, { days: input.days, reason: input.reason, date: input.date });
       if (problem) throw new TRPCError({ code: "BAD_REQUEST", message: problem });
       const db = await database();
-      const [salon] = await db.select({ id: tenants.id, trialEndsAt: tenants.trialEndsAt, name: tenants.name })
-        .from(tenants).where(eq(tenants.id, input.salonId)).limit(1);
+      const [salon] = await db.select({
+        id: tenants.id, trialEndsAt: tenants.trialEndsAt, name: tenants.name,
+        stripeSubscriptionId: tenants.platformStripeSubscriptionId,
+      }).from(tenants).where(eq(tenants.id, input.salonId)).limit(1);
       if (!salon) throw new TRPCError({ code: "NOT_FOUND", message: "Salon not found" });
 
       let set: Record<string, unknown>;
@@ -130,6 +139,25 @@ export const groomigoAdminRouter = router({
           set = { billingExempt: false };
           detail = "No longer free";
           break;
+        case "set_trial_end": {
+          // The end of the chosen day in Brisbane, so "31 Dec" means all of 31 Dec.
+          const ends = new Date(`${input.date!.slice(0, 10)}T23:59:59+10:00`);
+          set = { trialEndsAt: ends, subscriptionStatus: "trialing" };
+          detail = `Trial set to end ${input.date!.slice(0, 10)}`;
+          break;
+        }
+        case "pause":
+          set = { suspendedAt: new Date(), suspendedReason: PAUSED_REASON };
+          detail = "Paused";
+          break;
+        case "resume":
+          set = { suspendedAt: null, suspendedReason: null, ...(salon.stripeSubscriptionId ? { subscriptionStatus: "active" } : {}) };
+          detail = "Resumed";
+          break;
+        case "cancel":
+          set = { subscriptionStatus: "cancelled", suspendedAt: new Date(), suspendedReason: CANCELLED_REASON };
+          detail = salon.stripeSubscriptionId ? "Cancelled; Stripe stops billing at the end of the paid period" : "Cancelled";
+          break;
         case "set_plan":
           if (!input.plan) throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a plan." });
           // Billed outside Stripe (an invoice, a deal): the plan is on and
@@ -137,6 +165,17 @@ export const groomigoAdminRouter = router({
           set = { subscriptionPlan: input.plan, subscriptionStatus: "active", trialEndsAt: null };
           detail = `Plan set to ${input.plan}, active`;
           break;
+      }
+      // Pause, resume and cancel reach the subscription itself when the
+      // salon pays through Groomigo's Stripe, BEFORE the local change: if
+      // Stripe refuses, nothing here pretends it worked.
+      if (salon.stripeSubscriptionId && ["pause", "resume", "cancel"].includes(input.action)) {
+        if (!groomigoStripeConfigured()) {
+          throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This salon pays through Stripe, but Groomigo's Stripe key is not set, so the subscription cannot be changed from here." });
+        }
+        if (input.action === "pause") await pauseSalonSubscription(salon.stripeSubscriptionId);
+        if (input.action === "resume") await resumeSalonSubscription(salon.stripeSubscriptionId);
+        if (input.action === "cancel") await cancelSalonSubscriptionAtPeriodEnd(salon.stripeSubscriptionId);
       }
       await db.update(tenants).set(set).where(eq(tenants.id, input.salonId));
       await db.insert(groomigoAdminEvents).values({
@@ -146,5 +185,124 @@ export const groomigoAdminRouter = router({
       console.log(`[groomigoAdmin] ${ctx.user.email} ${input.action} salon ${input.salonId} (${salon.name}): ${detail}`);
       return { ok: true, detail };
     }),
+
+  /** One salon, everything the detail page shows. */
+  salon: protectedProcedure.input(z.object({ salonId: z.number().int().positive() })).query(async ({ input, ctx }) => {
+    requireOperator(ctx.user);
+    const db = await database();
+    const [t] = await db.select().from(tenants).where(eq(tenants.id, input.salonId)).limit(1);
+    if (!t) throw new TRPCError({ code: "NOT_FOUND", message: "Salon not found" });
+    const team = await db.select({
+      id: staff.id, name: staff.name, role: staff.role, email: staff.email, phone: staff.phone, userId: staff.userId,
+    }).from(staff).where(eq(staff.tenantId, input.salonId));
+    const ownerRow = team.find((m: { role: string }) => m.role === "owner") ?? null;
+    let ownerLoginEmail: string | null = null;
+    if (ownerRow?.userId) {
+      const [u] = await db.select({ email: users.email }).from(users).where(eq(users.id, ownerRow.userId)).limit(1);
+      ownerLoginEmail = u?.email ?? null;
+    }
+    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const [clientCounts, petCounts, bookingCounts] = await Promise.all([
+      countBySalon(db, clients, eq(clients.tenantId, input.salonId)),
+      countBySalon(db, pets, eq(pets.tenantId, input.salonId)),
+      countBySalon(db, appointments, and(eq(appointments.tenantId, input.salonId), gte(appointments.scheduledStart, since))),
+    ]);
+    const events = await db.select().from(groomigoAdminEvents).where(eq(groomigoAdminEvents.tenantId, input.salonId))
+      .orderBy(desc(groomigoAdminEvents.createdAt)).limit(50);
+    const billingOpen = isPlatformBillingOpen();
+    return {
+      salon: {
+        id: t.id, name: t.name, slug: t.slug, legalName: t.legalName, abn: t.abn, gstRegistered: Boolean(t.gstRegistered),
+        address: t.address, phone: t.phone, email: t.email, createdAt: t.createdAt, onboardedAt: t.onboardedAt,
+        subscriptionPlan: t.subscriptionPlan, subscriptionStatus: t.subscriptionStatus, billingExempt: Boolean(t.billingExempt),
+        trialEndsAt: t.trialEndsAt, suspendedAt: t.suspendedAt, suspendedReason: t.suspendedReason,
+        migrationPlan: t.migrationPlan, migrationSource: t.migrationSource,
+        stripeCustomerId: t.platformStripeCustomerId, stripeSubscriptionId: t.platformStripeSubscriptionId,
+        currentPeriodEnd: t.subscriptionCurrentPeriodEnd,
+      },
+      access: describeSalonAccess(t, billingOpen),
+      owner: ownerRow ? { name: ownerRow.name, mobile: t.ownerMobile ?? ownerRow.phone ?? "", contactEmail: ownerRow.email, loginEmail: ownerLoginEmail } : null,
+      team: team.map((m: any) => ({ id: m.id, name: m.name, role: m.role, email: m.email })),
+      counts: {
+        clients: clientCounts.get(input.salonId) ?? 0, pets: petCounts.get(input.salonId) ?? 0,
+        bookingsLast30Days: bookingCounts.get(input.salonId) ?? 0,
+      },
+      events,
+      billingOpen,
+      stripeConfigured: groomigoStripeConfigured(),
+    };
+  }),
+
+  /** Edit a salon's business and owner details. */
+  updateDetails: protectedProcedure
+    .input(z.object({
+      salonId: z.number().int().positive(),
+      tradingName: z.string().max(200), legalName: z.string().max(255), abn: z.string().max(20),
+      gstRegistered: z.boolean(), address: z.string().max(500), phone: z.string().max(40), email: z.string().max(320),
+      ownerName: z.string().max(200), ownerMobile: z.string().max(32), ownerEmail: z.string().max(320),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      requireOperator(ctx.user);
+      const db = await database();
+      const [t] = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, input.salonId)).limit(1);
+      if (!t) throw new TRPCError({ code: "NOT_FOUND", message: "Salon not found" });
+      const [owner] = await db.select({ id: staff.id, userId: staff.userId }).from(staff)
+        .where(and(eq(staff.tenantId, input.salonId), eq(staff.role, "owner"))).limit(1);
+      const problem = salonDetailsProblem(input, { hasOwner: Boolean(owner) });
+      if (problem) throw new TRPCError({ code: "BAD_REQUEST", message: problem });
+
+      const ownerEmail = input.ownerEmail.trim().toLowerCase();
+      if (owner?.userId) {
+        // It is what they sign in with, so it cannot belong to anyone else.
+        const [taken] = await db.select({ id: users.id }).from(users).where(eq(users.email, ownerEmail)).limit(1);
+        if (taken && taken.id !== owner.userId) {
+          throw new TRPCError({ code: "CONFLICT", message: "Another Groomigo login already uses that email." });
+        }
+      }
+
+      await db.update(tenants).set({
+        name: input.tradingName.trim(),
+        legalName: input.legalName.trim() || null,
+        abn: input.abn.trim() ? formatAbn(normaliseAbn(input.abn)) : null,
+        gstRegistered: input.gstRegistered,
+        address: input.address.trim() || null,
+        phone: input.phone.trim() || null,
+        email: input.email.trim().toLowerCase() || null,
+        ownerMobile: input.ownerMobile.trim() || null,
+      }).where(eq(tenants.id, input.salonId));
+      if (owner) {
+        await db.update(staff).set({ name: input.ownerName.trim(), email: ownerEmail, phone: input.ownerMobile.trim() || null })
+          .where(eq(staff.id, owner.id));
+        if (owner.userId) await db.update(users).set({ name: input.ownerName.trim(), email: ownerEmail }).where(eq(users.id, owner.userId));
+      }
+      await db.insert(groomigoAdminEvents).values({
+        tenantId: input.salonId, actorUserId: ctx.user.id, action: "edit_details", detail: "Business and owner details edited",
+      });
+      console.log(`[groomigoAdmin] ${ctx.user.email} edited details of salon ${input.salonId}`);
+      return { ok: true };
+    }),
+
+  /**
+   * Live payments from Groomigo's own Stripe, for one salon or all of
+   * them. Each is matched to its salon by the Stripe customer.
+   */
+  payments: protectedProcedure.input(z.object({ salonId: z.number().int().positive().optional() })).query(async ({ input, ctx }) => {
+    requireOperator(ctx.user);
+    if (!groomigoStripeConfigured()) return { configured: false as const, payments: [] };
+    const db = await database();
+    const salons = await db.select({ id: tenants.id, name: tenants.name, customerId: tenants.platformStripeCustomerId }).from(tenants);
+    const byCustomer = new Map<string, { id: number; name: string }>();
+    for (const s of salons) if (s.customerId) byCustomer.set(s.customerId, { id: s.id, name: s.name });
+    let customerId: string | undefined;
+    if (input.salonId) {
+      customerId = salons.find((s: { id: number }) => s.id === input.salonId)?.customerId ?? undefined;
+      if (!customerId) return { configured: true as const, payments: [] };
+    }
+    const payments = await listSalonPayments({ customerId, limit: input.salonId ? 50 : 100 });
+    return {
+      configured: true as const,
+      payments: payments.map((p) => ({ ...p, salon: p.customerId ? byCustomer.get(p.customerId) ?? null : null })),
+    };
+  }),
 });
 
