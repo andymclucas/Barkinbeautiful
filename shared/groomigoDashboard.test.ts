@@ -95,7 +95,7 @@ describe("summariseDashboard", () => {
       salon({ id: 2, trialEndsAt: daysAhead(5) }), salon({ id: 3, trialEndsAt: daysAhead(1.5) }),
       salon({ id: 4, trialEndsAt: daysAhead(20) }), salon({ id: 5, state: "paying", trialEndsAt: daysAhead(2) }),
     ], [], null, NOW);
-    expect(s.trialsEndingSoon.map((t) => [t.id, t.daysLeft])).toEqual([[3, 2], [2, 5]]);
+    expect(s.trialsEndingSoon.map((t) => [t.id, t.daysLeft])).toEqual([[3, 1], [2, 5]]); // whole days, floored like the list
   });
 
   it("flags what needs a person: setup, import requests, overdue and lapsed trials", () => {

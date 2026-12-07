@@ -175,7 +175,8 @@ export function summariseDashboard(
 
   const trialsEndingSoon = salons
     .filter((s) => s.state === "trial" && time(s.trialEndsAt) >= nowMs && time(s.trialEndsAt) < nowMs + 7 * DAY)
-    .map((s) => ({ id: s.id, name: s.name, endsAt: new Date(s.trialEndsAt!).toISOString(), daysLeft: Math.ceil((time(s.trialEndsAt) - nowMs) / DAY) }))
+    .map((s) => ({ id: s.id, name: s.name, endsAt: new Date(s.trialEndsAt!).toISOString(), // Floored, as trialDaysLeft does for the salon list, so both say the same.
+      daysLeft: Math.floor((time(s.trialEndsAt) - nowMs) / DAY) }))
     .sort((a, b) => a.endsAt.localeCompare(b.endsAt));
 
   const pick = (s: DashboardSalon) => ({ id: s.id, name: s.name });
