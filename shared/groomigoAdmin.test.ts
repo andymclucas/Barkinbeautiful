@@ -179,3 +179,33 @@ describe("logins and temporary passwords", () => {
     expect(loginEmailProblem("a@b.co")).toBeNull();
   });
 });
+
+describe("searching and paging a long salon list", () => {
+  const make = (i: number, over: Record<string, unknown> = {}) => ({
+    name: `Salon ${String(i).padStart(4, "0")}`, slug: `salon-${i}`, email: null, abn: null, founder: i % 2 === 0,
+    createdAt: "2026-12-01T00:00:00Z", owner: { name: `Owner ${i}`, email: `owner${i}@x.com` }, access: { state: i % 3 === 0 ? "paying" : "trial" },
+    counts: { clients: i }, ...over,
+  });
+  const many = Array.from({ length: 1200 }, (_, i) => make(i + 1));
+
+  it("finds by name, owner, email and an ABN typed with or without spaces", async () => {
+    const { filterSalons } = await import("./groomigoAdmin");
+    expect(filterSalons(many, { search: "salon 0007" }).map((s) => s.slug)).toEqual(["salon-7"]);
+    expect(filterSalons(many, { search: "OWNER1199@" })).toHaveLength(1);
+    const withAbn = [make(1, { abn: "51 824 753 556" })];
+    expect(filterSalons(withAbn, { search: "51824753556" })).toHaveLength(1);
+    expect(filterSalons(withAbn, { search: "824 753" })).toHaveLength(1);
+  });
+  it("filters to Founders and to one state, together", async () => {
+    const { filterSalons } = await import("./groomigoAdmin");
+    expect(filterSalons(many, { foundersOnly: true, state: "paying" }).every((s) => s.founder && s.access.state === "paying")).toBe(true);
+    expect(filterSalons(many, { foundersOnly: true, state: "paying" })).toHaveLength(200);
+  });
+  it("pages 1,200 salons 50 at a time and clamps a page past the end", async () => {
+    const { pageOf } = await import("./groomigoAdmin");
+    expect(pageOf(many, 1, 50)).toMatchObject({ page: 1, pages: 24 });
+    expect(pageOf(many, 24, 50).items).toHaveLength(50);
+    expect(pageOf(many, 99, 50).page).toBe(24);
+    expect(pageOf([], 3, 50)).toEqual({ items: [], page: 1, pages: 1 });
+  });
+});

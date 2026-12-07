@@ -45,7 +45,7 @@ beforeEach(() => { forgetTrialState(); vi.clearAllMocks(); });
 describe("the Groomigo admin screen", () => {
   it("is Andy's alone, not every Barkin' Beautiful admin's", async () => {
     getDb.mockResolvedValue(database(new Map<unknown, any[]>([[tenants, [HOME, OTHER]]]), []));
-    await expect(caller("lauren@barkinbeautiful.com.au").groomigoAdmin.salons()).rejects.toThrow(/Groomigo's operators/);
+    await expect(caller("lauren@barkinbeautiful.com.au").groomigoAdmin.salons({})).rejects.toThrow(/Groomigo's operators/);
     await expect(caller("lauren@barkinbeautiful.com.au").groomigoAdmin.update({ salonId: 7, action: "set_free" })).rejects.toThrow(/Groomigo's operators/);
     expect(await caller("lauren@barkinbeautiful.com.au").groomigoAdmin.amOperator()).toEqual({ operator: false });
     expect(await andy().groomigoAdmin.amOperator()).toEqual({ operator: true });

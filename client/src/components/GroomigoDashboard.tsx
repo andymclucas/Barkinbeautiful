@@ -30,7 +30,8 @@ export function GroomigoDashboard({ signedIn }: { signedIn: boolean }) {
   const { summary: s, activity, stripeConfigured, paymentsError } = q.data;
   const stateCount = (state: string) => s.salons.byState.find((x) => x.state === state)?.count ?? 0;
   const open = (id: number) => navigate(`/groomigo-admin/salon/${id}`);
-  const attentionCount = s.attention.setupNotFinished.length + s.attention.importRequests.length + s.attention.overdue.length + s.attention.trialOver.length;
+  const attentionCount = s.attention.setupNotFinished.count + s.attention.importRequests.count + s.attention.overdue.count + s.attention.trialOver.count;
+  const seeAll = (state?: string) => navigate(state ? `/groomigo-admin/salons?state=${state}` : "/groomigo-admin/salons");
 
   return (
     <div className="space-y-4">
@@ -38,7 +39,7 @@ export function GroomigoDashboard({ signedIn }: { signedIn: boolean }) {
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Kpi label="Active salons" value={num(s.salons.active)} sub={`of ${num(s.salons.total)} on Groomigo`} accent />
         <Kpi label="Paying" value={num(stateCount("paying"))} sub={`${num(stateCount("past_due"))} overdue`} />
-        <Kpi label="On trial" value={num(stateCount("trial"))} sub={`${s.trialsEndingSoon.length} ending this week`} />
+        <Kpi label="On trial" value={num(stateCount("trial"))} sub={`${num(s.trialsEndingSoonCount)} ending this week`} />
         <Kpi label="New sign-ups, 30 days" value={num(s.signups.last30Days)} sub={`${num(s.signups.last7Days)} this week`} delta={[s.signups.last30Days, s.signups.previous30Days]} />
         <Kpi label="New subscriptions, 30 days" value={num(s.changes.newSubscriptions)} sub="first payment or plan set" />
         <Kpi
@@ -106,10 +107,10 @@ export function GroomigoDashboard({ signedIn }: { signedIn: boolean }) {
             <ul className="space-y-2.5">
               {s.salons.byState.map((x) => (
                 <li key={x.state}>
-                  <div className="flex items-center justify-between text-sm">
+                  <button type="button" onClick={() => seeAll(x.state)} className="flex w-full items-center justify-between text-sm" title="See these salons">
                     <Badge variant="secondary" className={STATE_STYLE[x.state]}>{STATE_LABEL[x.state] ?? x.state}</Badge>
                     <span className="tabular-nums">{num(x.count)}</span>
-                  </div>
+                  </button>
                   <div className="mt-1 h-1.5 rounded-full bg-[#10161a]">
                     <div className="h-1.5 rounded-full bg-[#1fe3df]" style={{ width: `${Math.max(3, (x.count / s.salons.total) * 100)}%` }} />
                   </div>
@@ -121,7 +122,12 @@ export function GroomigoDashboard({ signedIn }: { signedIn: boolean }) {
         </section>
 
         <section className={card}>
-          <h2 className="mb-3 text-base">Trials ending this week</h2>
+          <div className="mb-3 flex items-baseline justify-between gap-2">
+            <h2 className="text-base">Trials ending this week</h2>
+            {s.trialsEndingSoonCount > s.trialsEndingSoon.length && (
+              <button type="button" onClick={() => seeAll("trial")} className="text-xs text-[#5cedea] hover:underline">all {num(s.trialsEndingSoonCount)}</button>
+            )}
+          </div>
           {s.trialsEndingSoon.length === 0 ? <p className="text-sm text-muted-foreground">None in the next 7 days.</p> : (
             <ul className="divide-y divide-[#1c2529] text-sm">
               {s.trialsEndingSoon.map((t) => (
@@ -142,10 +148,10 @@ export function GroomigoDashboard({ signedIn }: { signedIn: boolean }) {
           <h2 className="mb-3 text-base">Needs attention {attentionCount > 0 && <span className="ml-1 text-sm text-amber-300">{attentionCount}</span>}</h2>
           {attentionCount === 0 ? <p className="text-sm text-muted-foreground">Nothing waiting on you.</p> : (
             <div className="space-y-3 text-sm">
-              <AttentionGroup title="Overdue payments" items={s.attention.overdue} tone="text-amber-300" onOpen={open} />
-              <AttentionGroup title="Trial over, not subscribed" items={s.attention.trialOver} tone="text-amber-300" onOpen={open} />
-              <AttentionGroup title="Asked us to import their data" items={s.attention.importRequests} tone="text-violet-300" onOpen={open} />
-              <AttentionGroup title="Setup steps not finished" items={s.attention.setupNotFinished} onOpen={open} />
+              <AttentionGroup title="Overdue payments" sample={s.attention.overdue} tone="text-amber-300" onOpen={open} onAll={() => seeAll("past_due")} />
+              <AttentionGroup title="Trial over, not subscribed" sample={s.attention.trialOver} tone="text-amber-300" onOpen={open} onAll={() => seeAll("trial_ended")} />
+              <AttentionGroup title="Asked us to import their data" sample={s.attention.importRequests} tone="text-violet-300" onOpen={open} onAll={() => seeAll()} />
+              <AttentionGroup title="Setup steps not finished" sample={s.attention.setupNotFinished} onOpen={open} onAll={() => seeAll()} />
             </div>
           )}
         </section>
@@ -222,16 +228,20 @@ function Mini({ label, value, tone }: { label: string; value: number; tone?: str
   );
 }
 
-function AttentionGroup({ title, items, tone, onOpen }: { title: string; items: { id: number; name: string }[]; tone?: string; onOpen: (id: number) => void }) {
-  if (items.length === 0) return null;
+/** A count and the first few salons; the rest are a click away under the Salons tab. */
+function AttentionGroup({ title, sample, tone, onOpen, onAll }: {
+  title: string; sample: { count: number; salons: { id: number; name: string }[] }; tone?: string; onOpen: (id: number) => void; onAll: () => void;
+}) {
+  if (sample.count === 0) return null;
+  const more = sample.count - sample.salons.length;
   return (
     <div>
-      <div className={`text-xs ${tone ?? "text-muted-foreground"}`}>{title} · {items.length}</div>
+      <div className={`text-xs ${tone ?? "text-muted-foreground"}`}>{title} · {num(sample.count)}</div>
       <div className="mt-1 flex flex-wrap gap-1.5">
-        {items.slice(0, 8).map((i) => (
+        {sample.salons.map((i) => (
           <button key={i.id} type="button" onClick={() => onOpen(i.id)} className="rounded-full border border-[#1c2529] px-2 py-0.5 text-xs hover:border-[#1fe3df]/50 hover:text-white">{i.name}</button>
         ))}
-        {items.length > 8 && <span className="text-xs text-muted-foreground">+{items.length - 8} more</span>}
+        {more > 0 && <button type="button" onClick={onAll} className="text-xs text-[#5cedea] hover:underline">+{num(more)} more</button>}
       </div>
     </div>
   );

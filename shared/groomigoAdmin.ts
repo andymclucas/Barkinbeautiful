@@ -200,6 +200,40 @@ export function sortSalons<T extends SortableSalon>(salons: readonly T[], by: Sa
   return [...salons].sort((a, b) => compare(a, b) * sign || collate(text(a.name), text(b.name)));
 }
 
+// ─── Searching and paging the salon list ─────────────────────────────────
+// Andy, 07/12/2026: "Always think there could be 1000+ salons here
+// eventually." The list is searched, sorted and paged on the server and
+// the browser only ever holds one page.
+
+export const SALON_PAGE_SIZES = [25, 50, 100] as const;
+
+export type FilterableSalon = SortableSalon & {
+  slug?: string | null; email?: string | null; abn?: string | null; founder?: boolean;
+  owner: { name: string; email?: string | null } | null;
+};
+
+/** The salons matching a search (name, link name, owner, emails, ABN), Founders only, and/or one state. */
+export function filterSalons<T extends FilterableSalon>(salons: readonly T[], opts: { search?: string; foundersOnly?: boolean; state?: string }): T[] {
+  const q = (opts.search ?? "").trim().toLowerCase();
+  const digits = q.replace(/\s/g, "");
+  return salons.filter((s) => {
+    if (opts.foundersOnly && !s.founder) return false;
+    if (opts.state && s.access.state !== opts.state) return false;
+    if (!q) return true;
+    if ([s.name, s.slug, s.owner?.name, s.owner?.email, s.email].some((v) => (v ?? "").toLowerCase().includes(q))) return true;
+    // An ABN typed with or without its spaces.
+    return /^\d+$/.test(digits) && (s.abn ?? "").replace(/\s/g, "").includes(digits);
+  });
+}
+
+/** One page of a list, the page clamped into range so a stale page number still shows something. */
+export function pageOf<T>(items: readonly T[], page: number, pageSize: number): { items: T[]; page: number; pages: number } {
+  const size = Math.max(1, Math.floor(pageSize));
+  const pages = Math.max(1, Math.ceil(items.length / size));
+  const p = Math.min(Math.max(1, Math.floor(page) || 1), pages);
+  return { items: items.slice((p - 1) * size, p * size), page: p, pages };
+}
+
 // ─── Deleting a salon ──────────────────────────────────────────────────────
 // Andy, 07/12/2026: "Add in feature to delete salons". It removes the
 // salon and every row it owns, for good (server/salonDeletion.ts), so it

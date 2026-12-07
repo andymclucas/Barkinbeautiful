@@ -17,7 +17,8 @@ import { GROOMIGO_PLATFORM_DOMAIN, platformStaffBase } from "@shared/salonHosts"
  * this frame only decides what to draw.
  */
 const TABS = [
-  { label: "Salons", path: "/groomigo-admin" },
+  { label: "Dashboard", path: "/groomigo-admin" },
+  { label: "Salons", path: "/groomigo-admin/salons" },
   { label: "Payments", path: "/groomigo-admin/payments" },
 ];
 
@@ -39,14 +40,16 @@ export function GroomigoConsoleShell({ title, children }: { title: string; child
   }, [loading, user, onSalonHost]);
 
   const signedIn = Boolean(user) && !onSalonHost;
-  const activeTab = location.startsWith("/groomigo-admin/payments") ? TABS[1].path : TABS[0].path;
+  const activeTab = location.startsWith("/groomigo-admin/payments") ? TABS[2].path
+    : location.startsWith("/groomigo-admin/salon") ? TABS[1].path
+    : TABS[0].path;
 
   return (
     <div className="groomigo-site min-h-dvh">
       <header className="sticky top-0 z-20 border-b border-[#1c2529] bg-black/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-4 sm:px-6 sm:py-3">
           <div className="flex min-w-0 items-center gap-2 sm:gap-5">
-            <button type="button" onClick={() => navigate("/groomigo-admin")} className="flex shrink-0 items-center gap-2 sm:gap-3" aria-label="All salons">
+            <button type="button" onClick={() => navigate("/groomigo-admin")} className="flex shrink-0 items-center gap-2 sm:gap-3" aria-label="Dashboard">
               <GroomigoLogo tone="on-dark" height={36} />
               <span className="hidden rounded-full sm:inline border border-[#1fe3df]/40 bg-[#1fe3df]/10 px-2.5 py-0.5 text-xs font-semibold text-[#5cedea]">Admin</span>
             </button>

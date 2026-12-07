@@ -95,7 +95,7 @@ describe("summariseDashboard", () => {
       salon({ id: 2, trialEndsAt: daysAhead(5) }), salon({ id: 3, trialEndsAt: daysAhead(1.5) }),
       salon({ id: 4, trialEndsAt: daysAhead(20) }), salon({ id: 5, state: "paying", trialEndsAt: daysAhead(2) }),
     ], [], null, NOW);
-    expect(s.trialsEndingSoon.map((t) => [t.id, t.daysLeft])).toEqual([[3, 2], [2, 5]]);
+    expect(s.trialsEndingSoon.map((t) => [t.id, t.daysLeft])).toEqual([[3, 1], [2, 5]]); // whole days, floored like the list
   });
 
   it("flags what needs a person: setup, import requests, overdue and lapsed trials", () => {
@@ -103,9 +103,19 @@ describe("summariseDashboard", () => {
       salon({ id: 2, onboardedAt: null }), salon({ id: 3, migrationPlan: "done_for_you" }),
       salon({ id: 4, state: "past_due" }), salon({ id: 5, state: "trial_ended" }),
     ], [], null, NOW);
-    expect(s.attention.setupNotFinished.map((x) => x.id)).toEqual([2]);
-    expect(s.attention.importRequests.map((x) => x.id)).toEqual([3]);
-    expect(s.attention.overdue.map((x) => x.id)).toEqual([4]);
-    expect(s.attention.trialOver.map((x) => x.id)).toEqual([5]);
+    expect(s.attention.setupNotFinished.salons.map((x) => x.id)).toEqual([2]);
+    expect(s.attention.importRequests.salons.map((x) => x.id)).toEqual([3]);
+    expect(s.attention.overdue.salons.map((x) => x.id)).toEqual([4]);
+    expect(s.attention.trialOver.salons.map((x) => x.id)).toEqual([5]);
+  });
+
+  it("names at most 8 salons in a list but counts them all, for 1000+ salons", () => {
+    const many = Array.from({ length: 1500 }, (_, i) => salon({ id: i + 2, onboardedAt: null, trialEndsAt: daysAhead(3) }));
+    const s = summariseDashboard(many, [], null, NOW);
+    expect(s.attention.setupNotFinished).toMatchObject({ count: 1500 });
+    expect(s.attention.setupNotFinished.salons).toHaveLength(8);
+    expect(s.trialsEndingSoon).toHaveLength(8);
+    expect(s.trialsEndingSoonCount).toBe(1500);
+    expect(s.salons.total).toBe(1500);
   });
 });

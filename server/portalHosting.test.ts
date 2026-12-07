@@ -74,7 +74,7 @@ describe("which door a page belongs to", () => {
       "/pricing": "staff", "/retail": "staff", "/counter": "staff", "/issues": "staff", "/support": "staff", "/analytics": "staff",
       "/staff/review/:staffId": "staff", "/staff": "staff", "/messages": "staff",
       "/portal-messages": "staff", "/booking-requests": "staff", "/email-campaigns": "staff", "/reporting": "staff",
-      "/migration": "staff", "/groomigo-admin": "staff", "/groomigo-admin/salon/:id": "staff", "/groomigo-admin/payments": "staff", "/settings": "staff", "/login": "staff", "/signup": "staff", "/welcome": "staff",
+      "/migration": "staff", "/groomigo-admin": "staff", "/groomigo-admin/salons": "staff", "/groomigo-admin/salon/:id": "staff", "/groomigo-admin/payments": "staff", "/settings": "staff", "/login": "staff", "/signup": "staff", "/welcome": "staff",
       "/staff-invite/:token": "staff", "/book/preview": "staff",
       "/portal/preview/:previewClientId": "staff",
       "/dashboard": "staff", "/home": "staff", "/appointments": "staff",
