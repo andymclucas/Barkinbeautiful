@@ -4,6 +4,7 @@ import { trpc } from "@/lib/trpc";
 import { isPetCurrent } from "@shared/petArchive";
 import {
   WaitlistEntryFields, WaitlistDogChoice, EditWaitlistEntry, emptyWaitlistFields, waitlistJoinInput, type WaitlistFields,
+  emptyWaitlistNewPerson, waitlistNewClientInput, waitlistNewPersonReady, type WaitlistNewPerson,
 } from "@/components/WaitlistEntryFields";
 import { Badge } from "@/components/ui/badge";
 import { ClientLink, PetLink } from "@/components/RecordLink";
@@ -162,7 +163,7 @@ function OfferSlot({ onOffered }: { onOffered: () => void }) {
  * and searchClients already returns a row per pet so picking one picks
  * both at once.
  */
-function AddToWaitlist({ onAdded }: { onAdded: () => void }) {
+export function AddToWaitlist({ onAdded }: { onAdded: () => void }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [chosen, setChosen] = useState<any>(null);
@@ -177,15 +178,34 @@ function AddToWaitlist({ onAdded }: { onAdded: () => void }) {
   const currentPets = ((clientPets.data ?? []) as { id: number; name: string; status?: string | null }[])
     .filter((p) => isPetCurrent(p.status ?? "active"));
   const choose = (row: any) => { setChosen(row); setPetIds(row?.petId ? [row.petId] : []); };
+  // Someone not on file yet, usually a new caller (ticket 0148).
+  const [newPerson, setNewPerson] = useState<WaitlistNewPerson | null>(null);
+  const setPerson = (patch: Partial<WaitlistNewPerson>) => setNewPerson((p) => ({ ...(p ?? emptyWaitlistNewPerson()), ...patch }));
+  const startNew = () => {
+    // What was typed in the search is usually the caller's name.
+    const words = search.trim().split(/\s+/).filter(Boolean);
+    setNewPerson({ ...emptyWaitlistNewPerson(), firstName: words[0] ?? "", lastName: words.slice(1).join(" ") });
+  };
 
   const results = trpc.memberships.searchClients.useQuery({ search }, { enabled: search.trim().length >= 2 });
   const groomers = trpc.staff.listOperational.useQuery({});
 
+  const reset = () => {
+    setOpen(false); choose(null); setSearch(""); setNewPerson(null);
+    setForm(emptyWaitlistFields());
+  };
   const join = trpc.waitlist.join.useMutation({
     onSuccess: (r) => {
       toast.success(`${r.petName} added to the waitlist`);
-      setOpen(false); choose(null); setSearch("");
-      setForm(emptyWaitlistFields());
+      reset();
+      onAdded();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const joinNew = trpc.waitlist.joinNewClient.useMutation({
+    onSuccess: (r) => {
+      toast.success(r.alreadyOn ? `${r.petName} is already on the waitlist` : `${r.petName} added to the waitlist`);
+      reset();
       onAdded();
     },
     onError: (e) => toast.error(e.message),
@@ -204,12 +224,40 @@ function AddToWaitlist({ onAdded }: { onAdded: () => void }) {
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">Add to the waitlist</h3>
         <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Close"
-          onClick={() => { setOpen(false); choose(null); }}>
+          onClick={() => { setOpen(false); choose(null); setNewPerson(null); }}>
           <X className="h-3.5 w-3.5" />
         </Button>
       </div>
 
-      {!chosen ? (
+      {newPerson ? (
+        <div data-testid="waitlist-new-client">
+          <p className="mt-2 text-xs text-muted-foreground">
+            New client. They and their dog are saved to your clients, or matched to an existing client with the same phone or email.
+            <Button variant="link" size="sm" className="h-auto p-0 pl-2 text-xs" onClick={() => setNewPerson(null)}>search instead</Button>
+          </p>
+          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div><Label className="text-xs" htmlFor="wl-first">First name</Label>
+              <Input id="wl-first" className="h-9" value={newPerson.firstName} onChange={(e) => setPerson({ firstName: e.target.value })} /></div>
+            <div><Label className="text-xs" htmlFor="wl-last">Last name</Label>
+              <Input id="wl-last" className="h-9" value={newPerson.lastName} onChange={(e) => setPerson({ lastName: e.target.value })} /></div>
+            <div><Label className="text-xs" htmlFor="wl-phone">Mobile</Label>
+              <Input id="wl-phone" className="h-9" type="tel" value={newPerson.phone} onChange={(e) => setPerson({ phone: e.target.value })} /></div>
+            <div><Label className="text-xs" htmlFor="wl-email">Email (optional)</Label>
+              <Input id="wl-email" className="h-9" type="email" value={newPerson.email} onChange={(e) => setPerson({ email: e.target.value })} /></div>
+            <div><Label className="text-xs" htmlFor="wl-dog">Dog's name</Label>
+              <Input id="wl-dog" className="h-9" value={newPerson.petName} onChange={(e) => setPerson({ petName: e.target.value })} /></div>
+            <div><Label className="text-xs" htmlFor="wl-breed">Breed (optional)</Label>
+              <Input id="wl-breed" className="h-9" value={newPerson.breed} onChange={(e) => setPerson({ breed: e.target.value })} /></div>
+          </div>
+          <div className="mt-3">
+            <WaitlistEntryFields value={form} onChange={setForm} />
+          </div>
+          <Button size="sm" className="mt-3" disabled={joinNew.isPending || !waitlistNewPersonReady(newPerson)}
+            onClick={() => joinNew.mutate(waitlistNewClientInput(newPerson, form))}>
+            {joinNew.isPending ? "Adding\u2026" : "Add to waitlist"}
+          </Button>
+        </div>
+      ) : !chosen ? (
         <>
           <Input className="mt-2 h-9" value={search} placeholder="Search a client or dog…"
             onChange={(e) => setSearch(e.target.value)} />
@@ -228,6 +276,9 @@ function AddToWaitlist({ onAdded }: { onAdded: () => void }) {
               ))}
             </div>
           )}
+          <Button variant="link" size="sm" className="mt-1 h-auto p-0 text-xs" onClick={startNew}>
+            <Plus className="mr-1 h-3 w-3" />New client, not on file yet
+          </Button>
         </>
       ) : (
         <>

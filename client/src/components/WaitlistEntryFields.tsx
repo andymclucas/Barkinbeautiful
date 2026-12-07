@@ -116,6 +116,37 @@ export function waitlistJoinInput(clientId: number, petIds: number | readonly nu
   };
 }
 
+/** A caller not on file yet: who they are and their dog (ticket 0148). */
+export type WaitlistNewPerson = {
+  firstName: string; lastName: string; phone: string; email: string; petName: string; breed: string;
+};
+
+export const emptyWaitlistNewPerson = (): WaitlistNewPerson => ({
+  firstName: "", lastName: "", phone: "", email: "", petName: "", breed: "",
+});
+
+/** Enough to save them: a name, a phone to text an offer to, and the dog. */
+export function waitlistNewPersonReady(p: WaitlistNewPerson): boolean {
+  return Boolean(p.firstName.trim() && p.lastName.trim() && p.phone.replace(/\D/g, "").length >= 6 && p.petName.trim());
+}
+
+/** The shape waitlist.joinNewClient wants. */
+export function waitlistNewClientInput(p: WaitlistNewPerson, f: WaitlistFields) {
+  return {
+    firstName: p.firstName.trim(),
+    lastName: p.lastName.trim(),
+    phone: p.phone.trim(),
+    email: p.email.trim() || undefined,
+    petName: p.petName.trim(),
+    breed: p.breed.trim() || undefined,
+    earliestDate: f.earliestDate,
+    latestDate: f.latestDate,
+    timeOfDay: f.timeOfDay as "any" | "morning" | "afternoon",
+    preferredStaffId: f.staffId ? Number(f.staffId) : undefined,
+    note: f.note.trim() || undefined,
+  };
+}
+
 /**
  * Which of the client's dogs are waiting. Tick boxes, not a dropdown:
  * Andy, 11/11/2026, "Only one dog able to be added to the waitlist" —

@@ -20,6 +20,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import {
   AddKnownClientToWaitlist, EditWaitlistEntry, defaultWaitlistWindow, waitlistJoinInput, emptyWaitlistFields,
+  emptyWaitlistNewPerson, waitlistNewClientInput, waitlistNewPersonReady,
 } from "./WaitlistEntryFields";
 
 const LINK = { id: 1574, name: "Link" };
@@ -119,6 +120,26 @@ describe("waitlistJoinInput", () => {
   });
 });
 
+
+describe("a new client on the waitlist (ticket 0148)", () => {
+  const person = { firstName: " Sam ", lastName: "Rivera", phone: "0400 000 000", email: "", petName: " Biscuit ", breed: "" };
+
+  it("needs a name, a mobile and the dog, not an email or breed", () => {
+    expect(waitlistNewPersonReady(emptyWaitlistNewPerson())).toBe(false);
+    expect(waitlistNewPersonReady(person)).toBe(true);
+    expect(waitlistNewPersonReady({ ...person, phone: "12" })).toBe(false);
+    expect(waitlistNewPersonReady({ ...person, petName: "  " })).toBe(false);
+  });
+
+  it("trims what was typed and leaves out the blanks", () => {
+    const sent = waitlistNewClientInput(person, { ...emptyWaitlistFields(), staffId: "3" });
+    expect(sent.firstName).toBe("Sam");
+    expect(sent.petName).toBe("Biscuit");
+    expect(sent.email).toBeUndefined();
+    expect(sent.breed).toBeUndefined();
+    expect(sent.preferredStaffId).toBe(3);
+  });
+});
 
 describe("changing the dogs on an entry (11/11/2026)", () => {
   const entry = {
