@@ -21,6 +21,7 @@ import {
   isFounderSalon, isGroomigoOperator, salonDetailsProblem,
 } from "@shared/groomigoAdmin";
 import { formatAbn, normaliseAbn } from "@shared/salonOnboarding";
+import { summariseDashboard, type DashboardPayment } from "@shared/groomigoDashboard";
 import {
   generateTempPassword, loginEmailProblem, loginPasswordProblem, loginRoleForStaffRole, salonDeletionProblem,
 } from "@shared/groomigoAdmin";
@@ -51,49 +52,95 @@ async function countBySalon(db: any, table: any, where?: any): Promise<Map<numbe
   return new Map(rows.map((r: { tenantId: number; n: number }) => [Number(r.tenantId), Number(r.n)]));
 }
 
+/** Every salon with its access, owner and usage: the list and the dashboard both read it. */
+async function loadSalons(db: any) {
+  const rows = await db.select({
+    id: tenants.id, name: tenants.name, slug: tenants.slug, email: tenants.email, phone: tenants.phone,
+    abn: tenants.abn, legalName: tenants.legalName, createdAt: tenants.createdAt, onboardedAt: tenants.onboardedAt,
+    subscriptionPlan: tenants.subscriptionPlan, subscriptionStatus: tenants.subscriptionStatus,
+    billingExempt: tenants.billingExempt, trialEndsAt: tenants.trialEndsAt,
+    suspendedAt: tenants.suspendedAt, suspendedReason: tenants.suspendedReason,
+    migrationPlan: tenants.migrationPlan, migrationSource: tenants.migrationSource, ownerMobile: tenants.ownerMobile,
+    platformStripeSubscriptionId: tenants.platformStripeSubscriptionId,
+  }).from(tenants);
+
+  const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  const [clientCounts, petCounts, bookingCounts, staffCounts, owners] = await Promise.all([
+    countBySalon(db, clients),
+    countBySalon(db, pets),
+    countBySalon(db, appointments, gte(appointments.scheduledStart, since)),
+    countBySalon(db, staff),
+    db.select({ tenantId: staff.tenantId, name: staff.name, email: staff.email }).from(staff).where(eq(staff.role, "owner")),
+  ]);
+  const ownerBySalon = new Map<number, { name: string; email: string | null }>();
+  for (const o of owners) if (!ownerBySalon.has(o.tenantId)) ownerBySalon.set(o.tenantId, { name: o.name, email: o.email });
+
+  const billingOpen = isPlatformBillingOpen();
+  return {
+    billingOpen,
+    salons: rows.map((t: any) => ({
+      ...t,
+      billingExempt: Boolean(t.billingExempt),
+      access: describeSalonAccess(t, billingOpen),
+      founder: isFounderSalon(t),
+      owner: ownerBySalon.get(t.id) ?? null,
+      counts: {
+        clients: clientCounts.get(t.id) ?? 0, pets: petCounts.get(t.id) ?? 0,
+        bookingsLast30Days: bookingCounts.get(t.id) ?? 0, staff: staffCounts.get(t.id) ?? 0,
+      },
+    })).sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+  };
+}
+
 export const groomigoAdminRouter = router({
   /** Whether to show the screen's link at all. Any signed-in account may ask about itself. */
   amOperator: operationalProcedure.query(({ ctx }) => ({ operator: isGroomigoOperator(ctx.user) })),
 
   salons: protectedProcedure.query(async ({ ctx }) => {
     requireOperator(ctx.user);
+    return loadSalons(await database());
+  }),
+
+  /** The home screen's figures (shared/groomigoDashboard.ts). */
+  dashboard: protectedProcedure.query(async ({ ctx }) => {
+    requireOperator(ctx.user);
     const db = await database();
-    const rows = await db.select({
-      id: tenants.id, name: tenants.name, slug: tenants.slug, email: tenants.email, phone: tenants.phone,
-      abn: tenants.abn, legalName: tenants.legalName, createdAt: tenants.createdAt, onboardedAt: tenants.onboardedAt,
-      subscriptionPlan: tenants.subscriptionPlan, subscriptionStatus: tenants.subscriptionStatus,
-      billingExempt: tenants.billingExempt, trialEndsAt: tenants.trialEndsAt,
-      suspendedAt: tenants.suspendedAt, suspendedReason: tenants.suspendedReason,
-      migrationPlan: tenants.migrationPlan, migrationSource: tenants.migrationSource, ownerMobile: tenants.ownerMobile,
-      platformStripeSubscriptionId: tenants.platformStripeSubscriptionId,
-    }).from(tenants);
+    const { salons, billingOpen } = await loadSalons(db);
+    const since = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000);
+    const events = await db.select().from(groomigoAdminEvents).where(gte(groomigoAdminEvents.createdAt, since))
+      .orderBy(desc(groomigoAdminEvents.createdAt)).limit(500);
 
-    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-    const [clientCounts, petCounts, bookingCounts, staffCounts, owners] = await Promise.all([
-      countBySalon(db, clients),
-      countBySalon(db, pets),
-      countBySalon(db, appointments, gte(appointments.scheduledStart, since)),
-      countBySalon(db, staff),
-      db.select({ tenantId: staff.tenantId, name: staff.name, email: staff.email }).from(staff).where(eq(staff.role, "owner")),
-    ]);
-    const ownerBySalon = new Map<number, { name: string; email: string | null }>();
-    for (const o of owners) if (!ownerBySalon.has(o.tenantId)) ownerBySalon.set(o.tenantId, { name: o.name, email: o.email });
-
-    const billingOpen = isPlatformBillingOpen();
-    return {
-      billingOpen,
-      salons: rows.map((t: any) => ({
-        ...t,
-        billingExempt: Boolean(t.billingExempt),
-        access: describeSalonAccess(t, billingOpen),
-        founder: isFounderSalon(t),
-        owner: ownerBySalon.get(t.id) ?? null,
-        counts: {
-          clients: clientCounts.get(t.id) ?? 0, pets: petCounts.get(t.id) ?? 0,
-          bookingsLast30Days: bookingCounts.get(t.id) ?? 0, staff: staffCounts.get(t.id) ?? 0,
-        },
-      })).sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
-    };
+    const stripeConfigured = groomigoStripeConfigured();
+    let payments: DashboardPayment[] | null = null;
+    let paymentsError: string | null = null;
+    if (stripeConfigured) {
+      try {
+        const byCustomer = new Map<string, number>();
+        const customers = await db.select({ id: tenants.id, customerId: tenants.platformStripeCustomerId }).from(tenants);
+        for (const c of customers) if (c.customerId) byCustomer.set(c.customerId, c.id);
+        payments = (await listSalonPayments({ limit: 100 })).map((p) => ({
+          amount: p.amount, status: p.status, paidAt: p.paidAt, createdAt: p.createdAt,
+          salonId: p.customerId ? byCustomer.get(p.customerId) ?? null : null,
+        }));
+      } catch (error) {
+        // Stripe being down must not take the whole home screen with it.
+        console.error("[groomigoAdmin] dashboard could not read Stripe", error);
+        paymentsError = "Couldn't reach Stripe just now.";
+      }
+    }
+    const summary = summariseDashboard(
+      salons.map((s: any) => ({
+        id: s.id, name: s.name, createdAt: s.createdAt, state: s.access.state, founder: s.founder,
+        onboardedAt: s.onboardedAt, migrationPlan: s.migrationPlan, trialEndsAt: s.trialEndsAt, counts: s.counts,
+      })),
+      events.map((e: any) => ({ tenantId: e.tenantId, action: e.action, detail: e.detail, createdAt: e.createdAt })),
+      payments,
+    );
+    const names = new Map<number, string>(salons.map((s: any) => [s.id, s.name]));
+    const activity = events.slice(0, 12).map((e: any) => ({
+      id: e.id, salonId: e.tenantId, salonName: names.get(e.tenantId) ?? null, action: e.action, detail: e.detail, createdAt: e.createdAt,
+    }));
+    return { summary, activity, billingOpen, stripeConfigured, paymentsError };
   }),
 
   events: protectedProcedure.input(z.object({ salonId: z.number().int().positive() })).query(async ({ input, ctx }) => {

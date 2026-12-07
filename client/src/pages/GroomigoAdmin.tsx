@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, Loader2, Search } from "
 import { useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { FounderBadge, GroomigoConsoleShell, STATE_LABEL, STATE_STYLE, dateOnly } from "@/components/GroomigoConsoleShell";
+import { GroomigoDashboard } from "@/components/GroomigoDashboard";
 import { SALON_SORTS, sortSalons, type SalonSort } from "@shared/groomigoAdmin";
 
 const SORT_KEY = "groomigo-admin-sort";
@@ -74,6 +75,9 @@ function SalonList({ signedIn }: { signedIn: boolean }) {
         </p>
       </div>
 
+      <GroomigoDashboard signedIn={signedIn} />
+
+      {list.data && <h2 className="pt-2 text-xl">All salons</h2>}
       {list.error && <Card><CardContent className="p-6 text-sm text-destructive">{list.error.message}</CardContent></Card>}
       {list.isLoading && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading salons…</p>}
 
