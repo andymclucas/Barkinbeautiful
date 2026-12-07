@@ -333,9 +333,12 @@ export const groomigoAdminRouter = router({
     .mutation(async ({ input, ctx }) => {
       requireOperator(ctx.user);
       const db = await database();
-      const [member] = await db.select({ id: staff.id, name: staff.name, userId: staff.userId }).from(staff)
+      const [member] = await db.select({ id: staff.id, name: staff.name, role: staff.role, userId: staff.userId }).from(staff)
         .where(and(eq(staff.id, input.staffId), eq(staff.tenantId, input.salonId))).limit(1);
       if (!member) throw new TRPCError({ code: "NOT_FOUND", message: "That team member isn't in this salon." });
+      // The owner only (Andy, 07/12/2026): the salon's own team is the
+      // owner's to set up and look after, from inside their salon.
+      if (member.role !== "owner") throw new TRPCError({ code: "FORBIDDEN", message: "Only the owner's login is managed from here; their team is set up inside the salon." });
       if (!member.userId) throw new TRPCError({ code: "BAD_REQUEST", message: `${member.name} has no login yet. Set one up first.` });
       const [login] = await db.select({ id: users.id, email: users.email }).from(users).where(eq(users.id, member.userId)).limit(1);
       if (!login) throw new TRPCError({ code: "BAD_REQUEST", message: `${member.name} has no login yet. Set one up first.` });
@@ -371,6 +374,9 @@ export const groomigoAdminRouter = router({
       const [member] = await db.select({ id: staff.id, name: staff.name, role: staff.role, userId: staff.userId }).from(staff)
         .where(and(eq(staff.id, input.staffId), eq(staff.tenantId, input.salonId))).limit(1);
       if (!member) throw new TRPCError({ code: "NOT_FOUND", message: "That team member isn't in this salon." });
+      // The owner only (Andy, 07/12/2026): the salon's own team is the
+      // owner's to set up and look after, from inside their salon.
+      if (member.role !== "owner") throw new TRPCError({ code: "FORBIDDEN", message: "Only the owner's login is managed from here; their team is set up inside the salon." });
       if (member.userId) {
         const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.id, member.userId)).limit(1);
         if (existing) throw new TRPCError({ code: "CONFLICT", message: `${member.name} already has a login. Give them a temporary password instead.` });
