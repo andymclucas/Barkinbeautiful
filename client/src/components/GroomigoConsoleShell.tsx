@@ -44,11 +44,11 @@ export function GroomigoConsoleShell({ title, children }: { title: string; child
   return (
     <div className="groomigo-site min-h-dvh">
       <header className="sticky top-0 z-20 border-b border-[#1c2529] bg-black/90 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-5">
-            <button type="button" onClick={() => navigate("/groomigo-admin")} className="flex items-center gap-3" aria-label="All salons">
-              <GroomigoLogo tone="on-dark" height={44} />
-              <span className="rounded-full border border-[#1fe3df]/40 bg-[#1fe3df]/10 px-2.5 py-0.5 text-xs font-semibold text-[#5cedea]">Admin</span>
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-4 sm:px-6 sm:py-3">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-5">
+            <button type="button" onClick={() => navigate("/groomigo-admin")} className="flex shrink-0 items-center gap-2 sm:gap-3" aria-label="All salons">
+              <GroomigoLogo tone="on-dark" height={36} />
+              <span className="hidden rounded-full sm:inline border border-[#1fe3df]/40 bg-[#1fe3df]/10 px-2.5 py-0.5 text-xs font-semibold text-[#5cedea]">Admin</span>
             </button>
             <nav className="flex gap-1">
               {TABS.map((t) => (
@@ -56,7 +56,7 @@ export function GroomigoConsoleShell({ title, children }: { title: string; child
                   key={t.path}
                   type="button"
                   onClick={() => navigate(t.path)}
-                  className={`rounded-lg px-3 py-1.5 text-sm transition-colors ${activeTab === t.path ? "bg-[#1fe3df]/15 text-[#5cedea]" : "text-[#b9c4c8] hover:text-white"}`}
+                  className={`rounded-lg px-2.5 py-1.5 text-sm transition-colors sm:px-3 ${activeTab === t.path ? "bg-[#1fe3df]/15 text-[#5cedea]" : "text-[#b9c4c8] hover:text-white"}`}
                 >
                   {t.label}
                 </button>
@@ -65,11 +65,11 @@ export function GroomigoConsoleShell({ title, children }: { title: string; child
           </div>
           <div className="flex items-center gap-3 text-sm text-[#b9c4c8]">
             <span className="hidden md:inline">{user?.email}</span>
-            <Button variant="outline" size="sm" onClick={() => logout()}><LogOut className="mr-1.5 h-4 w-4" /> Sign out</Button>
+            <Button variant="outline" size="sm" onClick={() => logout()} aria-label="Sign out"><LogOut className="h-4 w-4 sm:mr-1.5" /><span className="hidden sm:inline">Sign out</span></Button>
           </div>
         </div>
       </header>
-      <div className="mx-auto max-w-7xl space-y-5 px-4 py-8 sm:px-6">{children(signedIn)}</div>
+      <div className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6 sm:py-8">{children(signedIn)}</div>
     </div>
   );
 }
@@ -99,7 +99,7 @@ export function FounderBadge() {
   return (
     <span
       title="Signed up before 1 July 2027"
-      className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-400/10 px-2 py-0.5 text-[11px] font-semibold text-amber-300"
+      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-amber-400/40 bg-amber-400/10 px-2 py-0.5 text-[11px] font-semibold text-amber-300"
     >
       ★ Founder Salon
     </span>

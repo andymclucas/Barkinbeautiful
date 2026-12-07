@@ -9,6 +9,15 @@ import { FounderBadge, GroomigoConsoleShell, STATE_LABEL, STATE_STYLE, dateOnly 
 import { SALON_SORTS, sortSalons, type SalonSort } from "@shared/groomigoAdmin";
 
 const SORT_KEY = "groomigo-admin-sort";
+const MOBILE_SORTS: { value: string; label: string }[] = [
+  { value: "signedUp:desc", label: "Newest first" },
+  { value: "signedUp:asc", label: "Oldest first" },
+  { value: "salon:asc", label: "Salon A–Z" },
+  { value: "salon:desc", label: "Salon Z–A" },
+  { value: "owner:asc", label: "Owner A–Z" },
+  { value: "subscription:asc", label: "Subscription" },
+  { value: "usage:desc", label: "Most used" },
+];
 type SortState = { by: SalonSort; dir: "asc" | "desc" };
 /** Remembered per device only; a missing or blocked store just means the default. */
 function loadSort(): SortState {
@@ -86,10 +95,55 @@ function SalonList({ signedIn }: { signedIn: boolean }) {
           </div>
           <div className="relative max-w-sm">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input className="pl-8" placeholder="Search name, owner, email, ABN" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <Input className="pl-8 text-base sm:text-sm" placeholder="Search name, owner, email, ABN" value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
 
-          <div className="overflow-x-auto rounded-[18px] border border-[#1c2529] bg-[#0b0f11]">
+          {/* Phones: one card per salon, sorted from a menu since there are no column headings. */}
+          <div className="space-y-3 md:hidden">
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              Sort by
+              <select
+                value={`${sort.by}:${sort.dir}`}
+                onChange={(e) => {
+                  const [by, dir] = e.target.value.split(":") as [SalonSort, "asc" | "desc"];
+                  const next = { by, dir };
+                  setSort(next);
+                  try { localStorage.setItem(SORT_KEY, JSON.stringify(next)); } catch { /* per-device nicety only */ }
+                }}
+                className="rounded-lg border border-[#1c2529] bg-[#0b0f11] px-2 py-1.5 text-sm text-foreground"
+              >
+                {MOBILE_SORTS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            </label>
+            {shown.map((s: any) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => navigate(`/groomigo-admin/salon/${s.id}`)}
+                className="block w-full rounded-[18px] border border-[#1c2529] bg-[#0b0f11] p-4 text-left transition-colors active:bg-[#10161a]"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="font-medium">{s.name}</div>
+                    <div className="truncate text-xs text-muted-foreground">{s.slug}{s.abn ? ` · ABN ${s.abn}` : ""}</div>
+                  </div>
+                  <Badge variant="secondary" className={`shrink-0 ${STATE_STYLE[s.access.state]}`}>{STATE_LABEL[s.access.state]}</Badge>
+                </div>
+                {s.founder && <div className="mt-2"><FounderBadge /></div>}
+                <div className="mt-3 text-sm">{s.owner?.name ?? "No owner"}</div>
+                <div className="truncate text-xs text-muted-foreground">{s.owner?.email ?? s.email ?? ""}</div>
+                <div className="mt-2 text-xs text-muted-foreground">{s.access.detail}</div>
+                <div className="mt-1 text-xs text-muted-foreground">
+                  {s.counts.clients} clients · {s.counts.pets} pets · {s.counts.bookingsLast30Days} bookings in 30 days · joined {dateOnly(s.createdAt)}
+                </div>
+                {!s.onboardedAt && s.id !== 1 && <div className="mt-1 text-xs text-amber-300">Setup steps not finished</div>}
+                {s.migrationPlan === "done_for_you" && <div className="mt-1 text-xs text-violet-300">Asked us to import from {s.migrationSource ?? "another system"}</div>}
+              </button>
+            ))}
+            {shown.length === 0 && <p className="text-sm text-muted-foreground">No salons match.</p>}
+          </div>
+
+          <div className="hidden overflow-x-auto rounded-[18px] border border-[#1c2529] bg-[#0b0f11] md:block">
             <table className="w-full text-sm">
               <thead className="bg-[#10161a] text-left text-xs text-muted-foreground">
                 <tr>
