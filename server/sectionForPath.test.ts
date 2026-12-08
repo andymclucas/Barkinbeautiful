@@ -50,6 +50,10 @@ describe("every namespace is classified on purpose", () => {
       // (ticket 0124). Both procedures are protectedProcedure, which
       // rejects restricted staff, so a section tick could add nothing.
       "bookingMembership",
+      // A prepaid client's credit left, 04/12/2026. One query, and it is
+      // protectedProcedure, which rejects restricted staff, so a section
+      // tick could add nothing.
+      "prepaidCredit",
       // The salon's own subscription to Groomigo, 06/11/2026. Its two
       // money procedures are adminProcedure and `status` is
       // protectedProcedure, which already rejects restricted staff.

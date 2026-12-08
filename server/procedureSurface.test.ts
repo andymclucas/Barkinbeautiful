@@ -725,7 +725,10 @@ describe("tRPC procedure surface", () => {
     // 508 since 07/12/2026: groomigoAdmin.dashboard, the console home screen.
     // 509 since 08/12/2026: waitlist.joinNewClient, staff adding a caller
     // who is not on file yet (ticket 0148).
-    expect(surface).toHaveLength(509);
+    // 510 since 08/12/2026: prepaidCredit.status, how much of a prepaid
+    // client's credit is left. protectedProcedure, like
+    // storeCredit.getBalance: a client's balance is not the salon floor's.
+    expect(surface).toHaveLength(510);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 

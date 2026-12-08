@@ -19,7 +19,8 @@ import { Request, Response } from "express";
 import { sdk } from "./_core/sdk";
 import { getDb } from "./db";
 import { memberships, clients, pets, tenants, smsLogs } from "../drizzle/schema";
-import { eq, lte, and, gt, sql } from "drizzle-orm";
+import { eq, lte, and, gt, ne, sql } from "drizzle-orm";
+import { PREPAID_PAYMENT_GATEWAY } from "../shared/prepaidMembership";
 import { membershipsDueToResume } from "@shared/membershipPause";
 import { groomsToRecover, totalPrice } from "@shared/membershipCoverageDrift";
 import { holdPausedMembershipsAfterPassing, resumeMembershipSubscription } from "./stripeCards";
@@ -468,7 +469,10 @@ export async function paymentRetryHandler(req: Request, res: Response) {
       .where(
         and(
           lte(memberships.paymentRetryScheduledAt, now),
-          gt(sql`${memberships.failedPaymentCount}`, 0)
+          gt(sql`${memberships.failedPaymentCount}`, 0),
+          // A prepaid plan is never charged, so never retried, whatever a
+          // stray failure count says (shared/prepaidMembership.ts).
+          ne(memberships.paymentGateway, PREPAID_PAYMENT_GATEWAY),
         )
       );
 

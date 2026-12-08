@@ -13,6 +13,8 @@ import { canCancelFromClientPage } from "@shared/cancelFromClientPage";
 import { calendarAppointmentHref } from "@shared/calendarDeepLink";
 import { bookingCompanions } from "@shared/bookingCompanions";
 import { MembershipActions } from "@/pages/Memberships";
+import { PrepaidCreditBanner } from "@/components/PrepaidCreditBanner";
+import { formatPrepaidCents, isPrepaidMembership, prepaidGroomValueCents } from "@shared/prepaidMembership";
 import { nextBillingLine } from "@shared/membershipPause";
 import { brisbaneDateKey } from "@shared/localDateTime";
 import { VipMark } from "@/components/VipMark";
@@ -608,6 +610,12 @@ export default function ClientDetail() {
   // Six of eight accounts hold role "admin", four of them groomers, so
   // isAdmin cannot gate money. Matches requireStaffAdministrator server-side.
   const isOwner = canAdministerStaff(currentUser ?? null);
+  // Prepaid credit running low (Andy, 04/12/2026). Owners and admins, like
+  // the store credit balance it reads; restricted staff are not asked.
+  const { data: prepaidCredit } = trpc.prepaidCredit.status.useQuery(
+    { clientId },
+    { enabled: Boolean(clientId) && Boolean(currentUser) && currentUser?.role !== "staff" },
+  );
   const [, navigate] = useLocation();
   const { data: portalAccess } = trpc.clientPortal.getAccessStatus.useQuery(
     { clientId },
@@ -1190,6 +1198,10 @@ export default function ClientDetail() {
             here to change a card or a membership should see that Lauren
             is already in it before they start, not after. */}
         <PresenceIndicator viewers={clientViewers} />
+        {/* A prepaid client whose credit is under one groom cycle, so
+            Lauren rings them (Andy, 04/12/2026). Nothing while there is
+            enough, and nothing for a client who is not prepaid. */}
+        <PrepaidCreditBanner position={prepaidCredit} />
         {/* Back button */}
         {/* flex-wrap: without it the right-hand group runs off the
             screen on a phone and "Quick actions" is half cut off, which
@@ -3030,8 +3042,11 @@ export default function ClientDetail() {
                   stripeSubscriptionId: (m as { stripeSubscriptionId?: string | null }).stripeSubscriptionId ?? null,
                   gatewaySubscriptionId: (m as { gatewaySubscriptionId?: string | null }).gatewaySubscriptionId ?? null,
                   hasCardOnFile,
+                  paymentGateway: m.paymentGateway,
                 });
+                const prepaid = isPrepaidMembership(m);
                 const tone =
+                  billing === "prepaid" ? "bg-sky-100 text-sky-900 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-900/50" :
                   billing === "live" ? "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-900/50" :
                   billing === "needs_migration" ? "bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-900/50" :
                   billing === "added_not_live" ? "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-900/60 dark:text-slate-300" :
@@ -3050,7 +3065,9 @@ export default function ClientDetail() {
                             <p className="font-semibold text-base">{m.name}</p>
                             <p className="text-sm text-muted-foreground">
                               {m.petName && <span>For <strong>{m.petName}</strong> · </span>}
-                              ${m.pricePerCycle}/wk · {m.billingCycleWeeks}wk billing cycle
+                              {prepaid
+                                ? <>${m.pricePerCycle}/wk · prepaid, {formatPrepaidCents(prepaidGroomValueCents(m))} a groom from store credit</>
+                                : <>${m.pricePerCycle}/wk · {m.billingCycleWeeks}wk billing cycle</>}
                             </p>
                             {/* Every declined payment on record (Lauren,
                                 26/11/2026: "record how many times it happens"). */}
@@ -3111,6 +3128,7 @@ export default function ClientDetail() {
                                   failedPaymentCount: m.failedPaymentCount,
                                   bookingSuspended: m.bookingSuspended,
                                   stripeSubscriptionId: m.stripeSubscriptionId ?? null,
+                                  paymentGateway: m.paymentGateway ?? null,
                                   isTest: m.isTest,
                                   clientFirstName: client.firstName,
                                   clientLastName: client.lastName,
@@ -3139,7 +3157,7 @@ export default function ClientDetail() {
                             bookingSuspended: m.bookingSuspended,
                             nextBillingDate: m.nextBillingDate ? new Date(m.nextBillingDate) : null,
                           });
-                          if (!line) return null;
+                          if (!line || prepaid) return null;
                           return (
                             <div>
                               <p className="text-xs text-muted-foreground">{line.label === "Restarts" ? "Billing restarts" : "Next Billing"}</p>

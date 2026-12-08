@@ -54,7 +54,7 @@ export type PushPayload = {
   /** Same tag replaces rather than stacks. */
   tag: string;
   /** Which event produced this, for the service worker's own logging. */
-  kind: "call-ringing" | "missed-call" | "new-message" | "issue-report" | "online-booking";
+  kind: "call-ringing" | "missed-call" | "new-message" | "issue-report" | "online-booking" | "prepaid-credit";
   /**
    * Re-alert for a notification that replaces one with the same tag.
    * A second message in a thread you have not looked at should buzz
@@ -87,6 +87,8 @@ export const PUSH_TTL_SECONDS: Record<PushPayload["kind"], number> = {
   "issue-report": 60 * 60 * 24,
   // A booking from the public page: still needs confirming tomorrow.
   "online-booking": 60 * 60 * 24,
+  // A prepaid client running out of credit: a call to make this week.
+  "prepaid-credit": 60 * 60 * 24 * 3,
 };
 
 /**
@@ -102,6 +104,7 @@ export const PUSH_URGENCY: Record<PushPayload["kind"], "high" | "normal"> = {
   "new-message": "normal",
   "issue-report": "normal",
   "online-booking": "normal",
+  "prepaid-credit": "normal",
 };
 
 /** Who is on the other end, in the order we would rather say it. */
@@ -214,6 +217,38 @@ export function onlineBookingPush(b: {
     tag: `online-booking:${b.appointmentId}`,
     kind: "online-booking",
     renotify: false,
+    requireInteraction: false,
+  };
+}
+
+/**
+ * The push when a prepaid client's credit drops under one groom cycle.
+ *
+ * Andy, 04/12/2026: once the prepaid money is used, or close to it, "it
+ * needs to be flagged in the system so Lauren can contact them and get them
+ * to decide on how they want to proceed." Sent once, by the groom that
+ * crossed the line (shared/prepaidMembership.ts crossedIntoLow), and lands
+ * on the client's card where the banner says the same thing.
+ *
+ * The amount is in it, unlike the online-booking push, because the amount
+ * IS the news. It goes only to the staff administrators' phones for that
+ * reason — a client's balance is an owner's view, not the salon floor's.
+ */
+export function prepaidCreditPush(p: {
+  clientId: number;
+  clientName: string | null;
+  /** From prepaidCreditBanner. */
+  summary: string;
+}): PushPayload {
+  const who = p.clientName?.trim() || "A prepaid client";
+  return {
+    title: `${who}: prepaid credit low`,
+    body: `${p.summary}. Time to ask how they want to carry on.`,
+    url: `/clients/${p.clientId}`,
+    // One per client: a second crossing replaces rather than stacks.
+    tag: `prepaid-credit:${p.clientId}`,
+    kind: "prepaid-credit",
+    renotify: true,
     requireInteraction: false,
   };
 }

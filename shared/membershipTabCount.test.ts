@@ -22,4 +22,11 @@ describe("Memberships heading and pager count", () => {
     expect(membershipTabCount({ tab: "accounts_receivable", listTotal: 221, failedPaymentCount: 1 }))
       .toEqual({ heading: null, showPager: false });
   });
+
+  it("heads the prepaid tabs (Andy, 04/12/2026)", () => {
+    expect(membershipTabCount({ tab: "prepaid", listTotal: 2, failedPaymentCount: 0 }))
+      .toEqual({ heading: "2 prepaid memberships, paid from store credit", showPager: true });
+    expect(membershipTabCount({ tab: "prepaid_low", listTotal: 1, failedPaymentCount: 0 }).heading)
+      .toBe("1 prepaid membership running low on credit");
+  });
 });

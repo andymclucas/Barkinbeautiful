@@ -321,7 +321,9 @@ export function SetWeeklyBillingButton({ membership, clientId, clientEmail, hasC
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="stripe">Stripe — card on file</SelectItem>
-                  <SelectItem value="cash">Cash or card in salon</SelectItem>
+                  {/* No "cash" here: since 04/12/2026 it means a PREPAID plan,
+                      which is never billed (shared/prepaidMembership.ts), and
+                      memberships.setWeeklyBilling refuses it. */}
                   <SelectItem value="square">Square</SelectItem>
                   <SelectItem value="other">Other / still in MoeGo</SelectItem>
                 </SelectContent>

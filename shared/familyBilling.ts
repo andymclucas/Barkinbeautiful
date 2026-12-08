@@ -1,3 +1,5 @@
+import { isPrepaidMembership } from "./prepaidMembership";
+
 /**
  * One payment for a household's memberships.
  *
@@ -50,6 +52,8 @@ export type FamilyBillingCandidate = {
   /** "weekly" | "fortnightly" | "monthly", from resolveChargePlan. Null when it cannot be billed. */
   cycle: string | null;
   amountCents: number;
+  /** `cash` is a prepaid plan, which is never put on a payment (shared/prepaidMembership.ts). */
+  paymentGateway?: string | null;
 };
 
 export type FamilyBillingPlan =
@@ -95,6 +99,10 @@ export function planFamilyBilling(candidates: readonly FamilyBillingCandidate[])
     return { ok: false, error: "Two of these are already billing separately. Stop billing on one of them first, then add it to the other." };
   }
   if (toAdd.length === 0) return { ok: false, error: "These memberships are already billed together" };
+  // Paid up front from store credit (Andy, 04/12/2026): never billed.
+  if (candidates.some((c) => isPrepaidMembership(c))) {
+    return { ok: false, error: "One of these memberships is prepaid from store credit, so it is never billed" };
+  }
 
   // The same test startMembershipSubscription applies to one membership.
   const startable = (c: FamilyBillingCandidate) => c.status === "active" || c.status === "pending_payment";
@@ -177,6 +185,8 @@ export type FamilyBillingRow = {
   petName?: string | null;
   name?: string | null;
   isTest?: boolean | null;
+  /** `cash` is a prepaid plan (shared/prepaidMembership.ts): never offered for billing. */
+  paymentGateway?: string | null;
 };
 
 export type FamilyBillingOffer = {
@@ -208,7 +218,7 @@ const cadence = (row: FamilyBillingRow) => `${row.billingCycle ?? "weekly"}:${ro
  */
 export function familyBillingOffer(rows: readonly FamilyBillingRow[]): FamilyBillingOffer | null {
   const notBilling = rows.filter((r) =>
-    !r.stripeSubscriptionId && (r.status === "active" || r.status === "pending_payment") && cents(r.pricePerCycle) > 0);
+    !r.stripeSubscriptionId && !isPrepaidMembership(r) && (r.status === "active" || r.status === "pending_payment") && cents(r.pricePerCycle) > 0);
   const live = rows.filter((r) => r.stripeSubscriptionId && r.status === "active");
   const liveSubscriptions = new Set(live.map((r) => r.stripeSubscriptionId));
   if (notBilling.length === 0 || liveSubscriptions.size > 1) return null;

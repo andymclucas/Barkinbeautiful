@@ -30,6 +30,7 @@ import { requireClientStripe, tenantIdOfClient } from "./clientStripe";
 import { cardLinkUrl } from "./cardLinkToken";
 import { toStripeCents, stripeRecurring, type StripeFailureDetail, STAFF_RETRY_METADATA_KEY, SCHEDULED_RETRY_METADATA_KEY } from "@shared/stripeBilling";
 import { resolveChargePlan } from "@shared/membershipBillingCycle";
+import { isPrepaidMembership } from "@shared/prepaidMembership";
 import { combinablePaymentStates, FAMILY_BILLING_TEST_ONLY, householdPaymentToJoin, planFamilyBilling, planPaymentMerge } from "@shared/familyBilling";
 import { hasScheduledRestart, resolvePauseResumesAt, validatePausePlan, type PausePlan } from "@shared/membershipPause";
 import { buildCardLinkEmail } from "@shared/cardLinkEmail";
@@ -453,6 +454,7 @@ export async function startMembershipSubscription(membershipId: number, firstCha
       billingCycle: memberships.billingCycle,
       status: memberships.status,
       stripeSubscriptionId: memberships.stripeSubscriptionId,
+      paymentGateway: memberships.paymentGateway,
     })
     .from(memberships)
     .where(eq(memberships.id, membershipId))
@@ -460,6 +462,9 @@ export async function startMembershipSubscription(membershipId: number, firstCha
   // Which salon may ask is checked by the router (server/routers/stripeCards.ts);
   // here the membership's own salon decides which Stripe account bills it.
   if (!membership) throw new Error("Membership not found");
+  // Paid up front from store credit and never billed (Andy, 04/12/2026;
+  // shared/prepaidMembership.ts). Refused before Stripe is touched.
+  if (isPrepaidMembership(membership)) throw new Error("This membership is prepaid from store credit, so it is never billed");
   const stripe = await requireClientStripe(membership.tenantId);
 
   /**
@@ -636,9 +641,12 @@ export async function startFamilySubscription(membershipIds: number[], firstChar
       status: memberships.status,
       stripeSubscriptionId: memberships.stripeSubscriptionId,
       isTest: memberships.isTest,
+      paymentGateway: memberships.paymentGateway,
     })
     .from(memberships)
     .where(inArray(memberships.id, ids));
+  // Never put a prepaid plan on a payment (shared/prepaidMembership.ts).
+  if (rows.some((r) => isPrepaidMembership(r))) throw new Error("One of these memberships is prepaid from store credit, so it is never billed");
   // One payment never spans two salons: it is taken on ONE salon's account.
   if (rows.length !== ids.length || new Set(rows.map((r) => r.tenantId)).size !== 1) throw new Error("Membership not found");
   const stripe = await requireClientStripe(rows[0].tenantId);
