@@ -184,6 +184,7 @@ import { getActiveTimeZone } from "@/lib/timezone";
 import { PetCodeChips } from "@/components/PetCodeChips";
 import { parsePetCodes } from "@shared/petCodes";
 import { bookingPetRows } from "@shared/appointmentPets";
+import { PendingExtras } from "@shared/pendingExtras";
 import { EmailInvoiceButton } from "@/components/EmailInvoiceButton";
 import { PaymentPlanControl } from "@/components/PaymentPlanControl";
 import { MembershipGroomLink } from "@/components/MembershipGroomLink";
@@ -3378,6 +3379,9 @@ export default function Calendar() {
   };
 
   /** `force` is only ever true when it came from the move confirmation. */
+  /** What the add-on and shop boxes are holding unadded (shared/pendingExtras.ts). */
+  const pendingExtras = useRef(new PendingExtras()).current;
+
   const handleSaveEdit = async (force = false, groomerConfirmed = false) => {
     if (!editAppt) return;
 
@@ -3455,6 +3459,12 @@ export default function Calendar() {
       if (answer === null) return;
       for (const call of rescheduleCalls) (call as { textClient?: boolean }).textClient = answer;
     }
+
+    // A product or extra picked in its box but not added with that box's
+    // own Add button: Save adds it, rather than closing the panel and
+    // dropping it (fix desk 0151). If one cannot be added the panel stays
+    // open; the box has already said why.
+    if (!(await pendingExtras.flushAll())) return;
 
     const promises: Promise<unknown>[] = [];
     // The first dog's call goes alone and is waited for when it takes the
@@ -6659,6 +6669,7 @@ export default function Calendar() {
                         <AppointmentAddOns
                           key={pet.id}
                           appointmentId={pet.id}
+                          pending={pendingExtras}
                           petName={pet.petName ?? "Unnamed dog"}
                           siblings={[editAppt, ...editSiblings]
                             .filter(other => other.id !== pet.id)
@@ -6666,7 +6677,7 @@ export default function Calendar() {
                         />
                       ))}
                     </div>
-                  : <AppointmentAddOns appointmentId={editAppt.id} />)}
+                  : <AppointmentAddOns appointmentId={editAppt.id} pending={pendingExtras} />)}
 
                 {/* Andy, 09/11/2026: "Add retail items into the
                     appointment card so these can be added to the cart
@@ -6685,6 +6696,7 @@ export default function Calendar() {
                 {editAppt && (
                   <AppointmentRetail
                     appointmentId={editAppt.id}
+                    pending={pendingExtras}
                     onChanged={() => {
                       void utils.payments.forBooking.invalidate({ appointmentId: editAppt.id });
                     }}

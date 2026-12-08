@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Plus, ShoppingBag } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RetailProductPicker } from "@/components/RetailProductPicker";
+import type { PendingExtras } from "@shared/pendingExtras";
 
 /**
  * Selling a product at the counter, onto this booking's cart.
@@ -31,10 +32,12 @@ import { RetailProductPicker } from "@/components/RetailProductPicker";
  * number is shown as information and the sale goes through — the
  * server answers with a recount prompt when it goes negative.
  */
-export function AppointmentRetail({ appointmentId, onChanged }: {
+export function AppointmentRetail({ appointmentId, onChanged, pending }: {
   appointmentId: number;
   /** So the panel's totals and the payment box refresh with the sale. */
   onChanged?: () => void;
+  /** Lets the panel's Save Changes add a product picked here but not added (fix desk 0151). */
+  pending?: PendingExtras;
 }) {
   const utils = trpc.useUtils();
   const [picked, setPicked] = useState("");
@@ -67,6 +70,25 @@ export function AppointmentRetail({ appointmentId, onChanged }: {
   const chosen = (products ?? []).find((p: any) => String(p.id) === picked);
   const qty = Number(quantity);
   const canSell = !!chosen && Number.isInteger(qty) && qty >= 1 && qty <= 20;
+
+  /* A product chosen and then Save Changes pressed instead of Add: Save
+     adds it rather than closing the panel and dropping it (fix desk 0151). */
+  const flushRef = useRef(async () => false);
+  flushRef.current = async () => {
+    try {
+      await sell.mutateAsync({ appointmentId, retailProductId: Number(picked), quantity: qty });
+      return true;
+    } catch {
+      return false; // onError has already said why
+    }
+  };
+  useEffect(() => {
+    if (!pending) return;
+    const key = `retail:${appointmentId}`;
+    if (canSell) pending.set(key, () => flushRef.current());
+    else pending.delete(key);
+    return () => pending.delete(key);
+  }, [pending, appointmentId, canSell]);
 
   return (
     <div className="space-y-2 rounded-lg border bg-muted/30 p-3">

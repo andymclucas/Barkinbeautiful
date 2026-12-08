@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Plus, Trash2, Sparkles, Pencil, Repeat } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { carriesToRepeats, describeSeriesAdd } from "@shared/repeatBookingExtras
 import { useAuth } from "@/_core/hooks/useAuth";
 import { applyLineDiscount, discountFromColumns, describeLineDiscount, validateLineDiscount } from "@shared/lineDiscount";
 import { readUnitPriceEdit } from "@shared/addOnPriceEdit";
+import type { PendingExtras } from "@shared/pendingExtras";
 
 /**
  * The extras done on a dog, recorded against the appointment.
@@ -27,8 +28,10 @@ import { readUnitPriceEdit } from "@shared/addOnPriceEdit";
  */
 export type AddOnSibling = { appointmentId: number; petName: string };
 
-export function AppointmentAddOns({ appointmentId, petName, siblings = [] }: {
+export function AppointmentAddOns({ appointmentId, petName, siblings = [], pending }: {
   appointmentId: number;
+  /** Lets the panel's Save Changes add an extra picked here but not added (fix desk 0151). */
+  pending?: PendingExtras;
   /** The dog this box belongs to. Omitted when it is the only dog. */
   petName?: string | null;
   /** The other dogs on the same booking, for "add to all". */
@@ -91,7 +94,7 @@ export function AppointmentAddOns({ appointmentId, petName, siblings = [] }: {
    * first. Saying "added" after a partial write would leave somebody
    * under-charged with nothing on screen to say so.
    */
-  const handleAdd = async () => {
+  const handleAdd = async (): Promise<boolean> => {
     const payload = {
       pricingServiceId: Number(picked),
       quantity: Math.max(1, Math.min(20, parseInt(quantity) || 1)),
@@ -120,11 +123,24 @@ export function AppointmentAddOns({ appointmentId, petName, siblings = [] }: {
     for (const { r, dog } of failed) {
       toast.error(`${dog}: ${(r as PromiseRejectedResult).reason?.message ?? "could not add that extra"}`);
     }
+    return failed.length === 0;
   };
 
   const chosen = catalogue?.find(c => String(c.id) === picked);
   const needsPrice = chosen ? addOnRequiresManualPrice(chosen.priceMode) : false;
   const canAdd = Boolean(chosen) && (!needsPrice || parseFloat(manualPrice) >= 0);
+
+  /* Same as the shop box: an extra chosen and then Save Changes pressed
+     is added by the save, not dropped with the panel (fix desk 0151). */
+  const flushRef = useRef(handleAdd);
+  flushRef.current = handleAdd;
+  useEffect(() => {
+    if (!pending) return;
+    const key = `addon:${appointmentId}`;
+    if (canAdd) pending.set(key, () => flushRef.current());
+    else pending.delete(key);
+    return () => pending.delete(key);
+  }, [pending, appointmentId, canAdd]);
 
   const addOns = data?.addOns ?? [];
   const total = addOnsTotal(addOns);
@@ -255,7 +271,7 @@ export function AppointmentAddOns({ appointmentId, petName, siblings = [] }: {
         <Button
           size="sm" variant="outline" className="h-8 shrink-0 gap-1"
           disabled={!canAdd || addMutation.isPending}
-          onClick={handleAdd}
+          onClick={() => { void handleAdd(); }}
         >
           {/* The count is in the label, so what is about to be charged
               is readable before the press rather than after it. */}
