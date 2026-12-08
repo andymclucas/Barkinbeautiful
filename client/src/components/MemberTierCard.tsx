@@ -69,11 +69,14 @@ export function MemberTierBanner({ tier, grooms }: { tier: MemberTier; grooms: n
     >
       <Icon aria-hidden="true" className="absolute -right-4 -top-6 h-40 w-40 rotate-12 opacity-15" style={{ color: look.ink }} strokeWidth={1.25} />
       <div
-        className="absolute right-4 top-4 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] shadow-sm backdrop-blur-sm"
+        className="absolute right-4 top-4 inline-flex max-w-[calc(100%-2rem)] items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] shadow-sm backdrop-blur-sm"
         style={{ color: look.ink, borderColor: "rgba(255,255,255,0.55)", background: "rgba(255,255,255,0.35)" }}
       >
         <Icon aria-hidden="true" className="h-3.5 w-3.5" />
-        {MEMBER_TIER_LABEL[tier]} member · {groomCountLabel(grooms)}
+        {/* Completed grooms with the salon, not the plan's allowance:
+            "Silver member · 12 grooms" read as twelve a year (Lauren,
+            08/12/2026, ticket 0149), so it says "with us". */}
+        {MEMBER_TIER_LABEL[tier]} member · {groomCountLabel(grooms)} with us
       </div>
     </div>
   );
