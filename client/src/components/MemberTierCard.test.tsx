@@ -7,12 +7,12 @@ describe("MemberTierBanner", () => {
     render(<MemberTierBanner tier="gold" grooms={21} />);
     const banner = screen.getByTestId("member-tier-banner");
     expect(banner).toHaveAttribute("data-tier", "gold");
-    expect(banner).toHaveTextContent("Gold member · 21 grooms");
+    expect(banner).toHaveTextContent("Gold member · 21 grooms with us");
   });
 
   it("says 1 groom, not 1 grooms", () => {
     render(<MemberTierBanner tier="bronze" grooms={1} />);
-    expect(screen.getByTestId("member-tier-banner")).toHaveTextContent("Bronze member · 1 groom");
+    expect(screen.getByTestId("member-tier-banner")).toHaveTextContent("Bronze member · 1 groom with us");
   });
 });
 
