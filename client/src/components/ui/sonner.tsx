@@ -11,10 +11,15 @@ import { toastHardLimitMs } from "@shared/toastLifetime";
  */
 function useToastHardLimit() {
   const { toasts } = useSonner();
-  const timers = useRef(new Map<string | number, { key: string; timer: ReturnType<typeof setTimeout> }>());
+  const timers = useRef(
+    new Map<
+      string | number,
+      { key: string; timer: ReturnType<typeof setTimeout> }
+    >()
+  );
 
   useEffect(() => {
-    const live = new Set(toasts.map((t) => t.id));
+    const live = new Set(toasts.map(t => t.id));
     for (const t of toasts) {
       const limit = toastHardLimitMs(t);
       // A loading notice that resolves keeps its id but changes type, so

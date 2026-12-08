@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_TOAST_MS, HOVER_GRACE_MS, toastHardLimitMs } from "./toastLifetime";
+import {
+  DEFAULT_TOAST_MS,
+  HOVER_GRACE_MS,
+  toastHardLimitMs,
+} from "./toastLifetime";
 
 describe("toastHardLimitMs", () => {
   it("gives a plain notice its default time plus the grace", () => {
