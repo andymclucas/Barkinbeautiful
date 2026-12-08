@@ -5,38 +5,47 @@ import { bookingsWithinBuffer, bufferedSearchWindow, CLIENT_BOOKING_BUFFER_MINUT
 const at = (h: number, m = 0) => new Date(Date.UTC(2026, 11, 2, h - 10, m));
 const booking = (sh: number, sm: number, eh: number, em: number) => ({ scheduledStart: at(sh, sm), scheduledEnd: at(eh, em) });
 
-describe("client booking buffer", () => {
+describe("client booking spacing", () => {
   it("is thirty minutes", () => {
     expect(CLIENT_BOOKING_BUFFER_MINUTES).toBe(30);
   });
 
-  it("refuses a time that overlaps a booking", () => {
-    expect(isClearOfBookings([booking(9, 0, 11, 0)], at(10), at(12))).toBe(false);
+  it("refuses a drop-off at the same time as another", () => {
+    expect(isClearOfBookings([booking(9, 0, 10, 0)], at(9))).toBe(false);
   });
 
-  it("refuses a time that starts straight after a booking ends", () => {
-    expect(isClearOfBookings([booking(8, 0, 10, 0)], at(10), at(12))).toBe(false);
+  it("refuses a drop-off less than thirty minutes either side of another", () => {
+    expect(isClearOfBookings([booking(9, 0, 10, 0)], at(9, 29))).toBe(false);
+    expect(isClearOfBookings([booking(9, 0, 10, 0)], at(8, 31))).toBe(false);
   });
 
-  it("refuses a time that leaves less than thirty minutes either side", () => {
-    expect(isClearOfBookings([booking(8, 0, 10, 0)], at(10, 29), at(12))).toBe(false);
-    expect(isClearOfBookings([booking(12, 1, 13, 0)], at(10), at(11, 32))).toBe(false);
+  it("allows a drop-off exactly thirty minutes from another", () => {
+    expect(isClearOfBookings([booking(9, 0, 10, 0)], at(9, 30))).toBe(true);
+    expect(isClearOfBookings([booking(9, 0, 10, 0)], at(8, 30))).toBe(true);
   });
 
-  it("allows a time with exactly thirty minutes either side", () => {
-    expect(isClearOfBookings([booking(8, 0, 10, 0)], at(10, 30), at(12, 30))).toBe(true);
-    expect(isClearOfBookings([booking(13, 0, 15, 0)], at(10, 30), at(12, 30))).toBe(true);
+  // Ticket 0147: the old rule kept the whole groom clear, so a dog still
+  // being groomed blocked every later drop-off and the diary read full.
+  it("allows a drop-off while an earlier dog is still being groomed", () => {
+    expect(isClearOfBookings([booking(8, 0, 10, 0)], at(9))).toBe(true);
   });
 
-  it("names the bookings that are in the way", () => {
+  it("finds a time between hourly drop-offs on a busy column", () => {
+    const column = [booking(8, 0, 9, 0), booking(9, 0, 10, 0), booking(11, 30, 12, 30), booking(12, 30, 14, 0)];
+    expect(isClearOfBookings(column, at(11, 30))).toBe(false);
+    expect(isClearOfBookings(column, at(11, 15))).toBe(false);
+    expect(isClearOfBookings(column, at(10, 30))).toBe(true);
+  });
+
+  it("names the drop-offs that are in the way", () => {
     const early = booking(8, 0, 9, 0);
-    const close = booking(12, 40, 14, 0);
-    expect(bookingsWithinBuffer([early, close], at(10), at(12, 30))).toEqual([close]);
+    const close = booking(10, 15, 11, 0);
+    expect(bookingsWithinBuffer([early, close], at(10))).toEqual([close]);
   });
 
-  it("searches widely enough to find a booking just outside the requested time", () => {
-    const { from, to } = bufferedSearchWindow(at(10), at(12));
+  it("searches thirty minutes either side of the drop-off", () => {
+    const { from, to } = bufferedSearchWindow(at(10));
     expect(from).toEqual(at(9, 30));
-    expect(to).toEqual(at(12, 30));
+    expect(to).toEqual(at(10, 30));
   });
 });

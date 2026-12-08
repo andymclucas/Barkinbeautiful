@@ -162,6 +162,10 @@ const PUBLIC = [
   // nothing, and every time it returns has passed the same capacity check
   // as listAvailableSlots.
   "onlineBookingRouter.nextAvailable",
+  // What the booking page offers when nothing is free (ticket 0147): the
+  // salon's public phone and email and whether its waitlist is open. No
+  // client data; null while online booking is switched off.
+  "onlineBookingRouter.noTimesHelp",
   // Weight and service in, a catalogue price out. No client data, and the
   // figure has to appear before anyone has identified themselves.
   "onlineBookingRouter.priceEstimate",
@@ -342,6 +346,8 @@ const OPERATIONAL = [
   "groomStyleNotesRouter.getLastCompletedStyle",
   "groomStyleNotesRouter.getLastStyle",
   "groomStyleNotesRouter.listByPet",
+  // Whether to show the Groomigo admin link; answers about the caller only.
+  "groomigoAdminRouter.amOperator",
   "groomingReportsRouter.attachStaffPhoto",
   "groomingReportsRouter.emailReport",
   "groomingReportsRouter.ensureShareLink",
@@ -486,6 +492,7 @@ const OPERATIONAL = [
   "waitlistRouter.approveClaim",
   "waitlistRouter.declineClaim",
   "waitlistRouter.join",
+  "waitlistRouter.joinNewClient",
   "waitlistRouter.listClaims",
   "waitlistRouter.listEntries",
   "waitlistRouter.matchesForSlot",
@@ -712,10 +719,16 @@ describe("tRPC procedure surface", () => {
     // 496 since 02/12/2026: bookingMembership.coverFor and
     // markAsMembershipGroom, turning an imported booking into a membership
     // groom (ticket 0124). protectedProcedure: what a client is charged.
-    // 497 since 04/12/2026: prepaidCredit.status, how much of a prepaid
+    // 497 since 06/12/2026: onlineBooking.noTimesHelp, in PUBLIC (ticket 0147).
+    // 507 since 07/12/2026: groomigoAdmin.setTempPassword, createLogin and
+    // deleteSalon (protectedProcedure plus the Groomigo operator check).
+    // 508 since 07/12/2026: groomigoAdmin.dashboard, the console home screen.
+    // 509 since 08/12/2026: waitlist.joinNewClient, staff adding a caller
+    // who is not on file yet (ticket 0148).
+    // 510 since 08/12/2026: prepaidCredit.status, how much of a prepaid
     // client's credit is left. protectedProcedure, like
     // storeCredit.getBalance: a client's balance is not the salon floor's.
-    expect(surface).toHaveLength(497);
+    expect(surface).toHaveLength(510);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 
@@ -735,7 +748,8 @@ describe("tRPC procedure surface", () => {
     // 75 since 26/11/2026: onlineBooking.nextAvailable.
     // 76 since 26/11/2026: onlineBooking.listAvailableSlotsAnyGroomer.
     // 78 since 30/11/2026: the two portal phone sign-in procedures.
-    expect(PUBLIC).toHaveLength(78);
+    // 79 since 06/12/2026: onlineBooking.noTimesHelp (ticket 0147).
+    expect(PUBLIC).toHaveLength(79);
   });
 
   it("exposes exactly these procedures to restricted staff", () => {
@@ -804,7 +818,10 @@ describe("tRPC procedure surface", () => {
     // 169 since 30/11/2026: appointmentAddOns.daycareOverstay and
     // addDaycareOverstay, daycare suggested at pickup (ticket 0109).
     // 170 since 01/12/2026: salonOnboarding.status, read on every load.
-    expect(OPERATIONAL).toHaveLength(170);
+    // 171 since 07/12/2026: groomigoAdmin.amOperator, which only says
+    // whether the caller is a Groomigo operator.
+    // 172 since 08/12/2026: waitlist.joinNewClient (ticket 0148).
+    expect(OPERATIONAL).toHaveLength(172);
   });
 
   it("keeps the client list and pet creation reachable by staff", () => {

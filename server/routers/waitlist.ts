@@ -114,6 +114,52 @@ function whenLabel(instant: Date): string {
   });
 }
 
+/**
+ * The client and dog for someone not picked from the salon's records:
+ * the existing client if the phone (or email) is already on file, so a
+ * known client never becomes a second record, else a new one; the dog by
+ * name on that client, else a new one. Used by the public form and by
+ * staff adding a caller who is not on file yet (ticket 0148).
+ */
+async function findOrCreateClientAndPet(
+  db: any,
+  tenantId: number,
+  input: { firstName: string; lastName: string; phone: string; email?: string; petName: string; breed?: string },
+): Promise<{ clientId: number; petId: number }> {
+  const email = input.email?.trim().toLowerCase() || null;
+  const identity = email ? or(eq(clients.email, email), eq(clients.phone, input.phone)) : eq(clients.phone, input.phone);
+  let [client] = await db.select({ id: clients.id }).from(clients)
+    .where(and(eq(clients.tenantId, tenantId), identity)).limit(1);
+  if (!client) {
+    const [created] = await db.insert(clients).values({
+      tenantId, ...properName(input),
+      phone: input.phone, email, status: "active",
+    });
+    client = { id: (created as any).insertId as number };
+  }
+
+  const [existingPet] = await db.select({ id: pets.id }).from(pets).where(and(
+    eq(pets.tenantId, tenantId), eq(pets.clientId, client.id), eq(pets.name, input.petName),
+  )).limit(1);
+  let petId = existingPet?.id as number | undefined;
+  if (!petId) {
+    const [createdPet] = await db.insert(pets).values({
+      tenantId, clientId: client.id, name: input.petName, breed: input.breed || null,
+    });
+    petId = (createdPet as any).insertId as number;
+  }
+  return { clientId: client.id, petId };
+}
+
+const NEW_CLIENT_FIELDS = {
+  firstName: z.string().trim().min(1).max(100),
+  lastName: z.string().trim().min(1).max(100),
+  phone: z.string().trim().min(6).max(30),
+  email: z.string().trim().email().max(320).optional().or(z.literal("")),
+  petName: z.string().trim().min(1).max(100),
+  breed: z.string().trim().max(100).optional(),
+};
+
 export const waitlistRouter = router({
   /** Put a client on the list. Usually typed while they are on the phone. */
   join: operationalProcedure
@@ -175,6 +221,68 @@ export const waitlistRouter = router({
         createdByUserId: ctx.user.id,
       });
       return { entryId: (created as any).insertId as number, petName: pet.name };
+    }),
+
+  /**
+   * Put someone on the list who is not on file yet, usually a new
+   * caller (Lauren, 08/12/2026: "can we add new clients on this
+   * waitlist", ticket 0148). Saves the client and dog the way the
+   * public waitlist form does, reusing a client whose phone or email is
+   * already known, then adds the entry. Nothing is sent and no slot is
+   * held.
+   */
+  joinNewClient: operationalProcedure
+    .input(z.object({
+      tenantId: z.number().default(1),
+      ...NEW_CLIENT_FIELDS,
+      serviceType: z.string().max(40).optional(),
+      preferredStaffId: z.number().optional(),
+      earliestDate: DATE_KEY,
+      latestDate: DATE_KEY,
+      timeOfDay: z.enum(["any", "morning", "afternoon"]).default("any"),
+      note: z.string().trim().max(500).optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+      const tenantId = tenantOf(ctx, input);
+      await assertTenant(db, ctx, tenantId);
+
+      const length = windowLengthDays(input.earliestDate, input.latestDate);
+      if (length === 0) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "The last date must be on or after the first." });
+      }
+      if (length > MAX_WAITLIST_WINDOW_DAYS) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `That window is ${length} days. Keep it to ${MAX_WAITLIST_WINDOW_DAYS} or fewer so offers still make sense when they arrive.`,
+        });
+      }
+      if (input.preferredStaffId !== undefined) {
+        const [groomer] = await db.select({ id: staff.id }).from(staff).where(and(
+          eq(staff.id, input.preferredStaffId), eq(staff.tenantId, tenantId), eq(staff.isActive, true),
+        )).limit(1);
+        if (!groomer) throw new TRPCError({ code: "BAD_REQUEST", message: "That groomer is not on this salon's roster" });
+      }
+
+      const { clientId, petId } = await findOrCreateClientAndPet(db, tenantId, input);
+      const [already] = await db.select({ id: waitlistEntries.id }).from(waitlistEntries).where(and(
+        eq(waitlistEntries.tenantId, tenantId), eq(waitlistEntries.clientId, clientId),
+        eq(waitlistEntries.petId, petId), eq(waitlistEntries.status, "active"),
+      )).limit(1);
+      if (already) {
+        return { entryId: already.id as number, petName: input.petName, alreadyOn: true };
+      }
+
+      const [created] = await db.insert(waitlistEntries).values({
+        tenantId, clientId, petId,
+        serviceType: input.serviceType ?? null,
+        preferredStaffId: input.preferredStaffId ?? null,
+        earliestDate: input.earliestDate, latestDate: input.latestDate,
+        timeOfDay: input.timeOfDay, note: input.note || null,
+        createdByUserId: ctx.user.id,
+      });
+      return { entryId: (created as any).insertId as number, petName: input.petName, alreadyOn: false };
     }),
 
 
@@ -306,12 +414,7 @@ export const waitlistRouter = router({
   publicJoin: publicProcedure
     .input(z.object({
       tenantId: z.number().default(1),
-      firstName: z.string().trim().min(1).max(100),
-      lastName: z.string().trim().min(1).max(100),
-      phone: z.string().trim().min(6).max(30),
-      email: z.string().trim().email().max(320).optional().or(z.literal("")),
-      petName: z.string().trim().min(1).max(100),
-      breed: z.string().trim().max(100).optional(),
+      ...NEW_CLIENT_FIELDS,
       preferredStaffId: z.number().optional(),
       earliestDate: DATE_KEY,
       latestDate: DATE_KEY,
@@ -345,28 +448,9 @@ export const waitlistRouter = router({
 
       // Same identity rule as guest booking and membership sign-up: a
       // client the salon already knows must not become a second record.
-      const email = input.email?.trim().toLowerCase() || null;
-      const identity = email ? or(eq(clients.email, email), eq(clients.phone, input.phone)) : eq(clients.phone, input.phone);
-      let [client] = await db.select({ id: clients.id }).from(clients)
-        .where(and(eq(clients.tenantId, tenantId), identity)).limit(1);
-      if (!client) {
-        const [created] = await db.insert(clients).values({
-          tenantId, ...properName(input),
-          phone: input.phone, email, status: "active",
-        });
-        client = { id: (created as any).insertId as number };
-      }
-
-      const [existingPet] = await db.select({ id: pets.id }).from(pets).where(and(
-        eq(pets.tenantId, tenantId), eq(pets.clientId, client.id), eq(pets.name, input.petName),
-      )).limit(1);
-      let petId = existingPet?.id;
-      if (!petId) {
-        const [createdPet] = await db.insert(pets).values({
-          tenantId, clientId: client.id, name: input.petName, breed: input.breed || null,
-        });
-        petId = (createdPet as any).insertId as number;
-      }
+      const found = await findOrCreateClientAndPet(db, tenantId, input);
+      const client = { id: found.clientId };
+      const petId = found.petId;
 
       const active = await db.select({ id: waitlistEntries.id, petId: waitlistEntries.petId })
         .from(waitlistEntries)

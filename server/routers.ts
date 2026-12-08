@@ -294,6 +294,7 @@ import { combineInvoice, combinedInvoiceNumber, type CombinableAppointment } fro
 import { bookingPricingRouter } from "./routers/bookingPricing";
 import { stripeConnectRouter } from "./routers/stripeConnect";
 import { salonSignupRouter } from "./routers/salonSignup";
+import { groomigoAdminRouter } from "./routers/groomigoAdmin";
 import { salonOnboardingRouter } from "./routers/salonOnboarding";
 import { clientImportRouter } from "./routers/clientImport";
 import { trialRouter } from "./routers/trial";
@@ -13601,7 +13602,7 @@ async function checkOnlineCapacity(input: { tenantId: number; staffId: number; s
     if (countOverlappingBookings(staffAppointments, input.scheduledStart, scheduledEnd) >= Math.max(1, groomer.slotLimit)) {
       return { available: false, reason: "That groomer’s time slot is full" } as const;
     }
-  } else if (!isClearOfBookings(staffAppointments, input.scheduledStart, scheduledEnd)) {
+  } else if (!isClearOfBookings(staffAppointments, input.scheduledStart)) {
     return { available: false, reason: "That groomer is busy around that time" } as const;
   }
   // A membership sign-up is not held to the daily ONLINE cap. That number
@@ -13976,7 +13977,7 @@ async function checkRescheduleSlotFree(input: { tenantId: number; staffId: numbe
   // The same 30 minutes clear either side as a new client booking
   // (shared/clientBookingBuffer.ts): a client moving their own booking is
   // as unwatched as a client making one.
-  return isClearOfBookings(staffAppointments, input.scheduledStart, input.scheduledEnd);
+  return isClearOfBookings(staffAppointments, input.scheduledStart);
 }
 
 async function listRescheduleSlots(input: { tenantId: number; staffId: number; serviceType: string; date: string; excludeAppointmentId: number }) {
@@ -14078,6 +14079,27 @@ const onlineBookingRouter = router({
    */
   nextAvailable: publicProcedure.input(z.object({ tenantId: z.number().default(1), staffId: z.number().int().positive().nullable().default(null), serviceType: z.enum(SERVICE_TYPES), petWeightKg: z.coerce.number().min(0).max(80) })).query(async ({ input }) => {
     return nextAvailableOnlineSlot(input);
+  }),
+  /**
+   * What the public booking page offers when Find next available comes
+   * back empty (ticket 0147, Lauren 05/12/2026: "can we have a add to wait
+   * list or contact the salon"; Andy, 06/12/2026: "Join the waitlist too").
+   *
+   * The salon's public phone and email, which getPublicBranding leaves
+   * out on purpose, and whether its own waitlist page takes sign-ups. Null
+   * while online booking is switched off: the page offers nothing then.
+   */
+  noTimesHelp: publicProcedure.input(z.object({ tenantId: z.number().default(1) })).query(async ({ input }) => {
+    const db = await getDb();
+    if (!db) return null;
+    const [t] = await db.select({
+      enabled: tenants.onlineBookingEnabled,
+      waitlist: tenants.waitlistSignupEnabled,
+      phone: tenants.phone,
+      email: tenants.email,
+    }).from(tenants).where(eq(tenants.id, input.tenantId)).limit(1);
+    if (!t || !Number(t.enabled)) return null;
+    return { phone: t.phone || null, email: t.email || null, waitlistOpen: Boolean(Number(t.waitlist)) };
   }),
   /**
    * The day's times for "No preferred groomer" (Andy, 26/11/2026). Each
@@ -18911,9 +18933,9 @@ const clientPortalRouter = router({
       const newEnd = new Date(newStart.getTime() + durationMs);
 
       if (appt.staffId) {
-        // 30 minutes clear either side, as the slot list offered
-        // (shared/clientBookingBuffer.ts).
-        const clear = bufferedSearchWindow(newStart, newEnd);
+        // No other drop-off within 30 minutes either side, as the slot
+        // list offered (shared/clientBookingBuffer.ts).
+        const clear = bufferedSearchWindow(newStart);
         const [conflict] = await db.select({ id: appointments.id }).from(appointments).where(and(
           eq(appointments.staffId, appt.staffId),
           eq(appointments.tenantId, tenantId),
@@ -18921,7 +18943,7 @@ const clientPortalRouter = router({
           ne(appointments.workflowState, "cancelled"),
           ne(appointments.status, "cancelled"),
           lt(appointments.scheduledStart, clear.to),
-          gt(appointments.scheduledEnd, clear.from),
+          gt(appointments.scheduledStart, clear.from),
         )).limit(1);
         if (conflict) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "That time is no longer available. Please choose another time or call the salon." });
@@ -19147,7 +19169,7 @@ const clientPortalRouter = router({
        * back. The family's own dogs are not each other's competition.
        */
       for (const m of made) {
-        const clearWindow = bufferedSearchWindow(m.placement.scheduledStart, m.placement.scheduledEnd);
+        const clearWindow = bufferedSearchWindow(m.placement.scheduledStart);
         const [earlier] = await db.select({ id: appointments.id }).from(appointments).where(and(
           eq(appointments.tenantId, tenantId),
           eq(appointments.staffId, m.placement.staffId),
@@ -19155,7 +19177,7 @@ const clientPortalRouter = router({
           notInArray(appointments.id, madeIds),
           inArray(appointments.status, ["confirmed", "pending"]),
           lt(appointments.scheduledStart, clearWindow.to),
-          gt(appointments.scheduledEnd, clearWindow.from),
+          gt(appointments.scheduledStart, clearWindow.from),
         )).limit(1);
         if (earlier) {
           await db.delete(appointments).where(and(inArray(appointments.id, madeIds), eq(appointments.tenantId, tenantId)));
@@ -19638,6 +19660,7 @@ export const appRouter = router({
   appointmentAddOns: appointmentAddOnsRouter,
   stripeConnect: stripeConnectRouter,
   salonSignup: salonSignupRouter,
+  groomigoAdmin: groomigoAdminRouter,
   salonOnboarding: salonOnboardingRouter,
   trial: trialRouter,
   revenueTargets: revenueTargetsRouter,

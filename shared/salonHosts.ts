@@ -84,7 +84,9 @@ export function salonLinkBases(input: {
  * /welcome steps after it. Andy, 01/12/2026: "This shouldn't be on the
  * Barkin Beautiful URL - this has nothing to do with it. It's Groomigo."
  */
-export const GROOMIGO_OWN_PAGES: readonly string[] = ["/signup", "/welcome"];
+// "/groomigo-admin" too (07/12/2026): Andy, "No Barkin' Beautiful branding
+// on this admin login page at all" — so it signs in on Groomigo's door.
+export const GROOMIGO_OWN_PAGES: readonly string[] = ["/signup", "/welcome", "/groomigo-admin"];
 
 /**
  * Where to send a request for one of Groomigo's own pages that arrived on
@@ -106,7 +108,8 @@ export function groomigoPageRedirect(input: {
   const host = input.requestHost.trim().toLowerCase().replace(/:\d+$/, "");
   if (!input.salonHosts.map((h) => h.toLowerCase()).includes(host)) return null;
   const path = input.pathAndQuery.split(/[?#]/)[0].replace(/\/+$/, "") || "/";
-  if (!GROOMIGO_OWN_PAGES.includes(path)) return null;
+  // The admin console's own pages (/groomigo-admin/salon/7, /payments) go too.
+  if (!GROOMIGO_OWN_PAGES.includes(path) && !path.startsWith("/groomigo-admin/")) return null;
   return `${base}${input.pathAndQuery.startsWith("/") ? input.pathAndQuery : `/${input.pathAndQuery}`}`;
 }
 

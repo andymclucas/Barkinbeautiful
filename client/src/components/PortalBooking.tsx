@@ -18,7 +18,7 @@ import { portalBookingTotal } from "@shared/portalFamilyPlacement";
  * Booking from the client portal, and extras on a booking already made.
  *
  * Andy, 24/11/2026: clients book their own dogs and add extras themselves,
- * only into a groomer's free time with 30 minutes clear either side. A
+ * only into a groomer's free time, no drop-off within 30 minutes of another. A
  * member's dog books its plan's groom and nothing else. The server decides
  * all of it (clientPortal.bookingOptions / bookingSlots / createBooking /
  * addExtras); this screen only shows what it is told.

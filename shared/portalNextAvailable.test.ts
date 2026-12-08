@@ -21,10 +21,12 @@ describe("clearCandidatesOnDay", () => {
     expect(clearCandidatesOnDay({ dateKey: "2026-12-05", durationMinutes: 30, groomerIds: [1], bookingsByGroomer: new Map(), notBefore: early })).toEqual([]);
   });
 
-  it("skips a time inside a groomer's 30-minute gap and finds the next clear one", () => {
+  // Ticket 0147: the 30 minutes sit between drop-offs, so the next
+  // drop-off is half an hour later even while the first dog is groomed.
+  it("skips a drop-off at the same time as another and takes the next one 30 minutes on", () => {
     const booked = new Map([[1, [{ scheduledStart: bne(day, 8), scheduledEnd: bne(day, 9) }]]]);
     const [first] = clearCandidatesOnDay({ dateKey: day, durationMinutes: 30, groomerIds: [1], bookingsByGroomer: booked, notBefore: early });
-    expect(first).toEqual({ scheduledStart: bne(day, 9, 30), staffId: 1 });
+    expect(first).toEqual({ scheduledStart: bne(day, 8, 30), staffId: 1 });
   });
 
   it("pairs a time with whichever groomer is clear then", () => {

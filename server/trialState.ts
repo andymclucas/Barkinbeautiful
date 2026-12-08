@@ -29,6 +29,8 @@ export type TrialState = {
   exempt: boolean;
   /** Whether a trial date is set — a paid salon has none. */
   onTrial: boolean;
+  /** Switched off from the Groomigo admin screen; `ended` is true too. */
+  suspended?: boolean;
 };
 
 const NOT_ON_TRIAL: TrialState = {
@@ -54,6 +56,7 @@ export async function getTrialState(tenantId: number): Promise<TrialState> {
         subscriptionStatus: tenants.subscriptionStatus,
         billingExempt: tenants.billingExempt,
         trialEndsAt: tenants.trialEndsAt,
+        suspendedAt: tenants.suspendedAt,
       })
       .from(tenants)
       .where(eq(tenants.id, tenantId))
@@ -68,10 +71,12 @@ export async function getTrialState(tenantId: number): Promise<TrialState> {
         trialEnded: trialHasEnded(row),
         billingExempt: exempt,
         billingOpen: isPlatformBillingOpen(),
+        suspended: Boolean(row.suspendedAt),
       }),
       daysLeft: trialDaysLeft(row),
       exempt,
       onTrial: row.trialEndsAt !== null && row.trialEndsAt !== undefined,
+      suspended: Boolean(row.suspendedAt),
     };
     cache.set(tenantId, { ...state, at: Date.now() });
     return state;

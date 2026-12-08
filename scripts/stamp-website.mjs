@@ -16,8 +16,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "website");
-const SIGNUP = "https://staff.barkinbeautiful.com.au/signup";
-const SIGNIN = "https://staff.barkinbeautiful.com.au/login";
+const SIGNUP = "https://app.groomigo.com.au/signup";
+const SIGNIN = "https://app.groomigo.com.au/login";
 
 const NAV = [
   ["features", "/features/", "Features"],
@@ -37,8 +37,8 @@ const META = `
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/assets/site.css?v=6">
-<script src="/assets/site.js?v=6" defer></script>
+<link rel="stylesheet" href="/assets/site.css?v=7">
+<script src="/assets/site.js?v=7" defer></script>
 `;
 
 const header = (key) => {

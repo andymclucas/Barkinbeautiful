@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import { GroomigoLogo } from "@/components/GroomigoLogo";
+import { GroomigoThemeToggle, useGroomigoTheme } from "@/components/groomigoTheme";
 
 const POPPINS_HREF = "https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap";
 
@@ -38,20 +39,27 @@ export function GroomigoAuthShell({
   hero?: { title: ReactNode; lead?: ReactNode };
 }) {
   usePoppins();
+  const [theme] = useGroomigoTheme();
+  const light = theme === "light";
   return (
-    <div className="groomigo-site relative isolate min-h-dvh overflow-hidden">
+    <div className="groomigo-site relative isolate min-h-dvh overflow-hidden" data-gs-theme={theme}>
+      <GroomigoThemeToggle className="absolute right-4 top-4 z-10" />
       {/* The site's hero glow. */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute left-1/2 top-[-30%] -z-10 h-[900px] w-[1200px] -translate-x-1/2"
-        style={{ background: "radial-gradient(closest-side, rgba(31,227,223,.16), rgba(31,227,223,.04) 55%, transparent 75%)" }}
+        style={{ background: light
+          ? "radial-gradient(closest-side, rgba(232,116,63,.16), rgba(31,227,223,.06) 55%, transparent 75%)"
+          : "radial-gradient(closest-side, rgba(31,227,223,.16), rgba(31,227,223,.04) 55%, transparent 75%)" }}
       />
       {/* And its faint grid, fading out from the top. */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 -z-10 opacity-50"
         style={{
-          backgroundImage: "linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px)",
+          backgroundImage: light
+            ? "linear-gradient(rgba(21,25,27,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(21,25,27,.05) 1px, transparent 1px)"
+            : "linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px)",
           backgroundSize: "56px 56px",
           WebkitMaskImage: "radial-gradient(70% 60% at 50% 30%, #000 30%, transparent 80%)",
           maskImage: "radial-gradient(70% 60% at 50% 30%, #000 30%, transparent 80%)",
@@ -59,7 +67,7 @@ export function GroomigoAuthShell({
       />
       <div className={`relative mx-auto flex min-h-dvh flex-col px-4 py-8 sm:py-12 ${wide ? "max-w-xl" : "max-w-lg"}`}>
         <a href="https://groomigo.com.au/" className="mx-auto mb-8 block" aria-label="Groomigo home">
-          <GroomigoLogo tone="on-dark" height={hero ? 72 : 88} />
+          <GroomigoLogo tone={light ? "on-light" : "on-dark"} height={hero ? 72 : 88} />
         </a>
         {hero && (
           <div className="mb-8 text-center">

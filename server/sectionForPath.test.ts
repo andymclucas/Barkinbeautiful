@@ -39,6 +39,9 @@ describe("every namespace is classified on purpose", () => {
       // add a way to be wrong.
       "settings", "migration", "stripeBilling", "stripeConnect", "onlineBooking",
       "payments", "stripeCards", "smsUsage",
+      // The Groomigo admin screen, 07/12/2026: every call checks the
+      // operator (one named login), which is narrower than any section.
+      "groomigoAdmin",
       // Bringing the client list across from MoeGo, 01/12/2026: the owner's
       // job, protectedProcedure, which rejects restricted staff. Same corner
       // as "migration".
