@@ -185,6 +185,7 @@ import { PetCodeChips } from "@/components/PetCodeChips";
 import { parsePetCodes } from "@shared/petCodes";
 import { bookingPetRows } from "@shared/appointmentPets";
 import { PendingExtras } from "@shared/pendingExtras";
+import { TailStylePicker } from "@/components/TailStylePicker";
 import { EmailInvoiceButton } from "@/components/EmailInvoiceButton";
 import { PaymentPlanControl } from "@/components/PaymentPlanControl";
 import { MembershipGroomLink } from "@/components/MembershipGroomLink";
@@ -7277,7 +7278,7 @@ export default function Calendar() {
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div className="space-y-1"><Label className="text-xs">Leg Style</Label><Input className="h-8 text-xs" placeholder="e.g. Fluffy, scissored" value={styleNoteForm.legStyle} onChange={e => setStyleNoteForm(f => ({ ...f, legStyle: e.target.value }))} /></div>
-                    <div className="space-y-1"><Label className="text-xs">Tail Style</Label><Input className="h-8 text-xs" placeholder="e.g. Pom-pom" value={styleNoteForm.tailStyle} onChange={e => setStyleNoteForm(f => ({ ...f, tailStyle: e.target.value }))} /></div>
+                    <TailStylePicker value={styleNoteForm.tailStyle} onChange={tailStyle => setStyleNoteForm(f => ({ ...f, tailStyle }))} />
                   </div>
                   <div className="space-y-1">
                     <Label className="text-xs flex items-center gap-1"><span className="text-amber-500">⚠</span> Warnings / Alerts</Label>
