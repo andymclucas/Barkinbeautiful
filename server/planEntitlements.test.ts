@@ -151,7 +151,7 @@ describe("a trial that runs out", () => {
   it("takes EVERYTHING when it ends, core included", () => {
     // The one place core is gated. A cancelled paying customer keeps
     // core because they paid; a trial that ran out never did, and the
-    // Software plan IS core — leaving them on it is giving the first
+    // Salon Essentials plan IS core — leaving them on it is giving the first
     // tier away rather than being decent.
     const over = onTrial(new Date(now.getTime() - 1));
     expect(tenantFeatures(over, now)).toEqual([]);
