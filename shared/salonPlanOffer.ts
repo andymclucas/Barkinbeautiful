@@ -35,7 +35,7 @@ import { SMS_QUOTA_BY_PLAN } from "./smsMetering";
  */
 export type SalonPlanOffer<P extends Plan = Plan> = {
   plan: P;
-  /** The plan's name as the salon sees it, e.g. "Complete, with Workflow". */
+  /** The plan's name as the salon sees it, e.g. "Salon Enterprise". */
   label: string;
   /** What the plan actually entitles them to, from PLAN_FEATURES. */
   includes: readonly string[];

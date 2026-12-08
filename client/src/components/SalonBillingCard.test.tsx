@@ -54,8 +54,8 @@ describe("the salon's subscription card", () => {
 
   it("offers each plan the server says is actually buyable", () => {
     view({ purchasablePlans: ["professional", "enterprise"] });
-    expect(screen.getByText("Software + Messaging")).toBeInTheDocument();
-    expect(screen.getByText("Complete, with Workflow")).toBeInTheDocument();
+    expect(screen.getByText("Salon Connect")).toBeInTheDocument();
+    expect(screen.getByText("Salon Enterprise")).toBeInTheDocument();
     expect(screen.getByText("2,500 client texts a month included")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /choose/i })).toHaveLength(2);
     // No invented figure anywhere — Stripe states the price at checkout.

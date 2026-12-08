@@ -51,9 +51,9 @@ export const PLAN_FEATURES: Record<Plan, readonly Feature[]> = {
 
 export const PLAN_LABELS: Record<Plan, string> = {
   trial: "Trial",
-  starter: "Software",
-  professional: "Software + Messaging",
-  enterprise: "Complete, with Workflow",
+  starter: "Salon Essentials",
+  professional: "Salon Connect",
+  enterprise: "Salon Enterprise",
 };
 
 export const FEATURE_LABELS: Record<Feature, string> = {
@@ -210,7 +210,7 @@ export function tenantFeatures(tenant: TenantEntitlementState, now: Date = new D
   // A cancelled paying customer keeps core, because they paid and the
   // diary is theirs. A trial that ran out never paid, so leaving them
   // core forever is not decency, it is giving the first tier away: the
-  // Software plan IS core. They keep their data and can export it; they
+  // Salon Essentials plan IS core. They keep their data and can export it; they
   // do not keep the product.
   if (trialHasEnded(tenant, now)) return [];
 
@@ -268,13 +268,13 @@ export function hasFeature(
 /** What to say when a salon reaches for something they have not bought. */
 export function upgradeMessage(feature: Feature): string {
   if (feature === "workflow") {
-    return "The workflow board is part of the Complete plan. It walks every dog through bathing, drying and grooming, and shows the salon who is where at a glance.";
+    return "The workflow board is part of the Salon Enterprise plan. It walks every dog through bathing, drying and grooming, and shows the salon who is where at a glance.";
   }
   if (feature === "messaging") {
-    return "Client messaging is part of the Messaging plan — reminders, pickup texts and campaigns to your clients.";
+    return "Client messaging is part of the Salon Connect plan — reminders, pickup texts and campaigns to your clients.";
   }
   if (feature === "memberships") {
-    return "Memberships are part of the Messaging plan — move your regulars onto a weekly subscription instead of paying per groom.";
+    return "Memberships are part of the Salon Connect plan — move your regulars onto a weekly subscription instead of paying per groom.";
   }
   return "That is not included in your current plan.";
 }

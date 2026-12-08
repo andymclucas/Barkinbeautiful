@@ -4,14 +4,14 @@ import { salonPlanOffer } from "../shared/salonPlanOffer";
 describe("salonPlanOffer", () => {
   /**
    * The design proposal for the signup flow named this plan "Complete,
-   * with Workflow" and claimed 2,500 texts. Both came out of the code
+   * with Workflow" (since renamed Salon Enterprise) and claimed 2,500 texts. Both came out of the code
    * rather than being invented, and this is what keeps them attached to
    * it: if PLAN_LABELS or SMS_QUOTA_BY_PLAN move, the screen's words move
    * with them instead of going stale.
    */
   it("describes the top plan in the salon's own words", () => {
     const offer = salonPlanOffer("enterprise");
-    expect(offer.label).toBe("Complete, with Workflow");
+    expect(offer.label).toBe("Salon Enterprise");
     expect(offer.smsIncluded).toBe(2500);
     expect(offer.smsLabel).toBe("2,500 client texts a month included");
   });
