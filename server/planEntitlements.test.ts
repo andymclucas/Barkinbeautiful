@@ -4,7 +4,7 @@ import {
   smallestPlanWith, upgradeMessage, tenantFeatures, tenantHasFeature, isBillable,
   TRIAL_DAYS, trialEndsAfter, trialHasEnded, trialDaysLeft, canExportData,
   trialLocksSalon,
-  allowedWhileExpired,
+  allowedWhileExpired, planLabel,
 } from "@shared/planEntitlements";
 
 describe("the three stages Groomigo is sold in", () => {
@@ -300,5 +300,18 @@ describe("when an ended trial actually locks a salon out", () => {
     for (const trialEnded of [true, false]) for (const billingOpen of [true, false]) {
       expect(trialLocksSalon({ trialEnded, billingExempt: true, billingOpen })).toBe(false);
     }
+  });
+});
+
+describe("planLabel", () => {
+  it("shows a plan by the name people see, not its stored key", () => {
+    expect(planLabel("starter")).toBe("Salon Essentials");
+    expect(planLabel("professional")).toBe("Salon Connect");
+    expect(planLabel("enterprise")).toBe("Salon Enterprise");
+    expect(planLabel("trial")).toBe("Trial");
+  });
+  it("shows an unknown key as it is, and says when there is none", () => {
+    expect(planLabel("legacy_gold")).toBe("legacy_gold");
+    expect(planLabel(null)).toBe("No plan");
   });
 });

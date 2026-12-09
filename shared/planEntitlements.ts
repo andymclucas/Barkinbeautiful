@@ -56,6 +56,18 @@ export const PLAN_LABELS: Record<Plan, string> = {
   enterprise: "Salon Enterprise",
 };
 
+/**
+ * A plan's name as people see it, from its stored key. Andy renamed the
+ * plans on 08/12/2026; the keys (starter, professional, enterprise) stay,
+ * because Stripe prices and the database enum are keyed on them. Anything
+ * that shows a plan to a person goes through this, never the raw key.
+ * An unknown key is shown as it is rather than hidden.
+ */
+export function planLabel(plan: string | null | undefined): string {
+  if (!plan) return "No plan";
+  return (PLAN_LABELS as Record<string, string>)[plan] ?? plan;
+}
+
 export const FEATURE_LABELS: Record<Feature, string> = {
   core: "Booking, staff and reporting",
   messaging: "Client messaging",

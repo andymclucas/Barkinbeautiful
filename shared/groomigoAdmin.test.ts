@@ -36,7 +36,10 @@ describe("what each salon's state reads as", () => {
     expect(describeSalonAccess({ ...base, suspendedAt: NOW }, false, NOW)).toMatchObject({ state: "suspended", canUse: false });
     expect(describeSalonAccess({ ...base, billingExempt: 1 }, false, NOW).state).toBe("free");
     expect(describeSalonAccess({ ...base, trialEndsAt: "2026-12-10T00:00:00Z" }, false, NOW)).toMatchObject({ state: "trial", detail: "3 days of trial left" });
-    expect(describeSalonAccess({ ...base, subscriptionPlan: "professional", subscriptionStatus: "active" }, true, NOW).detail).toBe("professional plan");
+    expect(describeSalonAccess({ ...base, subscriptionPlan: "professional", subscriptionStatus: "active" }, true, NOW).detail).toBe("Salon Connect");
+    // Plan names, never the stored keys (renamed 08/12/2026).
+    expect(describeSalonAccess({ ...base, subscriptionPlan: "enterprise", subscriptionStatus: "past_due" }, true, NOW).detail).toBe("Salon Enterprise, payment overdue");
+    expect(describeSalonAccess({ ...base, subscriptionPlan: "starter", subscriptionStatus: "cancelled" }, true, NOW).detail).toBe("Salon Essentials, cancelled");
   });
   it("says an ended trial is not locked while billing is closed, and is once it opens", () => {
     const ended = { ...base, trialEndsAt: "2026-12-01T00:00:00Z" };
