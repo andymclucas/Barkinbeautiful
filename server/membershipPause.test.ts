@@ -49,10 +49,16 @@ describe("addMonths", () => {
     expect(bne(addMonths(utc("2026-05-01T09:00:00+10:00"), 1))).toBe("2026-06-01T09:00:00");
   });
 
-  it("accepts another salon's offset", () => {
-    // Sold to salons outside Queensland; +10 is a default, not a law.
-    const utcSalon = addMonths(utc("2026-03-01T09:00:00Z"), 1, 0);
+  it("accepts another salon's time zone", () => {
+    // Sold to salons outside Queensland; Brisbane is a default, not a law.
+    const utcSalon = addMonths(utc("2026-03-01T09:00:00Z"), 1, "UTC");
     expect(utcSalon.toISOString()).toBe("2026-04-01T09:00:00.000Z");
+  });
+
+  it("keeps a daylight-saving salon's wall-clock time across the change", () => {
+    // Sydney moves from +11 to +10 on 5 April 2026: 9am stays 9am.
+    const sydney = addMonths(utc("2026-03-15T09:00:00+11:00"), 1, "Australia/Sydney");
+    expect(sydney.toISOString()).toBe("2026-04-14T23:00:00.000Z");
   });
 });
 

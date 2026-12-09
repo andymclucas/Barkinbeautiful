@@ -1,4 +1,21 @@
-import { dateTimeFormat } from "./intlCache";
+import {
+  parseZonedLocalDateTime,
+  zonedLocalInputValue,
+  zonedDateKey,
+  zonedCalendarPeriod,
+  zonedExplicitRange,
+  zonedRangeForDays,
+  zonedDayBoundsForKey,
+  type CalendarPeriod as ZonedCalendarPeriod,
+} from "./zonedTime";
+
+/**
+ * Every Brisbane function below now calls its zone-aware twin in
+ * shared/zonedTime.ts with this zone (09/12/2026, groundwork for salons
+ * outside Queensland). Results are unchanged for Brisbane. New code that
+ * knows the salon should call the zoned versions with `tenants.timezone`.
+ */
+export const BRISBANE_TIME_ZONE = "Australia/Brisbane";
 /**
  * Parses an appointment scheduling datetime string into the correct UTC Date,
  * handling two distinct formats that appear across this codebase:
@@ -24,31 +41,8 @@ import { dateTimeFormat } from "./intlCache";
  * Queensland does not observe daylight saving, so the +10:00 offset used
  * for case 1 is constant year-round -- no DST table needed.
  */
-/** Brisbane is UTC+10 all year; Queensland does not observe daylight saving. */
-const BRISBANE_OFFSET_MS = 10 * 60 * 60 * 1000;
-
 export function parseBrisbaneLocalDateTime(value: string): Date {
-  const hasTimezoneMarker = /(Z|[+-]\d{2}:?\d{2})$/.test(value);
-  if (hasTimezoneMarker) {
-    return new Date(value);
-  }
-  const match = value.match(
-    /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/
-  );
-  if (!match) {
-    throw new Error(`Expected a "YYYY-MM-DDTHH:mm" datetime string, got: ${value}`);
-  }
-  const [, year, month, day, hour, minute, second] = match;
-  return new Date(
-    Date.UTC(
-      Number(year),
-      Number(month) - 1,
-      Number(day),
-      Number(hour) - 10, // Brisbane is UTC+10 year-round
-      Number(minute),
-      second ? Number(second) : 0
-    )
-  );
+  return parseZonedLocalDateTime(value, BRISBANE_TIME_ZONE);
 }
 
 /**
@@ -64,10 +58,7 @@ export function parseBrisbaneLocalDateTime(value: string): Date {
  * Queensland does not observe daylight saving, so +10 is constant.
  */
 export function brisbaneLocalInputValue(instant: Date): string {
-  const shifted = new Date(instant.getTime() + BRISBANE_OFFSET_MS);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${shifted.getUTCFullYear()}-${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())}`
-    + `T${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}`;
+  return zonedLocalInputValue(instant, BRISBANE_TIME_ZONE);
 }
 
 /**
@@ -80,13 +71,7 @@ export function brisbaneLocalInputValue(instant: Date): string {
  * the wrong period.
  */
 export function brisbaneDateKey(instant: Date = new Date()): string {
-  // en-CA formats as YYYY-MM-DD, which is what parseBrisbaneLocalDateTime wants.
-  return dateTimeFormat("en-CA", {
-    timeZone: "Australia/Brisbane",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(instant);
+  return zonedDateKey(instant, BRISBANE_TIME_ZONE);
 }
 
 /**
@@ -109,28 +94,13 @@ export function brisbaneDateKey(instant: Date = new Date()): string {
  * Weeks start Monday: the salon trades Tue–Fri, so a Sunday-start week
  * would split a trading week across two periods.
  */
-export type CalendarPeriod = "week" | "month" | "year";
+export type CalendarPeriod = ZonedCalendarPeriod;
 
 export function brisbaneCalendarPeriod(
   period: CalendarPeriod,
   now: Date = new Date(),
 ): { from: Date; to: Date } {
-  const todayKey = brisbaneDateKey(now);
-  const to = parseBrisbaneLocalDateTime(`${todayKey}T23:59:59`);
-  const [y, m, d] = todayKey.split("-").map(Number);
-
-  if (period === "year") {
-    return { from: parseBrisbaneLocalDateTime(`${y}-01-01T00:00:00`), to };
-  }
-  if (period === "month") {
-    return { from: parseBrisbaneLocalDateTime(`${todayKey.slice(0, 7)}-01T00:00:00`), to };
-  }
-  // Monday of the current Brisbane week.
-  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0 Sun … 6 Sat
-  const backToMonday = (dow + 6) % 7;
-  const monday = new Date(Date.UTC(y, m - 1, d - backToMonday));
-  const mondayKey = monday.toISOString().slice(0, 10);
-  return { from: parseBrisbaneLocalDateTime(`${mondayKey}T00:00:00`), to };
+  return zonedCalendarPeriod(period, now, BRISBANE_TIME_ZONE);
 }
 
 /**
@@ -142,27 +112,11 @@ export function brisbaneCalendarPeriod(
  * easy to do by accident.
  */
 export function brisbaneExplicitRange(fromKey: string, toKey: string): { from: Date; to: Date } {
-  const valid = (k: string) => /^\d{4}-\d{2}-\d{2}$/.test(k);
-  const a = valid(fromKey) ? fromKey : brisbaneDateKey(new Date());
-  const b = valid(toKey) ? toKey : brisbaneDateKey(new Date());
-  const [lo, hi] = a <= b ? [a, b] : [b, a];
-  return {
-    from: parseBrisbaneLocalDateTime(`${lo}T00:00:00`),
-    to: parseBrisbaneLocalDateTime(`${hi}T23:59:59`),
-  };
+  return zonedExplicitRange(fromKey, toKey, BRISBANE_TIME_ZONE);
 }
 
 export function brisbaneRangeForDays(days: number, now: Date = new Date()): { from: Date; to: Date } {
-  const todayKey = brisbaneDateKey(now);
-  const to = parseBrisbaneLocalDateTime(`${todayKey}T23:59:59`);
-
-  // Step back `days` whole days from Brisbane midnight today, so the window is
-  // not skewed by the current time of day.
-  const startOfToday = parseBrisbaneLocalDateTime(`${todayKey}T00:00:00`);
-  const fromKey = brisbaneDateKey(new Date(startOfToday.getTime() - days * 24 * 60 * 60 * 1000));
-  const from = parseBrisbaneLocalDateTime(`${fromKey}T00:00:00`);
-
-  return { from, to };
+  return zonedRangeForDays(days, now, BRISBANE_TIME_ZONE);
 }
 
 /**
@@ -249,11 +203,7 @@ export function localCalendarDayKey(date: Date): string {
  * `gte(start) AND lt(end)`.
  */
 export function brisbaneDayBoundsForKey(dateKey: string): { start: Date; end: Date } {
-  const [year, month, day] = dateKey.split("-").map(Number);
-  return {
-    start: new Date(Date.UTC(year, month - 1, day - 1, 14, 0, 0)),
-    end: new Date(Date.UTC(year, month - 1, day, 14, 0, 0)),
-  };
+  return zonedDayBoundsForKey(dateKey, BRISBANE_TIME_ZONE);
 }
 
 /**

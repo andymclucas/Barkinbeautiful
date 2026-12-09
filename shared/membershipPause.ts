@@ -30,6 +30,7 @@
  * charges at 9am Brisbane, so this was the common case rather than an
  * edge one.
  */
+import { addZonedMonths } from "./zonedTime";
 
 export type PauseMode = "cycles" | "date" | "manual";
 
@@ -55,14 +56,11 @@ export const MAX_PAUSE_YEARS = 2;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Queensland's fixed offset. No DST, so one constant is enough.
- *
- * Passed in rather than assumed wherever a salon outside Queensland
- * would need a different one — the platform is sold to other grooming
- * businesses, and a hardcoded +10 is the kind of thing that works for
- * one customer and silently misbills the second.
+ * The zone month arithmetic runs in when the caller names none. Passed in
+ * rather than assumed wherever a salon outside Queensland needs its own:
+ * a hardcoded +10 works for one customer and misbills the second.
  */
-export const BRISBANE_OFFSET_MS = 10 * 60 * 60 * 1000;
+const BRISBANE_TIME_ZONE = "Australia/Brisbane";
 
 /** `from` plus n weeks. */
 export function addWeeks(from: Date, weeks: number): Date {
@@ -77,25 +75,10 @@ export function addWeeks(from: Date, weeks: number): Date {
  * it lands on a long month, which is how a 31st-of-the-month client
  * ends up being charged on the 3rd.
  */
-export function addMonths(from: Date, months: number, offsetMs = BRISBANE_OFFSET_MS): Date {
-  // Shifted into local civil time so the component maths below is done
-  // on the date a human would read, then shifted back.
-  const local = new Date(from.getTime() + offsetMs);
-  const year = local.getUTCFullYear();
-  const month = local.getUTCMonth() + months;
-  const day = local.getUTCDate();
-
-  const lastDayOfTarget = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-  const shifted = Date.UTC(
-    year,
-    month,
-    Math.min(day, lastDayOfTarget),
-    local.getUTCHours(),
-    local.getUTCMinutes(),
-    local.getUTCSeconds(),
-    local.getUTCMilliseconds(),
-  );
-  return new Date(shifted - offsetMs);
+export function addMonths(from: Date, months: number, timeZone: string = BRISBANE_TIME_ZONE): Date {
+  // In the salon's own zone, so a daylight-saving salon keeps its wall
+  // clock time across the change (shared/zonedTime.ts).
+  return addZonedMonths(from, months, timeZone);
 }
 
 /** `from` advanced by whole billing cycles of this membership's cadence. */
