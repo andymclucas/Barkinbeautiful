@@ -7,7 +7,7 @@
  * than the salon floor's. Every query filters on the caller's salon.
  */
 import { z } from "zod";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, lt } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, router, tenantOf } from "../_core/trpc";
 import { getDb } from "../db";
@@ -168,15 +168,6 @@ export const membershipPlanChangesRouter = router({
       });
       if (!decision.ok) throw new TRPCError({ code: "BAD_REQUEST", message: decision.error });
 
-      // One change waiting at a time: a new one replaces the old.
-      await db.update(membershipPlanChanges)
-        .set({ status: "cancelled", note: "Replaced by a later change." })
-        .where(and(
-          eq(membershipPlanChanges.membershipId, membership.id),
-          eq(membershipPlanChanges.tenantId, tenantId),
-          eq(membershipPlanChanges.status, "scheduled"),
-        ));
-
       const [inserted] = await db.insert(membershipPlanChanges).values({
         tenantId,
         membershipId: membership.id,
@@ -194,11 +185,32 @@ export const membershipPlanChangesRouter = router({
       });
       const changeId = Number((inserted as unknown as { insertId: number }).insertId);
 
+      /*
+       * One change waiting at a time: the new one replaces any older one,
+       * but only once the new one has stood up. A change for today that
+       * Stripe refuses must not have already thrown away the change the
+       * client had booked for next month. "Older" is by id, so two people
+       * setting a change at the same moment leave the later one, not both.
+       */
+      const replaceOlder = () => db.update(membershipPlanChanges)
+        .set({ status: "cancelled", note: "Replaced by a later change." })
+        .where(and(
+          eq(membershipPlanChanges.membershipId, membership.id),
+          eq(membershipPlanChanges.tenantId, tenantId),
+          eq(membershipPlanChanges.status, "scheduled"),
+          lt(membershipPlanChanges.id, changeId),
+        ));
+
       if (!decision.applyNow) {
+        await replaceOlder();
         return { applied: false as const, scheduled: true as const, effectiveOn: decision.effectiveOn, direction: decision.direction, toName: target.name };
       }
       const result = await applyPlanChange(db, changeId);
-      if (!result.ok) throw new TRPCError({ code: "BAD_REQUEST", message: result.error });
+      if (!result.ok) {
+        const keptNote = " Any change already set for a later day is still in place.";
+        throw new TRPCError({ code: "BAD_REQUEST", message: result.error + keptNote });
+      }
+      await replaceOlder();
       return {
         applied: true as const,
         scheduled: false as const,
