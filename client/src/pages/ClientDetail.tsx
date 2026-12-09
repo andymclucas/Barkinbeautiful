@@ -571,10 +571,11 @@ export default function ClientDetail() {
   const [paymentFilter, setPaymentFilter] = useState("all");
   /**
    * Split view: the month beside the Bookings list (Andy, 09/12/2026).
-   * Remembered on the device, so a groomer who likes it keeps it.
+   * On unless this device has turned it off (Andy, 09/12/2026: "Make
+   * the default as the calendar is on"). Remembered on the device.
    */
   const [splitCalendar, setSplitCalendar] = useState(() => {
-    try { return localStorage.getItem("clientBookings.splitCalendar") === "1"; } catch { return false; }
+    try { return localStorage.getItem("clientBookings.splitCalendar") !== "0"; } catch { return true; }
   });
   const toggleSplitCalendar = () => {
     setSplitCalendar((on) => {
