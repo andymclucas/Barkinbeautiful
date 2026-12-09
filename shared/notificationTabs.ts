@@ -17,11 +17,19 @@
  * This file decides what each tab counts and which one opens first, so the
  * badge on the bell and the numbers on the tabs cannot disagree.
  */
-export const NOTIFICATION_TABS = ["messages", "system", "payments"] as const;
+/*
+ * Confirmations added 09/12/2026. Andy: "Split the notifications into the
+ * same categories as the messages so confirmations are in a separate tab."
+ * A client's bare Y or N to a reminder goes there, by the same rule as the
+ * Messages page (shared/messageThreadSection.ts); everything else they
+ * send stays under Messages.
+ */
+export const NOTIFICATION_TABS = ["messages", "confirmations", "system", "payments"] as const;
 export type NotificationTab = (typeof NOTIFICATION_TABS)[number];
 
 export const NOTIFICATION_TAB_LABEL: Record<NotificationTab, string> = {
   messages: "Messages",
+  confirmations: "Confirmations",
   system: "System",
   payments: "Payments",
 };
@@ -29,6 +37,8 @@ export const NOTIFICATION_TAB_LABEL: Record<NotificationTab, string> = {
 export type NotificationCounts = {
   /** Unread client and portal messages, missed calls and voicemails. */
   unreadMessages: number;
+  /** Unread bare Y / N replies to reminders. Optional: 0 when absent. */
+  unreadConfirmations?: number;
   /** Conversations and calls handed to this person by name. */
   assignedToMe: number;
   /** Unread system notices (portal sign-ups, access changes). Owners only; 0 for everyone else. */
@@ -43,6 +53,7 @@ export function notificationTabCounts(counts: NotificationCounts): Record<Notifi
   const n = (value: number) => (Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);
   return {
     messages: n(counts.unreadMessages) + n(counts.assignedToMe),
+    confirmations: n(counts.unreadConfirmations ?? 0),
     system: n(counts.unreadSystem) + n(counts.reportUpdates),
     payments: n(counts.failedPayments),
   };
@@ -51,7 +62,7 @@ export function notificationTabCounts(counts: NotificationCounts): Record<Notifi
 /** The number on the bell: everything, once. */
 export function notificationTotal(counts: NotificationCounts): number {
   const tabs = notificationTabCounts(counts);
-  return tabs.messages + tabs.system + tabs.payments;
+  return tabs.messages + tabs.confirmations + tabs.system + tabs.payments;
 }
 
 /**
@@ -59,13 +70,15 @@ export function notificationTotal(counts: NotificationCounts): number {
  *
  * Money first: a failed payment is the one that costs the salon if it is
  * missed, and it used to sit under six voicemails. Then messages, which are
- * work. System last, because it is a record. With nothing unread anywhere,
+ * work. Confirmations next: a Y has usually confirmed the booking by
+ * itself. System last, because it is a record. With nothing unread anywhere,
  * Messages, where people go to look.
  */
 export function firstNotificationTab(counts: NotificationCounts): NotificationTab {
   const tabs = notificationTabCounts(counts);
   if (tabs.payments > 0) return "payments";
   if (tabs.messages > 0) return "messages";
+  if (tabs.confirmations > 0) return "confirmations";
   if (tabs.system > 0) return "system";
   return "messages";
 }

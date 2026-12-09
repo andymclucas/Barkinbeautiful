@@ -148,8 +148,12 @@ export default function NotificationBell() {
     { enabled: ownerFeeds, refetchInterval: 60_000, refetchOnWindowFocus: true },
   );
   const portalUnread = unreadPortalThreads(portalThreads);
+  // Bare Y / N replies to reminders, in their own tab (09/12/2026).
+  const confirmationCount = data?.confirmations?.unreadCount ?? 0;
+  const confirmationRecent = data?.confirmations?.recent ?? [];
   const counts = {
     unreadMessages: messageCount + portalUnread.length,
+    unreadConfirmations: confirmationCount,
     assignedToMe: assignedCount,
     unreadSystem: system.unread,
     reportUpdates: updates.length,
@@ -200,20 +204,20 @@ export default function NotificationBell() {
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="flex max-h-[32rem] w-[360px] max-w-[calc(100vw-2rem)] flex-col p-0">
+      <PopoverContent align="end" className="flex max-h-[32rem] w-[400px] max-w-[calc(100vw-2rem)] flex-col p-0">
         <div className="px-4 py-3 border-b shrink-0">
           <h3 className="text-sm font-semibold">Notifications</h3>
           <p className="text-xs text-muted-foreground">
             {unreadCount === 0 ? "You're all caught up" : `${unreadCount} unread`}
           </p>
         </div>
-        <div role="tablist" aria-label="Notifications" className="flex shrink-0 border-b px-2">
+        <div role="tablist" aria-label="Notifications" className="flex shrink-0 overflow-x-auto border-b px-1">
           {NOTIFICATION_TABS.map((name) => (
             <button
               key={name}
               role="tab"
               aria-selected={tab === name}
-              className={`flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition-colors ${tab === name ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+              className={`flex shrink-0 items-center gap-1.5 border-b-2 px-2.5 py-2 text-sm font-medium transition-colors ${tab === name ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
               onClick={() => setPickedTab(name)}
             >
               {NOTIFICATION_TAB_LABEL[name]}
@@ -378,9 +382,20 @@ export default function NotificationBell() {
               </div>
             </>
           )}
-          {tab !== "messages" ? null : recent.length > 0 ? (
+          {tab === "confirmations" && confirmationRecent.length > 0 && (
+            <div className="flex items-center gap-1.5 bg-muted/60 px-4 py-1.5">
+              <MessageSquare className="h-3 w-3 shrink-0 text-muted-foreground" />
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                Y / N replies to reminders ({confirmationCount})
+              </span>
+            </div>
+          )}
+          {tab === "confirmations" && confirmationRecent.length === 0 && (
+            <p className="py-6 text-center text-sm text-muted-foreground">No Y or N replies</p>
+          )}
+          {tab !== "messages" && tab !== "confirmations" ? null : (tab === "confirmations" ? confirmationRecent : recent).length > 0 ? (
           <div>
-            {recent.map((item: any) => (
+            {(tab === "confirmations" ? confirmationRecent : recent).map((item: any) => (
               <div
                 key={`${item.kind}-${item.id}`}
                 className={`w-full flex items-start gap-1 px-4 py-3 border-b last:border-b-0 hover:bg-accent transition-colors ${item.readAt ? "opacity-60" : ""}`}
@@ -432,7 +447,7 @@ export default function NotificationBell() {
               </div>
             ))}
           </div>
-          ) : assignedCount === 0 && portalUnread.length === 0 ? (
+          ) : tab === "messages" && assignedCount === 0 && portalUnread.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">No new messages or calls</p>
           ) : null}
 
@@ -449,7 +464,7 @@ export default function NotificationBell() {
             <p className="py-6 text-center text-sm text-muted-foreground">No failed payments</p>
           )}
         </div>
-        {tab === "messages" && (
+        {(tab === "messages" || tab === "confirmations") && (
           <button
             className="w-full shrink-0 text-center text-xs font-medium text-primary py-2.5 border-t bg-background hover:bg-accent transition-colors"
             onClick={() => { setOpen(false); setLocation("/messages"); }}
