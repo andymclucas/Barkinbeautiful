@@ -5810,7 +5810,10 @@ export default function Calendar() {
             the first version of this note asserted the opposite and was
             wrong.
         */}
-        <DialogContent side="right" className="flex flex-col overflow-y-hidden">
+        {/* Wider from sm up (Andy, 09/12/2026: the status picker read
+            "Reac" on a four-dog booking). sm:/lg: only, so a phone keeps
+            the full-width panel described above. */}
+        <DialogContent side="right" className="flex flex-col overflow-y-hidden sm:max-w-xl lg:max-w-2xl">
           <DialogHeader>
             {/* The dog and the owner carry the heading. "Edit appointment"
                 is the one thing on this screen a groomer already knows, and
@@ -6284,11 +6287,14 @@ export default function Calendar() {
                 <div className={`flex flex-wrap items-center gap-3 rounded-xl border-2 p-3 ${WORKFLOW_COLOURS[editForm.workflowState] ?? "bg-muted/40"}`}>
                   {/* Every dog on a family booking, set together (Andy,
                       24/11/2026; shared/familyStatus.ts). */}
-                  <Label htmlFor={`status-${editAppt.id}`} className="text-lg font-bold">
+                  {/* The name list can be as long as four dogs, so on a
+                      family booking the picker gets a line of its own
+                      rather than being squeezed to "Reac" beside it. */}
+                  <Label htmlFor={`status-${editAppt.id}`} className={`text-lg font-bold ${editSiblings.length > 0 ? "w-full" : ""}`}>
                     Status{editSiblings.length > 0 ? ` · ${familyStatusLabel([editAppt, ...editSiblings])}` : ""}
                   </Label>
                   <Select value={editForm.workflowState} onValueChange={v => setEditForm(p => ({ ...p, workflowState: v }))}>
-                    <SelectTrigger id={`status-${editAppt.id}`} className="h-11 min-w-[12rem] flex-1 bg-background text-base font-bold text-foreground">
+                    <SelectTrigger id={`status-${editAppt.id}`} className="h-11 w-full min-w-[12rem] flex-1 bg-background text-base font-bold text-foreground sm:w-auto">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
