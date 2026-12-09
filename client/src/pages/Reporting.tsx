@@ -7,6 +7,9 @@ import { Button } from "@/components/ui/button";
 import { PageNumbers } from "@/components/PageNumbers";
 import { DateField } from "@/components/DateField";
 import { FileBarChart2, TrendingUp, Users, Calendar, DollarSign, Download, Clock, PhoneOff, ArrowUp, ArrowDown, ChevronsUpDown, ChevronDown, ChevronRight, MessageSquare } from "lucide-react";
+import { Link } from "wouter";
+import { calendarAppointmentHref } from "@shared/calendarDeepLink";
+import { RUNNING_OUT_DEFAULT_WEEKS, RUNNING_OUT_WINDOW_WEEKS } from "@shared/runningOutSoon";
 import { LAPSED_SORT_DEFAULT_DIR, type LapsedSortKey, type LapsedSortDir } from "@shared/lapsedClients";
 import { trpc } from "@/lib/trpc";
 import { useState } from "react";
@@ -144,6 +147,11 @@ export default function Reporting() {
     return REPORT_TABS.some((t) => t.value === asked) ? (asked as string) : "staff";
   });
 
+  // Standing schedules about to run out (ticket 0058).
+  const [runningOutWeeks, setRunningOutWeeks] = useState<number>(RUNNING_OUT_DEFAULT_WEEKS);
+  const { data: runningOut, isLoading: loadingRunningOut } = trpc.clients.runningOutSoon.useQuery(
+    { windowWeeks: runningOutWeeks },
+  );
   const { data: retention, isLoading: loadingRetention } = trpc.clients.clientRetention.useQuery(
     { limit: 500 },
     { enabled: reportTab === "clients" },
@@ -621,6 +629,102 @@ export default function Reporting() {
           </TabsContent>
 
           <TabsContent value="clients" className="mt-4 space-y-6">
+        {/*
+          * Running out of bookings — ticket 0058. Before Lapsed, because
+          * this is the one that can still be caught: the dog is booked,
+          * just not for long.
+          */}
+        <Card className="border-border/60">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base font-semibold flex items-center gap-2">
+              <Calendar className="h-4 w-4 text-primary" /> Running Out of Bookings
+            </CardTitle>
+            <p className="text-xs text-muted-foreground">
+              Dogs on a membership, a repeat series, or a run of bookings made well ahead (the ones
+              brought over from MoeGo) whose last booked visit is coming up. Clients who rebook at
+              each visit are left out. Open the last booking to add more repeats.
+            </p>
+          </CardHeader>
+          <CardContent>
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <span className="text-xs font-medium text-muted-foreground">Last booking within</span>
+              {RUNNING_OUT_WINDOW_WEEKS.map((weeks) => (
+                <button
+                  key={weeks}
+                  type="button"
+                  onClick={() => setRunningOutWeeks(weeks)}
+                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                    runningOutWeeks === weeks ? "border-primary bg-primary/10 text-primary" : "hover:bg-muted"
+                  }`}
+                >
+                  {weeks} weeks
+                </button>
+              ))}
+            </div>
+            {loadingRunningOut ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">Loading…</p>
+            ) : !runningOut || runningOut.rows.length === 0 ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">
+                Nobody with a standing schedule runs out in the next {runningOutWeeks} weeks.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b text-left text-xs text-muted-foreground">
+                      <th className="py-2 pr-3 font-medium">Dog</th>
+                      <th className="py-2 pr-3 font-medium">Client</th>
+                      <th className="py-2 pr-3 font-medium">Last booked</th>
+                      <th className="py-2 pr-3 font-medium hidden sm:table-cell">Schedule</th>
+                      <th className="py-2 font-medium"><span className="sr-only">Extend</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {runningOut.rows.map((row) => (
+                      <tr key={row.petId} className="border-b last:border-0">
+                        <td className="py-2 pr-3 font-medium">{row.petName}</td>
+                        <td className="py-2 pr-3">
+                          {row.clientId ? (
+                            <Link href={`/clients/${row.clientId}`} className="text-primary hover:underline">
+                              {[row.firstName, row.lastName].filter(Boolean).join(" ") || "Client"}
+                            </Link>
+                          ) : "—"}
+                        </td>
+                        <td className="py-2 pr-3 whitespace-nowrap">
+                          {localCalendarDay(row.lastDayKey).toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" })}
+                          <span className="ml-1.5 text-xs text-muted-foreground">
+                            {row.daysLeft === 0 ? "today" : `in ${row.daysLeft} day${row.daysLeft === 1 ? "" : "s"}`}
+                            {row.futureCount > 1 ? ` · ${row.futureCount} left` : " · last one"}
+                          </span>
+                        </td>
+                        <td className="py-2 pr-3 text-xs text-muted-foreground hidden sm:table-cell">
+                          {row.onMembership
+                            ? "Membership"
+                            : row.inSeries
+                              ? "Repeat series"
+                              : row.usualGapWeeks
+                                ? `Booked ahead, every ~${Math.round(row.usualGapWeeks)} weeks`
+                                : "Booked ahead"}
+                        </td>
+                        <td className="py-2 text-right">
+                          <Link
+                            href={calendarAppointmentHref(row.appointmentId, row.lastDayKey)}
+                            className="text-xs font-semibold text-primary hover:underline whitespace-nowrap"
+                          >
+                            Extend
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {runningOut.rows.length} dog{runningOut.rows.length === 1 ? "" : "s"}
+                </p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
         {/*
           * Lapsed customers — the win-back call list.
           *

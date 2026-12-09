@@ -34,6 +34,7 @@ import { previewMerge, mergeClientInto } from "./clientMerge";
 import { forgetPetThumb } from "./petThumbCache";
 import { adminProcedure, operationalProcedure, publicProcedure, protectedProcedure, requireCallerTenant, router, tenantOf } from "./_core/trpc";
 import { parseMessageSearch } from "@shared/messageSearch";
+import { lastBookingByPet, runningOutSoon, RUNNING_OUT_DEFAULT_WEEKS } from "@shared/runningOutSoon";
 import { CONFIRMATION_REPLY_INTENTS, countThreadsBySection, threadSection } from "@shared/messageThreadSection";
 import { orderMessageThreads } from "@shared/messageThreadOrder";
 import { needsPetAssignment, missingPetCount, planCoveredPetIds } from "@shared/membershipCoveredPets";
@@ -6158,6 +6159,99 @@ const clientsRouter = router({
           onMembership: memberPetIds.has(r.petId),
           nextVisit: nextByPet.get(r.petId) ?? null,
         })),
+      };
+    }),
+
+  /**
+   * Dogs with a standing schedule whose last booked visit is close
+   * (ticket 0058, shared/runningOutSoon.ts). The warning BEFORE the
+   * lapsed report: the MoeGo import brought each schedule over as a
+   * fixed run of dates, and nothing noticed when a run ended.
+   *
+   * protectedProcedure, like clientRetention beside it: the client book
+   * with phone numbers is owner surface.
+   */
+  runningOutSoon: protectedProcedure
+    .input(z.object({
+      tenantId: z.number().default(1),
+      windowWeeks: z.number().int().min(1).max(26).default(RUNNING_OUT_DEFAULT_WEEKS),
+    }).optional())
+    .query(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+      const tenantId = tenantOf(ctx, input ?? {});
+      const windowWeeks = input?.windowWeeks ?? RUNNING_OUT_DEFAULT_WEEKS;
+
+      // Everything ahead of now that is still going ahead.
+      const future = await db
+        .select({
+          petId: appointments.petId, appointmentId: appointments.id, scheduledStart: appointments.scheduledStart,
+          createdAt: appointments.createdAt, recurringGroupId: appointments.recurringGroupId,
+        })
+        .from(appointments)
+        .where(and(
+          eq(appointments.tenantId, tenantId),
+          gte(appointments.scheduledStart, new Date()),
+          notInArray(appointments.workflowState, ["cancelled", "no_show"]),
+          ne(appointments.status, "cancelled"),
+          isNotNull(appointments.petId),
+        ));
+      const lastByPet = lastBookingByPet(
+        future.map((f) => ({ ...f, petId: f.petId as number })),
+      );
+      if (lastByPet.size === 0) return { rows: [], windowWeeks };
+      const petIds = [...lastByPet.keys()];
+
+      // Each dog's own rhythm, from completed grooms — the same evidence
+      // clientRetention uses, so the two cannot disagree about a dog.
+      const visits = await db
+        .select({ petId: appointments.petId, scheduledStart: appointments.scheduledStart, price: appointments.price })
+        .from(appointments)
+        .where(and(
+          eq(appointments.tenantId, tenantId),
+          eq(appointments.workflowState, "complete"),
+          inArray(appointments.petId, petIds),
+        ));
+      const rhythm = retentionRows(
+        visits.map((v) => ({ petId: v.petId as number, scheduledStart: v.scheduledStart, price: v.price })),
+      );
+      const usualGapByPet = new Map<number, number | null>(
+        [...rhythm.values()].map((r) => [r.petId, r.usualGapWeeks]),
+      );
+
+      const live = await db
+        .select({ petId: memberships.petId })
+        .from(memberships)
+        .where(and(
+          eq(memberships.tenantId, tenantId),
+          inArray(memberships.status, ["active", "paused"]),
+          inArray(memberships.petId, petIds),
+        ));
+      const memberPetIds = new Set(live.map((m) => m.petId));
+
+      const found = runningOutSoon({
+        lastByPet, usualGapByPet, memberPetIds, windowWeeks,
+        todayKey: brisbaneDateKey(new Date()),
+        toDayKey: brisbaneDateKey,
+      });
+      if (found.length === 0) return { rows: [], windowWeeks };
+
+      const detail = await db
+        .select({
+          petId: pets.id, petName: pets.name, status: pets.status,
+          clientId: clients.id, firstName: clients.firstName, lastName: clients.lastName, phone: clients.phone,
+        })
+        .from(pets)
+        .leftJoin(clients, eq(clients.id, pets.clientId))
+        .where(and(eq(pets.tenantId, tenantId), inArray(pets.id, found.map((r) => r.petId))));
+      const byPet = new Map(detail.map((d) => [d.petId, d]));
+
+      return {
+        windowWeeks,
+        rows: found
+          // A retired or departed dog has nothing to extend.
+          .filter((r) => byPet.get(r.petId)?.status === "active")
+          .map((r) => ({ ...r, ...byPet.get(r.petId)! })),
       };
     }),
 
