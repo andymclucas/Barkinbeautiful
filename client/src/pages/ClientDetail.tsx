@@ -17,6 +17,7 @@ import { PrepaidCreditBanner } from "@/components/PrepaidCreditBanner";
 import { formatPrepaidCents, isPrepaidMembership, prepaidGroomValueCents } from "@shared/prepaidMembership";
 import { nextBillingLine } from "@shared/membershipPause";
 import { brisbaneDateKey } from "@shared/localDateTime";
+import { ClientBookingsCalendar } from "@/components/ClientBookingsCalendar";
 import { VipMark } from "@/components/VipMark";
 import { MemberTierBanner, MemberTierLadder, MemberTierPill } from "@/components/MemberTierCard";
 import { clientMemberTier, groomCountLabel } from "@shared/memberTierCard";
@@ -568,6 +569,23 @@ export default function ClientDetail() {
   >(null);
   const [bookingPage, setBookingPage] = useState(1);
   const [paymentFilter, setPaymentFilter] = useState("all");
+  /**
+   * Split view: the month beside the Bookings list (Andy, 09/12/2026).
+   * Remembered on the device, so a groomer who likes it keeps it.
+   */
+  const [splitCalendar, setSplitCalendar] = useState(() => {
+    try { return localStorage.getItem("clientBookings.splitCalendar") === "1"; } catch { return false; }
+  });
+  const toggleSplitCalendar = () => {
+    setSplitCalendar((on) => {
+      const next = !on;
+      try { localStorage.setItem("clientBookings.splitCalendar", next ? "1" : "0"); } catch { /* private mode */ }
+      if (!next) setCalendarDay(null);
+      return next;
+    });
+  };
+  /** A day picked on the split calendar narrows the list to it. */
+  const [calendarDay, setCalendarDay] = useState<string | null>(null);
   const BOOKINGS_PER_PAGE = 10;
   const [departedPet, setDepartedPet] = useState<{ id: number; name: string } | null>(null);
   const [petEditor, setPetEditor] = useState<{ pet: EditablePet | null } | null>(null);
@@ -1166,12 +1184,17 @@ export default function ClientDetail() {
   /* Soonest-first for Upcoming, most-recent-first for the rest — see
      sortBookingsForBucket. This list had no sort at all and inherited the
      server's newest-first order, which reads a 4-weekly series backwards. */
-  const bookingsInTab = sortBookingsForBucket(
+  const bookingsInTabAllDays = sortBookingsForBucket(
     appointments
       .filter(a => bookingBucket(a) === bookingTab)
       .filter(a => paymentFilter === "all" || (a.paymentStatus ?? "unpaid") === paymentFilter),
     bookingTab,
   );
+  // The split calendar draws every booking in the tab, and the list
+  // narrows to one day only while a day is picked on it.
+  const bookingsInTab = splitCalendar && calendarDay
+    ? bookingsInTabAllDays.filter(a => brisbaneDateKey(new Date(a.scheduledStart)) === calendarDay)
+    : bookingsInTabAllDays;
   const bookingPageCount = Math.max(1, Math.ceil(bookingsInTab.length / BOOKINGS_PER_PAGE));
   // Deleting or filtering can strand you past the end; clamp on render
   // rather than leaving a blank table with no way back.
@@ -2771,7 +2794,7 @@ export default function ClientDetail() {
                 <button
                   key={bucket}
                   type="button"
-                  onClick={() => { setBookingTab(bucket); setBookingPage(1); }}
+                  onClick={() => { setBookingTab(bucket); setBookingPage(1); setCalendarDay(null); }}
                   className={`rounded-lg px-3 py-1.5 text-sm transition-colors ${
                     bookingTab === bucket
                       ? "bg-primary/10 font-semibold text-primary"
@@ -2793,7 +2816,19 @@ export default function ClientDetail() {
                     Cancel all upcoming
                   </Button>
                 )}
-                <Select value={paymentFilter} onValueChange={(v) => { setPaymentFilter(v); setBookingPage(1); }}>
+                <Button
+                  type="button"
+                  variant={splitCalendar ? "default" : "outline"}
+                  size="sm"
+                  className="h-8 gap-1.5 text-xs"
+                  aria-pressed={splitCalendar}
+                  onClick={toggleSplitCalendar}
+                  title="Show a month calendar beside the bookings"
+                >
+                  <CalendarDays className="h-3.5 w-3.5" />
+                  Calendar
+                </Button>
+                <Select value={paymentFilter} onValueChange={(v) => { setPaymentFilter(v); setBookingPage(1); setCalendarDay(null); }}>
                   <SelectTrigger className="h-8 w-[11rem] text-xs" aria-label="Payment status">
                     <SelectValue />
                   </SelectTrigger>
@@ -2807,6 +2842,17 @@ export default function ClientDetail() {
               </div>
             </div>
 
+            <div className={splitCalendar ? "flex flex-col gap-3 lg:flex-row lg:items-start" : undefined}>
+            {splitCalendar && (
+              <div className="shrink-0 lg:sticky lg:top-4">
+                <ClientBookingsCalendar
+                  bookings={bookingsInTabAllDays}
+                  selectedDayKey={calendarDay}
+                  onSelectDay={(day) => { setCalendarDay(day); setBookingPage(1); }}
+                />
+              </div>
+            )}
+            <div className="min-w-0 flex-1 space-y-3">
             <div className="bg-card rounded-xl border overflow-hidden shadow-sm">
               <table className="w-full text-sm">
                 <thead className="bg-muted/50 border-b">
@@ -2985,6 +3031,8 @@ export default function ClientDetail() {
                 <PageNumbers page={currentBookingPage} totalPages={bookingPageCount} onPage={setBookingPage} label="Booking pages" />
               </div>
             )}
+            </div>
+            </div>
           </TabsContent>
 
           {/* ── Memberships tab ── */}
