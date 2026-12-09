@@ -23,6 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { unreadBadgeLabel } from "@shared/unreadBadge";
+import type { MessageSection } from "@shared/messageThreadSection";
 import { AskForPhotoButton, ClientPhotoStrip } from "@/components/ClientPhotoBar";
 
 /** 50, then 100, 150, 200 — the list grows a page at a time. */
@@ -124,10 +125,19 @@ export default function Messages() {
   // conversations should not be handed all of them on a phone, but it
   // must be able to get to them.
   const [threadLimit, setThreadLimit] = useState(THREAD_PAGE_SIZE);
+  /**
+   * Bare Y / N replies to reminders sit in their own section so the rest
+   * is not buried under them (Lauren, 09/12/2026) —
+   * shared/messageThreadSection.ts.
+   */
+  const [threadSection, setThreadSection] = useState<MessageSection>("messages");
+  useEffect(() => { setThreadLimit(THREAD_PAGE_SIZE); }, [threadSection]);
   const { data: threadData, refetch: refetchThreads } = trpc.sms.getThreads.useQuery({
     limit: threadLimit,
     search: threadSearchDebounced.trim() || undefined,
+    section: threadSection,
   });
+  const sectionCounts = threadData?.sectionCounts;
   const threads = threadData?.threads;
   /** How many exist, not how many are shown — the two differ at 117. */
   const threadTotal = threadData?.total ?? 0;
@@ -207,7 +217,11 @@ export default function Messages() {
   // Unread across both kinds, so "mark all" and the badge agree. The badge
   // names the kind (shared/unreadBadge.ts): a lone unread voicemail used to
   // read "1 unread" with nothing highlighted in the list below.
-  const unreadTextThreads = (threads ?? []).filter((t: any) => (t.unreadCount ?? 0) > 0).length;
+  // Both sections, not just the one on screen: an unread Y in
+  // Confirmations is still unread.
+  const unreadTextThreads = sectionCounts && !threadSearching
+    ? sectionCounts.messages.unread + sectionCounts.confirmations.unread
+    : (threads ?? []).filter((t: any) => (t.unreadCount ?? 0) > 0).length;
   const unreadMissedCalls = (missedCallsList ?? []).filter((c: any) => !c.readAt).length;
   const unreadThreadCount = unreadTextThreads + unreadMissedCalls;
   const unreadBadge = unreadBadgeLabel(unreadTextThreads, unreadMissedCalls);
@@ -694,6 +708,39 @@ export default function Messages() {
                 )}
               </div>
             </div>
+            {!threadSearching && (
+              <div role="tablist" aria-label="Conversation sections" className="mt-2 grid grid-cols-2 gap-1 rounded-md bg-muted p-1">
+                {([
+                  ["messages", "Messages"],
+                  ["confirmations", "Confirmations"],
+                ] as const).map(([key, label]) => {
+                  const count = sectionCounts?.[key];
+                  const active = threadSection === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setThreadSection(key)}
+                      className={`flex items-center justify-center gap-1.5 rounded px-2 py-1 text-xs font-medium transition-colors ${active ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                    >
+                      {label}
+                      {count && count.unread > 0 && (
+                        <span className="rounded-full bg-primary px-1.5 text-[10px] font-semibold leading-4 text-primary-foreground">
+                          {count.unread}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {threadSection === "confirmations" && !threadSearching && (
+              <p className="mt-1.5 text-[11px] text-muted-foreground">
+                Clients whose last text was a Y or N to a reminder. Anything else they write moves them back to Messages.
+              </p>
+            )}
             {/* Searches the whole table, not the 50 threads on screen:
                 number, first or last name, dog name, or anything said in
                 a message. */}
@@ -727,7 +774,9 @@ export default function Messages() {
               <p className="text-sm text-muted-foreground py-2">
                 {threadSearching
                   ? `Nothing matches "${threadSearch.trim()}".`
-                  : "No conversations yet."}
+                  : threadSection === "confirmations"
+                    ? "No Y or N replies waiting."
+                    : "No conversations yet."}
               </p>
             ) : (
               <div className="divide-y">

@@ -34,6 +34,7 @@ import { previewMerge, mergeClientInto } from "./clientMerge";
 import { forgetPetThumb } from "./petThumbCache";
 import { adminProcedure, operationalProcedure, publicProcedure, protectedProcedure, requireCallerTenant, router, tenantOf } from "./_core/trpc";
 import { parseMessageSearch } from "@shared/messageSearch";
+import { countThreadsBySection, threadSection } from "@shared/messageThreadSection";
 import { orderMessageThreads } from "@shared/messageThreadOrder";
 import { needsPetAssignment, missingPetCount, planCoveredPetIds } from "@shared/membershipCoveredPets";
 import { missedCallSearchFilter } from "./missedCallSearchFilter";
@@ -15466,10 +15467,16 @@ const smsRouter = router({
        * message. Empty searches nothing and the list behaves as before.
        */
       search: z.string().max(100).optional(),
+      /**
+       * Confirmations (the client's last word is a recognised Y or N) or
+       * everything else — shared/messageThreadSection.ts. "all" is the
+       * list as it was. Ignored while searching.
+       */
+      section: z.enum(["all", "messages", "confirmations"]).default("all"),
     }))
     .query(async ({ input, ctx }) => {
       const db = await getDb();
-      if (!db) return { threads: [], total: 0, searching: false };
+      if (!db) return { threads: [], total: 0, searching: false, sectionCounts: countThreadsBySection([]) };
       // A search reaches the whole table, not the window below. The list
       // shows 50 threads of 117, and somebody looking for a client who
       // last texted in August was told the conversation did not exist.
@@ -15481,6 +15488,7 @@ const smsRouter = router({
       const threadColumns = {
         id: smsLogs.id, toNumber: smsLogs.toNumber, body: smsLogs.body,
         direction: smsLogs.direction, sentAt: smsLogs.sentAt, readAt: smsLogs.readAt,
+        replyIntent: smsLogs.replyIntent,
         readByName: sql<string | null>`(SELECT s.name FROM staff s WHERE s.user_id = ${smsLogs.readByUserId} LIMIT 1)`,
         firstReadAt: smsLogs.firstReadAt,
         firstReadByName: sql<string | null>`(SELECT s.name FROM staff s WHERE s.user_id = ${smsLogs.firstReadByUserId} LIMIT 1)`,
@@ -15515,6 +15523,8 @@ const smsRouter = router({
       const threads = new Map<string, {
         threadKey: string; clientId: number | null; clientName: string | null; toNumber: string;
         lastMessage: string; lastDirection: string; lastAt: Date; unreadCount: number;
+        /** The newest message's recognised Y/N, which decides its section. */
+        lastReplyIntent: string | null;
         // Who opened the most recent inbound message, and when. Null on
         // anything read before read_by_user_id existed — we cannot invent it.
         readByName: string | null; readAt: Date | null;
@@ -15540,6 +15550,7 @@ const smsRouter = router({
           threads.set(key, {
             threadKey: key, clientId: row.clientId, clientName: (row.clientName as string) ?? null, toNumber: row.toNumber,
             lastMessage: row.body, lastDirection: row.direction, lastAt: row.sentAt, unreadCount: unread ? 1 : 0,
+            lastReplyIntent: row.replyIntent ?? null,
           readByName: (row.readByName as string) ?? null, readAt: row.readAt ?? null,
             id: row.id,
             assignedStaffId: row.assignedStaffId ?? null,
@@ -15560,7 +15571,12 @@ const smsRouter = router({
       // names.
       const canSeeReaders = canAdministerStaff(ctx.user);
       // Unread conversations first, then newest first (shared/messageThreadOrder.ts).
-      const all = orderMessageThreads(Array.from(threads.values()));
+      const everything = orderMessageThreads(Array.from(threads.values()));
+      // Counted before filtering, so both section buttons can show theirs.
+      const sectionCounts = countThreadsBySection(everything);
+      const all = search.active || input.section === "all"
+        ? everything
+        : everything.filter((t) => threadSection(t) === input.section);
       const page = all.slice(0, input.limit);
       // VIP beside members in the thread list (server/vipMembers.ts).
       const vip = await loadVipMembers(db, tenantOf(ctx, input), { clientIds: page.map((t) => t.clientId) });
@@ -15573,6 +15589,7 @@ const smsRouter = router({
          */
         total: all.length,
         searching: search.active,
+        sectionCounts,
       };
     }),
 
