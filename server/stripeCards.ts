@@ -1503,3 +1503,70 @@ export async function invoiceFailureDetail(stripeInvoiceId: string, tenantId: nu
     return null;
   }
 }
+
+/**
+ * Change what a membership's card payment takes from the next charge on,
+ * after a plan change (shared/membershipPlanChange.ts).
+ *
+ * Only this membership's line is touched, so a family paying for several
+ * dogs in one payment keeps the others as they were. No part-week: the
+ * client is not charged or refunded for the week they are in, and the
+ * first payment at the new price is the next one Stripe takes.
+ *
+ * A payment started before lines carried a membership id has one
+ * unlabelled line; it is taken as this membership's only when it is the
+ * sole line and no other live membership shares the payment. Anything
+ * less certain refuses, because repricing the wrong dog's line would
+ * charge the wrong amount every week.
+ */
+export async function repriceMembershipSubscription(membershipId: number, newWeeklyPrice: string) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const [membership] = await db
+    .select({
+      id: memberships.id,
+      tenantId: memberships.tenantId,
+      name: memberships.name,
+      billingCycle: memberships.billingCycle,
+      billingCycleWeeks: memberships.billingCycleWeeks,
+      stripeSubscriptionId: memberships.stripeSubscriptionId,
+    })
+    .from(memberships)
+    .where(eq(memberships.id, membershipId))
+    .limit(1);
+  if (!membership) throw new Error("Membership not found");
+  if (!membership.stripeSubscriptionId) return { repriced: false as const };
+
+  // Cadence and amount from ONE decision, the same one that started it.
+  const plan = resolveChargePlan({
+    billingCycle: membership.billingCycle,
+    billingCycleWeeks: membership.billingCycleWeeks,
+    pricePerCycle: newWeeklyPrice,
+  });
+  if (!plan.ok) throw new Error(plan.error);
+
+  const stripe = await requireClientStripe(membership.tenantId);
+  const items = await stripe.subscriptionItems.list({ subscription: membership.stripeSubscriptionId, limit: 100 });
+  let line = items.data.find((item) => item.metadata?.groomigo_membership_id === String(membership.id));
+  if (!line) {
+    const sharing = await membershipsSharingSubscription(db, membership.stripeSubscriptionId, membership.id);
+    const unlabelled = items.data.filter((item) => !item.metadata?.groomigo_membership_id);
+    if (sharing.length === 0 && items.data.length === 1 && unlabelled.length === 1) line = unlabelled[0];
+  }
+  if (!line) {
+    throw new Error("This membership's line could not be found on its Stripe payment. Nothing was changed. Check the subscription in Stripe.");
+  }
+
+  const productId = await ensureMembershipProduct(stripe, membership.tenantId ?? 1);
+  await stripe.subscriptionItems.update(line.id, {
+    price_data: {
+      currency: "aud",
+      unit_amount: plan.amountCents,
+      recurring: stripeRecurring(plan.cycle),
+      product: productId,
+    },
+    metadata: { ...line.metadata, groomigo_membership_id: String(membership.id) },
+    proration_behavior: "none",
+  });
+  return { repriced: true as const, amountCents: plan.amountCents, cycle: plan.cycle };
+}

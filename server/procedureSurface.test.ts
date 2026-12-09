@@ -733,7 +733,11 @@ describe("tRPC procedure surface", () => {
     // 0058), dogs whose standing schedule is about to run out.
     // protectedProcedure matching clientRetention beside it: the client
     // book with phone numbers on it is owner surface.
-    expect(surface).toHaveLength(511);
+    // 515 since 10/12/2026: membershipPlanChanges.options, scheduled,
+    // change and cancel, upgrading or downgrading a membership now or from
+    // a chosen day. adminProcedure, like setBillingCycle: what a client is
+    // charged is the owner's call.
+    expect(surface).toHaveLength(515);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 

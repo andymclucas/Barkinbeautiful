@@ -1303,6 +1303,13 @@
       "when": 1796094903000,
       "tag": "0185_groomigo_admin_events",
       "breakpoints": true
+    },
+    {
+      "idx": 186,
+      "version": "5",
+      "when": 1796856994828,
+      "tag": "0186_membership_plan_changes",
+      "breakpoints": true
     }
   ]
 }

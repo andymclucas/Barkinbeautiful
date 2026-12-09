@@ -57,6 +57,7 @@ import { runClientStatusSweepQuietly } from "./clientStatusSweep";
 import { EARLIEST_AUTOMATED_TEXT_HOUR } from "@shared/sendingHours";
 import { resolveChargePlan } from "@shared/membershipBillingCycle";
 import { loadSalonName } from "./salonName";
+import { applyDuePlanChanges } from "./membershipPlanChange";
 
 
 
@@ -446,6 +447,21 @@ export async function paymentRetryHandler(req: Request, res: Response) {
     } catch (error) {
       console.error(
         "[scheduled] pause sweep failed; continuing to payment retries:",
+        error instanceof Error ? error.message : error,
+      );
+    }
+
+    /**
+     * Membership plan changes whose chosen day has come
+     * (shared/membershipPlanChange.ts). Wrapped for the same reason as the
+     * pause sweep: a new table this deploy expects and the database has
+     * not got yet must not stop the payment retries below.
+     */
+    try {
+      await applyDuePlanChanges(db, now);
+    } catch (error) {
+      console.error(
+        "[scheduled] plan change sweep failed; continuing to payment retries:",
         error instanceof Error ? error.message : error,
       );
     }

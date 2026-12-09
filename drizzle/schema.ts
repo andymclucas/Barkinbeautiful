@@ -822,6 +822,37 @@ export const memberships = mysqlTable("memberships", {
   updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
 }, (t) => [index("idx_membership_tenant").on(t.tenantId), index("idx_membership_client").on(t.clientId)]);
 
+/**
+ * A membership moving to another plan — an upgrade or a downgrade — today
+ * or on a day the client chose (Andy, 10/12/2026). Kept after it is
+ * applied, so the record shows what the client was on before.
+ * `effective_on` is the salon's calendar day, YYYY-MM-DD, not an instant.
+ * Applied by the daily payment-retry sweep. See shared/membershipPlanChange.ts.
+ */
+export const membershipPlanChanges = mysqlTable("membership_plan_changes", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenant_id").notNull(),
+  membershipId: int("membership_id").notNull(),
+  fromTier: varchar("from_tier", { length: 20 }).notNull(),
+  fromServiceType: varchar("from_service_type", { length: 20 }).notNull(),
+  fromName: varchar("from_name", { length: 255 }).notNull(),
+  fromPrice: decimal("from_price", { precision: 10, scale: 2 }).notNull(),
+  toTier: varchar("to_tier", { length: 20 }).notNull(),
+  toServiceType: varchar("to_service_type", { length: 20 }).notNull(),
+  toName: varchar("to_name", { length: 255 }).notNull(),
+  toPrice: decimal("to_price", { precision: 10, scale: 2 }).notNull(),
+  toIntervalWeeks: int("to_interval_weeks"),
+  effectiveOn: varchar("effective_on", { length: 10 }).notNull(),
+  status: mysqlEnum("status", ["scheduled", "applied", "cancelled", "failed"]).default("scheduled").notNull(),
+  note: varchar("note", { length: 500 }),
+  createdByUserId: int("created_by_user_id"),
+  appliedAt: timestamp("applied_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (t) => [
+  index("idx_plan_changes_due").on(t.status, t.effectiveOn),
+  index("idx_plan_changes_membership").on(t.membershipId),
+]);
+
 // ─── Pricing & Services (Phase 1 foundation) ──────────────────────────────────
 // These editable catalogues are intentionally additive. Existing appointments,
 // memberships and historical prices continue to use their established fields until

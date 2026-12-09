@@ -129,6 +129,7 @@ import { resolveAppointmentMembershipCoverage, type AppointmentService } from ".
 import { getMembershipPackageById, getMembershipPackagesForWeight, getMembershipWeightBand, MEMBERSHIP_PACKAGES, MEMBERSHIP_WEIGHT_BANDS } from "../shared/membershipPackages";
 import { initialMembershipStatus } from "../shared/membershipInitialStatus";
 import { assignablePackagesFor, customPlanId, fromPlan, validatePlanForAssignment, STORABLE_TIERS, STORABLE_SERVICE_TYPES } from "../shared/membershipAssignable";
+import { resolveMembershipPackage } from "./membershipPackageResolve";
 import { cleanPlanFields } from "../shared/membershipPlanFields";
 import { portalAllSetEmail } from "../shared/portalAllSetEmail";
 import { SIGNIN_LINK_SENT_MESSAGE, portalSignInEmail } from "../shared/portalSignInEmail";
@@ -294,6 +295,7 @@ import { canDeletePet } from "../shared/petDeletion";
 import { archiveBlocker } from "../shared/petArchive";
 import { combineInvoice, combinedInvoiceNumber, type CombinableAppointment } from "../shared/combinedInvoice";
 import { bookingPricingRouter } from "./routers/bookingPricing";
+import { membershipPlanChangesRouter } from "./routers/membershipPlanChanges";
 import { stripeConnectRouter } from "./routers/stripeConnect";
 import { salonSignupRouter } from "./routers/salonSignup";
 import { groomigoAdminRouter } from "./routers/groomigoAdmin";
@@ -10396,42 +10398,8 @@ const membershipsRouter = router({
         weight: pets.weight,
       }).from(pets).where(and(eq(pets.id, input.petId), eq(pets.tenantId, tenantOf(ctx, input)))).limit(1);
       if (!pet || pet.clientId !== input.clientId) throw new Error("Pet does not belong to the selected client");
-      // Either a built-in package or one the salon wrote. A custom plan
-      // is identified by a "plan:<id>" package id.
-      const planRowId = customPlanId(input.packageId);
-      let membershipPackage: { name: string; tier: string; serviceType: string; weightClass: string | null; weeklyPrice: number; appointmentIntervalWeeks: number } | null = null;
-
-      if (planRowId !== null) {
-        const [plan] = await db.select().from(membershipPlans).where(and(
-          eq(membershipPlans.id, planRowId),
-          eq(membershipPlans.tenantId, tenantOf(ctx, input)),
-          eq(membershipPlans.isActive, true),
-        )).limit(1);
-        if (plan) membershipPackage = fromPlan(plan);
-      } else {
-        const builtIn = getMembershipPackageById(input.packageId);
-        if (builtIn) membershipPackage = { ...builtIn, weightClass: builtIn.weightClass };
-      }
-
-      const recordedWeightBand = getMembershipWeightBand(pet.weightKg ?? pet.weight);
-      if (recordedWeightBand && input.manualWeightClass && input.manualWeightClass !== recordedWeightBand.id) {
-        throw new Error("The selected weight band does not match this dog's recorded weight");
-      }
-      const selectedWeightClass = recordedWeightBand?.id ?? input.manualWeightClass;
-      if (!membershipPackage) {
-        throw new Error("That membership is no longer available");
-      }
-      // A bespoke plan with no weight band suits any dog — that is the
-      // point of writing one. Only a plan that NAMES a band has to match.
-      if (membershipPackage.weightClass !== null && (!selectedWeightClass || membershipPackage.weightClass !== selectedWeightClass)) {
-        throw new Error(recordedWeightBand ? "Choose a valid membership package for this dog's recorded weight" : "Choose a membership tier and approved weight band for this dog");
-      }
-      // memberships.tier is a database enum, so a custom plan has to name
-      // one of the five. The plan's NAME carries the branding — "Silver +"
-      // stores as tier "silver", name "Silver +" — and the error says so
-      // rather than failing with a column constraint nobody can read.
-      const tierCheck = validatePlanForAssignment(membershipPackage);
-      if (!tierCheck.ok) throw new Error(tierCheck.reason);
+      // Shared with plan changes, so the two agree on what a dog may have.
+      const membershipPackage = await resolveMembershipPackage(db, tenantOf(ctx, input), pet, input.packageId, input.manualWeightClass);
 
       const [result] = await db.insert(memberships).values({
         tenantId: tenantOf(ctx, input),
@@ -19813,6 +19781,7 @@ export const appRouter = router({
   clientPhotos: clientPhotosRouter,
   waitlist: waitlistRouter,
   bookingPricing: bookingPricingRouter,
+  membershipPlanChanges: membershipPlanChangesRouter,
   // Portal sign-in by a code texted to the client's mobile (ticket 0108).
   portalPhoneSignIn: portalPhoneSignInRouter,
   // The late-cancellation fee (ticket 0109).

@@ -70,6 +70,9 @@ describe("every namespace is classified on purpose", () => {
       // Two publicProcedures used by signed-out CLIENTS; no staff surface
       // and nothing a staff permission could mean.
       "portalPhoneSignIn",
+      // Upgrading or downgrading a membership, 10/12/2026. Every procedure
+      // is adminProcedure, so a section tick could add nothing.
+      "membershipPlanChanges",
     ];
     const unclassified = appRouterNamespaces().filter((ns) =>
       !(ns in SECTION_BY_NAMESPACE)

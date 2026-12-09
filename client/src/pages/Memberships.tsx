@@ -34,6 +34,7 @@ import { membershipListFilter } from "@shared/membershipBillingSource";
 import { isPrepaidMembership, type PrepaidCreditPosition } from "@shared/prepaidMembership";
 import { PrepaidCreditBadge } from "@/components/PrepaidCreditBanner";
 import { MembershipPetAssignment } from "@/components/MembershipPetAssignment";
+import { MembershipPlanChangeControl } from "@/components/MembershipPlanChange";
 import { FLOATING_BUTTON_CLEARANCE } from "@/lib/floatingButtonClearance";
 type MembershipItem = {
   id: number;
@@ -667,6 +668,7 @@ export function MembershipActions({ m }: { m: MembershipItem }) {
   return (
     <>
       <MembershipBillingControl m={m} />
+      <MembershipPlanChangeControl membershipId={m.id} />
       <MembershipCycleControl m={m} />
       {!m.stripeSubscriptionId && <MembershipCancelControl m={m} />}
     </>
