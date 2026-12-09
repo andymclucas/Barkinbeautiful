@@ -728,7 +728,12 @@ describe("tRPC procedure surface", () => {
     // 510 since 08/12/2026: prepaidCredit.status, how much of a prepaid
     // client's credit is left. protectedProcedure, like
     // storeCredit.getBalance: a client's balance is not the salon floor's.
-    expect(surface).toHaveLength(510);
+    //
+    // 511 since 09/12/2026: clientsRouter gained runningOutSoon (ticket
+    // 0058), dogs whose standing schedule is about to run out.
+    // protectedProcedure matching clientRetention beside it: the client
+    // book with phone numbers on it is owner surface.
+    expect(surface).toHaveLength(511);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 
