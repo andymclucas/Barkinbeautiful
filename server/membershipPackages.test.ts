@@ -46,8 +46,12 @@ describe("controlled membership creation contract", () => {
     expect(membershipsSection).toContain("packageId: z.string().min(1)");
     expect(membershipsSection).toContain("manualWeightClass: z.enum");
     expect(membershipsSection).toContain("requiresManualWeightSelection: !weightBand");
-    expect(membershipsSection).toContain("membershipPackage.weightClass !== selectedWeightClass");
-    expect(membershipsSection).toContain("input.manualWeightClass !== recordedWeightBand.id");
+    // The weight checks moved to server/membershipPackageResolve.ts on
+    // 10/12/2026, shared with plan changes; create must delegate to it.
+    expect(membershipsSection).toContain("await resolveMembershipPackage(db, tenantOf(ctx, input), pet, input.packageId, input.manualWeightClass)");
+    const resolverSource = readFileSync(new URL("./membershipPackageResolve.ts", import.meta.url), "utf8");
+    expect(resolverSource).toContain("membershipPackage.weightClass !== selectedWeightClass");
+    expect(resolverSource).toContain("manualWeightClass !== recordedWeightBand.id");
     expect(membershipsSection).toContain("billingCycleWeeks: 1");
     expect(membershipsSection).toContain("pricePerCycle: membershipPackage.weeklyPrice.toFixed(2)");
     expect(membershipsSection).toContain("appointmentIntervalWeeks: membershipPackage.appointmentIntervalWeeks");
