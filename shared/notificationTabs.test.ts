@@ -6,11 +6,24 @@ const none = { unreadMessages: 0, assignedToMe: 0, unreadSystem: 0, reportUpdate
 describe("notificationTabCounts", () => {
   it("puts each kind under the tab Andy named for it", () => {
     expect(notificationTabCounts({ unreadMessages: 4, assignedToMe: 2, unreadSystem: 9, reportUpdates: 1, failedPayments: 3 }))
-      .toEqual({ messages: 6, system: 10, payments: 3 });
+      .toEqual({ messages: 6, confirmations: 0, system: 10, payments: 3 });
   });
 
   it("never counts a negative or a broken number", () => {
-    expect(notificationTabCounts({ ...none, unreadMessages: -2, failedPayments: Number.NaN })).toEqual({ messages: 0, system: 0, payments: 0 });
+    expect(notificationTabCounts({ ...none, unreadMessages: -2, failedPayments: Number.NaN })).toEqual({ messages: 0, confirmations: 0, system: 0, payments: 0 });
+  });
+});
+
+describe("confirmations", () => {
+  it("counts bare Y / N replies under their own tab and in the bell", () => {
+    expect(notificationTabCounts({ ...none, unreadMessages: 2, unreadConfirmations: 5 }))
+      .toEqual({ messages: 2, confirmations: 5, system: 0, payments: 0 });
+    expect(notificationTotal({ ...none, unreadMessages: 2, unreadConfirmations: 5 })).toBe(7);
+  });
+
+  it("opens on Confirmations after Messages but before System", () => {
+    expect(firstNotificationTab({ ...none, unreadMessages: 1, unreadConfirmations: 4 })).toBe("messages");
+    expect(firstNotificationTab({ ...none, unreadConfirmations: 4, unreadSystem: 2 })).toBe("confirmations");
   });
 });
 

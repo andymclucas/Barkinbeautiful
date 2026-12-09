@@ -34,7 +34,7 @@ import { previewMerge, mergeClientInto } from "./clientMerge";
 import { forgetPetThumb } from "./petThumbCache";
 import { adminProcedure, operationalProcedure, publicProcedure, protectedProcedure, requireCallerTenant, router, tenantOf } from "./_core/trpc";
 import { parseMessageSearch } from "@shared/messageSearch";
-import { countThreadsBySection, threadSection } from "@shared/messageThreadSection";
+import { CONFIRMATION_REPLY_INTENTS, countThreadsBySection, threadSection } from "@shared/messageThreadSection";
 import { orderMessageThreads } from "@shared/messageThreadOrder";
 import { needsPetAssignment, missingPetCount, planCoveredPetIds } from "@shared/membershipCoveredPets";
 import { missedCallSearchFilter } from "./missedCallSearchFilter";
@@ -15915,22 +15915,38 @@ const smsRouter = router({
     .input(z.object({ tenantId: z.number().default(1), limit: z.number().default(5) }))
     .query(async ({ input, ctx }) => {
       const db = await getDb();
-      if (!db) return { unreadCount: 0, recent: [] };
-      const unread = await db.select({
+      if (!db) return { unreadCount: 0, recent: [], confirmations: { unreadCount: 0, recent: [] } };
+      /*
+       * A bare Y or N goes to the Confirmations tab, everything else the
+       * client sends stays under Messages (Andy, 09/12/2026) — the same
+       * rule as the Messages page, shared/messageThreadSection.ts.
+       */
+      const notConfirmation = or(isNull(smsLogs.replyIntent), eq(smsLogs.replyIntent, "unknown"));
+      const isConfirmation = inArray(smsLogs.replyIntent, [...CONFIRMATION_REPLY_INTENTS]);
+      const previewColumns = {
         id: smsLogs.id, body: smsLogs.body, sentAt: smsLogs.sentAt,
         clientId: smsLogs.clientId, toNumber: smsLogs.toNumber,
         clientName: sql`CONCAT(${clients.firstName}, ' ', ${clients.lastName})`,
         readAt: smsLogs.readAt,
         readByName: sql<string | null>`(SELECT s.name FROM staff s WHERE s.user_id = ${smsLogs.readByUserId} LIMIT 1)`,
-      }).from(smsLogs)
+      };
+      const inbound = and(eq(smsLogs.tenantId, tenantOf(ctx, input)), eq(smsLogs.direction, "inbound"));
+      const unread = await db.select(previewColumns).from(smsLogs)
         .leftJoin(clients, eq(smsLogs.clientId, clients.id))
         // Read items stay listed: a notification that vanishes on click is
         // one nobody can be held to. The count below still counts unread.
-        .where(and(eq(smsLogs.tenantId, tenantOf(ctx, input)), eq(smsLogs.direction, "inbound")))
+        .where(and(inbound, notConfirmation))
         .orderBy(desc(smsLogs.sentAt))
         .limit(input.limit);
       const [{ count: messageCount }] = await db.select({ count: sql<number>`count(*)` }).from(smsLogs)
-        .where(and(eq(smsLogs.tenantId, tenantOf(ctx, input)), eq(smsLogs.direction, "inbound"), isNull(smsLogs.readAt)));
+        .where(and(inbound, notConfirmation, isNull(smsLogs.readAt)));
+      const confirmationRows = await db.select(previewColumns).from(smsLogs)
+        .leftJoin(clients, eq(smsLogs.clientId, clients.id))
+        .where(and(inbound, isConfirmation))
+        .orderBy(desc(smsLogs.sentAt))
+        .limit(input.limit);
+      const [{ count: confirmationCount }] = await db.select({ count: sql<number>`count(*)` }).from(smsLogs)
+        .where(and(inbound, isConfirmation, isNull(smsLogs.readAt)));
 
       const unreadCalls = await db.select({
         id: missedCalls.id, transcriptText: missedCalls.transcriptText, receivedAt: missedCalls.receivedAt,
@@ -15966,7 +15982,14 @@ const smsRouter = router({
         ...unreadCalls.map(c => hideReader({ kind: "missed_call" as const, id: c.id, body: c.transcriptText || "(no transcript available)", at: c.receivedAt, clientId: c.clientId, toNumber: c.fromNumber, clientName: c.callerName || c.clientName, readAt: c.readAt, readByName: c.readByName })),
       ].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime()).slice(0, input.limit);
 
-      return { unreadCount: Number(messageCount) + Number(callCount), recent: combined };
+      return {
+        unreadCount: Number(messageCount) + Number(callCount),
+        recent: combined,
+        confirmations: {
+          unreadCount: Number(confirmationCount),
+          recent: confirmationRows.map(m => hideReader({ kind: "message" as const, id: m.id, body: m.body, at: m.sentAt, clientId: m.clientId, toNumber: m.toNumber, clientName: m.clientName, readAt: m.readAt, readByName: m.readByName })),
+        },
+      };
     }),
 
   /**

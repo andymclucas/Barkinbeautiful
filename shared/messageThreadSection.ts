@@ -30,10 +30,16 @@ export type SectionableThread = {
   lastReplyIntent?: string | null;
 };
 
+/** Is this one message a bare Y or N the system recognised? */
+export function isConfirmationReply(replyIntent: string | null | undefined): boolean {
+  return replyIntent === "confirm" || replyIntent === "cancel";
+}
+
+/** The reply intents that count as confirmations, for SQL filters. */
+export const CONFIRMATION_REPLY_INTENTS = ["confirm", "cancel"] as const;
+
 export function threadSection(thread: SectionableThread): MessageSection {
-  return thread.lastDirection === "inbound" &&
-    (thread.lastReplyIntent === "confirm" ||
-      thread.lastReplyIntent === "cancel")
+  return thread.lastDirection === "inbound" && isConfirmationReply(thread.lastReplyIntent)
     ? "confirmations"
     : "messages";
 }
