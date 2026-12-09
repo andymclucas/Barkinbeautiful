@@ -35,6 +35,7 @@ import { loadStripe } from "@stripe/stripe-js/pure";
 import type { Stripe } from "@stripe/stripe-js";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { cardSaveErrorMessage } from "@shared/cardSaveError";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import {
@@ -102,7 +103,9 @@ function CardForm({ target, onSaved, onCancel }: {
         payment_method: { card },
       });
       if (result.error) {
-        toast.error(result.error.message ?? "That card could not be saved");
+        // A decline here is the bank refusing Stripe's $0 check, not a
+        // charge. Say so (shared/cardSaveError.ts).
+        toast.error(cardSaveErrorMessage(result.error), { duration: 15000 });
         return;
       }
       const setupIntentId = result.setupIntent?.id;
