@@ -30,12 +30,14 @@ import { registerIssueVideoRoutes } from "./issueVideo";
  * byte, and every image is served with nosniff and a sandboxing CSP, so
  * even an oddity already stored cannot run as a page on this origin.
  */
-const UPLOAD_IMAGE_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif", "image/heic", "image/heif"]);
+// No HEIC: this build of sharp cannot decode it, so it could only ever be
+// refused after upload. iPhones in Safari convert to JPEG when a photo is picked.
+const UPLOAD_IMAGE_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"]);
 const RASTER_FORMATS = new Set(["jpeg", "png", "webp", "gif", "heif"]);
 const SERVABLE_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 
 class NotAPhotoError extends Error {
-  constructor() { super("That file is not a photo. Please choose a JPEG, PNG, WebP, GIF or HEIC image."); }
+  constructor() { super("That file is not a photo. Please choose a JPEG, PNG, WebP or GIF image."); }
 }
 
 /** The uploader's declared type, if it is one we take. */
@@ -110,7 +112,9 @@ export async function compressForStorage(buffer: Buffer, contentType: string): P
 // a transparent background that would otherwise get a black/white fill.
 export async function compressLogoForStorage(buffer: Buffer, contentType: string): Promise<{ buffer: Buffer; contentType: string }> {
   await assertRasterImage(buffer);
-  const isPng = contentType.includes("png");
+  // PNG and WebP logos are often transparent; both are kept as PNG so the
+  // background does not turn black.
+  const isPng = contentType.includes("png") || contentType.includes("webp");
   try {
     let maxDimension = 1600;
     for (let attempt = 0; attempt < 4; attempt++) {

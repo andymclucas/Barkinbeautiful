@@ -8,10 +8,10 @@ const SVG_WITH_SCRIPT = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" wid
 const tinyPng = () => sharp({ create: { width: 4, height: 4, channels: 4, background: { r: 0, g: 128, b: 128, alpha: 1 } } }).png().toBuffer();
 
 describe("acceptedImageType", () => {
-  it.each(["image/jpeg", "image/png", "image/webp", "image/gif", "image/heic", "image/png; charset=binary"])("takes %s", (t) => {
+  it.each(["image/jpeg", "image/png", "image/webp", "image/gif", "image/png; charset=binary"])("takes %s", (t) => {
     expect(acceptedImageType(t)).toBe(true);
   });
-  it.each(["image/svg+xml", "text/html", "image/x-icon", "", undefined])("refuses %s", (t) => {
+  it.each(["image/svg+xml", "text/html", "image/x-icon", "image/heic", "", undefined])("refuses %s", (t) => {
     expect(acceptedImageType(t as any)).toBe(false);
   });
 });
