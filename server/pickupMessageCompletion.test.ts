@@ -29,7 +29,7 @@ describe("completed Workflow pickup messaging", () => {
     expect(routerSource).toContain('recipientType: z.enum(["primary", "additional"])');
     expect(routerSource).toContain("eq(clientContacts.clientId, appointment.clientId)");
     expect(routerSource).toContain("eq(clientContacts.tenantId, appointment.tenantId)");
-    expect(routerSource).toContain("requireApprovedStaffAppointmentAccess(db, ctx.user, appointment.id)");
+    expect(routerSource).toContain("requireApprovedStaffAppointmentAccess(db, ctx, appointment.id)");
   });
 
   it("allows a pickup message once the dog is ready, and only through the explicit send route", () => {

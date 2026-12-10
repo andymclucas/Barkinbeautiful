@@ -75,13 +75,13 @@ describe("requireApprovedStaffAppointmentAccess", () => {
       staff: [approvedGroomer],
       appointments: [{ id: 77, tenantId: 2, petId: 3 }],
     });
-    await expect(requireApprovedStaffAppointmentAccess(db, staffUser, 77))
+    await expect(requireApprovedStaffAppointmentAccess(db, { user: staffUser, tenantId: 1 }, 77))
       .rejects.toThrow(/not available to your salon staff profile/);
   });
 
   it("refuses an appointment that does not exist", async () => {
     const db = fakeDb({ staff: [approvedGroomer], appointments: [] });
-    await expect(requireApprovedStaffAppointmentAccess(db, staffUser, 77))
+    await expect(requireApprovedStaffAppointmentAccess(db, { user: staffUser, tenantId: 1 }, 77))
       .rejects.toThrow(/not available to your salon staff profile/);
   });
 
@@ -90,7 +90,7 @@ describe("requireApprovedStaffAppointmentAccess", () => {
       staff: [approvedGroomer],
       appointments: [{ id: 77, tenantId: 1, petId: 3 }],
     });
-    await expect(requireApprovedStaffAppointmentAccess(db, staffUser, 77, 4))
+    await expect(requireApprovedStaffAppointmentAccess(db, { user: staffUser, tenantId: 1 }, 77, 4))
       .rejects.toThrow(/not available to your salon staff profile/);
   });
 
@@ -99,14 +99,28 @@ describe("requireApprovedStaffAppointmentAccess", () => {
       staff: [approvedGroomer],
       appointments: [{ id: 77, tenantId: 1, petId: 3 }],
     });
-    await expect(requireApprovedStaffAppointmentAccess(db, staffUser, 77, 3))
+    await expect(requireApprovedStaffAppointmentAccess(db, { user: staffUser, tenantId: 1 }, 77, 3))
       .resolves.toMatchObject({ tenantId: 1 });
   });
 
-  it("does not query the appointment at all for an administrator", async () => {
-    // Admin short-circuits before the appointment lookup; an empty table here
-    // proves the guard is not silently depending on it.
-    await expect(requireApprovedStaffAppointmentAccess(fakeDb({}), adminUser, 77)).resolves.toBeNull();
+  // Every self-signed-up salon owner is an admin. Before 10/12/2026 an admin
+  // short-circuited here, so the owner of any trial salon could act on
+  // another salon's appointments by id.
+  it("lets an administrator reach an appointment in the salon they are acting in", async () => {
+    const db = fakeDb({ appointments: [{ id: 77, tenantId: 1, petId: 3 }] });
+    await expect(requireApprovedStaffAppointmentAccess(db, { user: adminUser, tenantId: 1 }, 77)).resolves.toBeNull();
+  });
+
+  it("refuses an administrator an appointment in another salon", async () => {
+    const db = fakeDb({ appointments: [{ id: 77, tenantId: 2, petId: 3 }] });
+    await expect(requireApprovedStaffAppointmentAccess(db, { user: adminUser, tenantId: 1 }, 77))
+      .rejects.toThrow(/not in your salon/);
+  });
+
+  it("refuses an administrator with no salon at all", async () => {
+    const db = fakeDb({ appointments: [{ id: 77, tenantId: 1, petId: 3 }] });
+    await expect(requireApprovedStaffAppointmentAccess(db, { user: adminUser, tenantId: null }, 77))
+      .rejects.toThrow(/not linked to a salon/);
   });
 });
 
@@ -128,12 +142,18 @@ describe("requireApprovedFamilyLinkStaff", () => {
 describe("requireApprovedStaffPetAccess", () => {
   it("refuses a dog belonging to another salon", async () => {
     const db = fakeDb({ staff: [approvedGroomer], pets: [{ id: 3, tenantId: 2 }] });
-    await expect(requireApprovedStaffPetAccess(db, staffUser, 3))
+    await expect(requireApprovedStaffPetAccess(db, { user: staffUser, tenantId: 1 }, 3))
       .rejects.toThrow(/not available to your salon staff profile/);
+  });
+
+  it("refuses an administrator a dog in another salon", async () => {
+    const db = fakeDb({ pets: [{ id: 3, tenantId: 2 }] });
+    await expect(requireApprovedStaffPetAccess(db, { user: adminUser, tenantId: 1 }, 3))
+      .rejects.toThrow(/not in your salon/);
   });
 
   it("allows a dog in the staff member's own salon", async () => {
     const db = fakeDb({ staff: [approvedGroomer], pets: [{ id: 3, tenantId: 1 }] });
-    await expect(requireApprovedStaffPetAccess(db, staffUser, 3)).resolves.toMatchObject({ tenantId: 1 });
+    await expect(requireApprovedStaffPetAccess(db, { user: staffUser, tenantId: 1 }, 3)).resolves.toMatchObject({ tenantId: 1 });
   });
 });

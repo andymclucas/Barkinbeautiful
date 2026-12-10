@@ -7,13 +7,30 @@
  * establishes that the caller is signed in - restricted `staff` accounts pass
  * it - so anything reached that way has to ask these before touching a row.
  *
- * An admin gets null back: there is no salon staff profile to scope them to,
- * and they are allowed across tenants. Anyone who is neither admin nor
- * approved staff is rejected.
+ * An admin gets null back: there is no salon staff profile to scope them to.
+ * Admins are NOT allowed across tenants. The appointment and pet guards take
+ * the request context and compare the row's salon with the salon the caller
+ * is acting in, for admins as well as staff. Before 10/12/2026 they returned
+ * early for admins, and every self-signed-up salon owner is an admin, so the
+ * owner of any trial salon could act on Barkin' Beautiful's appointments by
+ * id. Anyone who is neither admin nor approved staff is rejected.
  */
 import { eq } from "drizzle-orm";
 import { appointments, pets, staff } from "../drizzle/schema";
 import { platformAccess, isApprovedStaffProfile, canCreateFamilyLinks } from "@shared/staffAccessRules";
+
+type Caller = { id: number; role: string };
+/** The request context, or enough of it: who is calling and which salon they are acting in. */
+export type CallerContext = { user: Caller; tenantId?: number | null };
+
+/**
+ * The salon an administrator is acting in. An admin with none is refused,
+ * not waved through: with no salon there is nothing to scope the row to.
+ */
+function adminTenant(caller: CallerContext): number {
+  if (typeof caller.tenantId !== "number") throw new Error("Your account is not linked to a salon");
+  return caller.tenantId;
+}
 
 export async function requireApprovedStaffTenant(db: any, user: { id: number; role: string }) {
   const access = platformAccess(user.role);
@@ -36,22 +53,23 @@ export async function requireApprovedFamilyLinkStaff(db: any, user: { id: number
   return portalStaff;
 }
 
-export async function requireApprovedStaffAppointmentAccess(db: any, user: { id: number; role: string }, appointmentId: number, expectedPetId?: number) {
-  const portalStaff = await requireApprovedStaffTenant(db, user);
-  if (!portalStaff) return null;
-  const [appointment] = await db.select().from(appointments).where(eq(appointments.id, appointmentId)).limit(1);
-  if (!appointment || appointment.tenantId !== portalStaff.tenantId || (expectedPetId !== undefined && appointment.petId !== expectedPetId)) {
-    throw new Error("This appointment is not available to your salon staff profile");
+export async function requireApprovedStaffAppointmentAccess(db: any, caller: CallerContext, appointmentId: number, expectedPetId?: number) {
+  const portalStaff = await requireApprovedStaffTenant(db, caller.user);
+  const tenantId = portalStaff ? portalStaff.tenantId : adminTenant(caller);
+  const [appointment] = await db.select({ id: appointments.id, tenantId: appointments.tenantId, petId: appointments.petId })
+    .from(appointments).where(eq(appointments.id, appointmentId)).limit(1);
+  if (!appointment || appointment.tenantId !== tenantId || (expectedPetId !== undefined && appointment.petId !== expectedPetId)) {
+    throw new Error(portalStaff ? "This appointment is not available to your salon staff profile" : "This appointment is not in your salon");
   }
   return portalStaff;
 }
 
-export async function requireApprovedStaffPetAccess(db: any, user: { id: number; role: string }, petId: number) {
-  const portalStaff = await requireApprovedStaffTenant(db, user);
-  if (!portalStaff) return null;
+export async function requireApprovedStaffPetAccess(db: any, caller: CallerContext, petId: number) {
+  const portalStaff = await requireApprovedStaffTenant(db, caller.user);
+  const tenantId = portalStaff ? portalStaff.tenantId : adminTenant(caller);
   const [pet] = await db.select({ id: pets.id, tenantId: pets.tenantId }).from(pets).where(eq(pets.id, petId)).limit(1);
-  if (!pet || pet.tenantId !== portalStaff.tenantId) {
-    throw new Error("This pet is not available to your salon staff profile");
+  if (!pet || pet.tenantId !== tenantId) {
+    throw new Error(portalStaff ? "This pet is not available to your salon staff profile" : "This pet is not in your salon");
   }
   return portalStaff;
 }

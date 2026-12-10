@@ -583,7 +583,7 @@ const calendarRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
       return sendBookingDetailsByStaff(db, { appointmentId: input.appointmentId, tenantId: tenantOf(ctx), again: input.again });
     }),
 
@@ -622,7 +622,7 @@ const calendarRouter = router({
 
       // Same gate every other operational write on an appointment uses.
       // Without it any authenticated user could discount any appointment.
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
 
       // A dollar figure goes through the general validator; a percentage
       // keeps the 5/10/15/20 ladder it has always had, so the staff
@@ -786,7 +786,7 @@ const calendarRouter = router({
     .query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
       const tenantId = tenantOf(ctx, input);
 
       const [source] = await db
@@ -952,7 +952,7 @@ const calendarRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
       const tenantId = tenantOf(ctx, input);
 
       const [source] = await db
@@ -2787,7 +2787,7 @@ const calendarRouter = router({
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
       const tenantId = tenantOf(ctx, input);
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
 
       const [source] = await db.select().from(appointments)
         .where(and(eq(appointments.id, input.appointmentId), eq(appointments.tenantId, tenantId)))
@@ -3074,7 +3074,7 @@ const calendarRouter = router({
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
       const tenantId = tenantOf(ctx, input);
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
 
       const [source] = await db.select().from(appointments)
         .where(and(eq(appointments.id, input.appointmentId), eq(appointments.tenantId, tenantId)))
@@ -3512,7 +3512,7 @@ const calendarRouter = router({
         })
         .from(appointments).where(eq(appointments.id, input.appointmentId)).limit(1);
       if (!anchorRow) throw new Error("Appointment not found");
-      const portalStaff = await requireApprovedStaffAppointmentAccess(db, ctx.user, anchorRow.id);
+      const portalStaff = await requireApprovedStaffAppointmentAccess(db, ctx, anchorRow.id);
 
       const rows = await db
         .select({
@@ -3543,7 +3543,7 @@ const calendarRouter = router({
        */
       const ids: number[] = [];
       for (const row of plan.cancel) {
-        await requireApprovedStaffAppointmentAccess(db, ctx.user, row.id);
+        await requireApprovedStaffAppointmentAccess(db, ctx, row.id);
         ids.push(row.id);
       }
 
@@ -3620,7 +3620,7 @@ const calendarRouter = router({
 
       let staffId: number | undefined;
       for (const id of plan.cancel) {
-        const portalStaff = await requireApprovedStaffAppointmentAccess(db, ctx.user, id);
+        const portalStaff = await requireApprovedStaffAppointmentAccess(db, ctx, id);
         staffId = portalStaff?.id ?? staffId;
       }
 
@@ -3662,7 +3662,7 @@ const calendarRouter = router({
 
       const [source] = await db.select().from(appointments).where(eq(appointments.id, input.appointmentId)).limit(1);
       if (!source) throw new Error("Appointment not found");
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, source.id);
+      await requireApprovedStaffAppointmentAccess(db, ctx, source.id);
       if (source.status === "cancelled" || source.status === "no_show") {
         throw new Error("A cancelled or no-show booking cannot be expanded with additional pets");
       }
@@ -3758,7 +3758,7 @@ const calendarRouter = router({
       if (!db) throw new Error("DB unavailable");
       const [appt] = await db.select().from(appointments).where(eq(appointments.id, input.appointmentId)).limit(1);
       if (!appt) throw new Error("Appointment not found");
-      const portalStaff = await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      const portalStaff = await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
       const isTerminal = input.newState === "cancelled" || input.newState === "no_show";
       const nextStatus: "confirmed" | "pending" | "cancelled" | "no_show" = isTerminal
         ? (input.newState as "cancelled" | "no_show")
@@ -4074,7 +4074,7 @@ const calendarRouter = router({
       { const lengthProblem = bookingLengthProblem(input.scheduledStart, input.scheduledEnd); if (lengthProblem) throw new TRPCError({ code: "BAD_REQUEST", message: lengthProblem }); }
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
       /*
        * The companions, found BEFORE anything moves: same booking, at
        * the same time as this dog, and still to come. A dog already at
@@ -4098,7 +4098,7 @@ const calendarRouter = router({
               ne(appointments.id, input.appointmentId),
             ));
           for (const row of rows) {
-            await requireApprovedStaffAppointmentAccess(db, ctx.user, row.id);
+            await requireApprovedStaffAppointmentAccess(db, ctx, row.id);
             companions.push(row);
           }
         }
@@ -4163,7 +4163,7 @@ const calendarRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
       const updates: Record<string, unknown> = { updatedAt: new Date() };
       if (input.serviceType !== undefined) updates.serviceType = input.serviceType;
       if (input.notes !== undefined) updates.notes = input.notes;
@@ -4261,7 +4261,7 @@ const calendarRouter = router({
         .where(eq(appointments.id, input.appointmentId))
         .limit(1);
       if (!target) throw new Error("Appointment not found");
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, target.id);
+      await requireApprovedStaffAppointmentAccess(db, ctx, target.id);
 
       const sessionRows = target.sessionId
         ? await db
@@ -4949,7 +4949,7 @@ const workflowRouter = router({
       let repeatedStage: typeof sentFields.workflowState;
       const [currentAppointment] = await db.select().from(appointments).where(eq(appointments.id, appointmentId)).limit(1);
       if (!currentAppointment) throw new Error("Appointment not found");
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, appointmentId);
       if (fields.workflowState !== undefined) {
         const verdict = judgeStagePress({
           expectedFromState,
@@ -5195,7 +5195,7 @@ const workflowRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
       const [appointment] = await db.select({
         id: appointments.id, scheduledStart: appointments.scheduledStart,
       }).from(appointments).where(eq(appointments.id, input.appointmentId)).limit(1);
@@ -5230,7 +5230,7 @@ const workflowRouter = router({
       }).from(appointments).leftJoin(pets, eq(appointments.petId, pets.id))
         .where(eq(appointments.id, input.appointmentId)).limit(1);
       if (!appointment) throw new Error("Appointment not found");
-      const portalStaff = await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      const portalStaff = await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
       if (!canChangeBathOrder(portalStaff?.role)) throw new TRPCError({ code: "FORBIDDEN", message: BATH_ORDER_LOCKED_MESSAGE });
       if (!isBathPriorityMutable(appointment.workflowState) || appointment.status === "cancelled" || appointment.status === "no_show") {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Bath priority cannot be changed after a terminal workflow outcome." });
@@ -5323,7 +5323,7 @@ const workflowRouter = router({
         bathGroupId: appointments.bathGroupId,
       }).from(appointments).where(eq(appointments.id, input.appointmentId)).limit(1);
       if (!anchor) throw new Error("Appointment not found");
-      const portalStaff = await requireApprovedStaffAppointmentAccess(db, ctx.user, anchor.id);
+      const portalStaff = await requireApprovedStaffAppointmentAccess(db, ctx, anchor.id);
       if (!canChangeBathOrder(portalStaff?.role)) throw new TRPCError({ code: "FORBIDDEN", message: BATH_ORDER_LOCKED_MESSAGE });
       if (!isBathPriorityMutable(anchor.workflowState) || anchor.status === "cancelled" || anchor.status === "no_show") {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Bath groups cannot be changed after a terminal workflow outcome." });
@@ -5395,7 +5395,7 @@ const workflowRouter = router({
       const firstAppointmentId = input.orderedQueueRepresentativeIds[0]!;
       const [firstAppointment] = await db.select({ id: appointments.id, tenantId: appointments.tenantId }).from(appointments).where(eq(appointments.id, firstAppointmentId)).limit(1);
       if (!firstAppointment) throw new Error("Appointment not found");
-      const portalStaff = await requireApprovedStaffAppointmentAccess(db, ctx.user, firstAppointmentId);
+      const portalStaff = await requireApprovedStaffAppointmentAccess(db, ctx, firstAppointmentId);
       if (!canChangeBathOrder(portalStaff?.role)) throw new TRPCError({ code: "FORBIDDEN", message: BATH_ORDER_LOCKED_MESSAGE });
       const [year, month, day] = input.date.split("-").map(Number);
       const dayStart = new Date(Date.UTC(year!, month! - 1, day! - 1, 14, 0, 0, 0));
@@ -6671,10 +6671,13 @@ const clientsRouter = router({
 
   getById: protectedProcedure
     .input(z.object({ id: z.number() }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) return null;
-      const [client] = await db.select(CLIENT_PUBLIC_COLUMNS).from(clients).where(eq(clients.id, input.id)).limit(1);
+      // Scoped to the caller's salon: any salon owner is an admin, and an
+      // id-only lookup let one read another salon's client book.
+      const [client] = await db.select(CLIENT_PUBLIC_COLUMNS).from(clients)
+        .where(and(eq(clients.id, input.id), eq(clients.tenantId, requireCallerTenant(ctx)))).limit(1);
       if (!client) return null;
       const clientPets = await db.select().from(pets).where(eq(pets.clientId, input.id));
       const clientMemberships = await db.select().from(memberships).where(eq(memberships.clientId, input.id));
@@ -7076,13 +7079,13 @@ const clientsRouter = router({
       caption: z.string().max(500).optional(),
       appointmentId: z.number().optional(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("Database unavailable");
       const [pet] = await db
         .select({ id: pets.id, tenantId: pets.tenantId })
         .from(pets)
-        .where(eq(pets.id, input.petId))
+        .where(and(eq(pets.id, input.petId), eq(pets.tenantId, requireCallerTenant(ctx))))
         .limit(1);
       if (!pet) throw new Error("Pet not found");
       const [created] = await db.insert(petPhotos).values({
@@ -7169,7 +7172,7 @@ const clientsRouter = router({
       const [client] = await db
         .select(CLIENT_PUBLIC_COLUMNS)
         .from(clients)
-        .where(eq(clients.id, input.clientId))
+        .where(and(eq(clients.id, input.clientId), eq(clients.tenantId, requireCallerTenant(ctx))))
         .limit(1);
       if (!client) return null;
       // Pets
@@ -9181,7 +9184,8 @@ const staffRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
-      const [invitation] = await db.select().from(staffInvitations).where(eq(staffInvitations.id, input.invitationId)).limit(1);
+      const [invitation] = await db.select().from(staffInvitations)
+        .where(and(eq(staffInvitations.id, input.invitationId), eq(staffInvitations.tenantId, requireCallerTenant(ctx)))).limit(1);
       if (!invitation || invitation.status !== "accepted" || !invitation.userId) throw new Error("This staff account is not ready for approval");
       const approvedAt = new Date();
       await db.update(staffInvitations).set({ status: "approved", approvedAt, approvedByUserId: ctx.user.id }).where(eq(staffInvitations.id, invitation.id));
@@ -9446,10 +9450,11 @@ const staffRouter = router({
 
   clockOut: protectedProcedure
     .input(z.object({ timesheetId: z.number(), breakMinutes: z.number().default(0) }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
-      const [ts] = await db.select().from(timesheets).where(eq(timesheets.id, input.timesheetId)).limit(1);
+      const [ts] = await db.select().from(timesheets)
+        .where(and(eq(timesheets.id, input.timesheetId), eq(timesheets.tenantId, requireCallerTenant(ctx)))).limit(1);
       if (!ts) throw new Error("Timesheet not found");
       const clockOut = new Date();
       const totalMinutes = Math.round((clockOut.getTime() - ts.clockIn.getTime()) / 60000) - input.breakMinutes;
@@ -12535,7 +12540,7 @@ const groomStyleNotesRouter = router({
     .query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) return [];
-      await requireApprovedStaffPetAccess(db, ctx.user, input.petId);
+      await requireApprovedStaffPetAccess(db, ctx, input.petId);
       return db
         .select({
           id: groomStyleNotes.id,
@@ -12589,9 +12594,9 @@ const groomStyleNotesRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
-      const portalStaff = await requireApprovedStaffPetAccess(db, ctx.user, input.petId);
+      const portalStaff = await requireApprovedStaffPetAccess(db, ctx, input.petId);
       if (portalStaff && portalStaff.tenantId !== tenantOf(ctx, input)) throw new Error("This salon is not available to your staff profile");
-      if (input.appointmentId) await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId, input.petId);
+      if (input.appointmentId) await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId, input.petId);
       await db.insert(groomStyleNotes).values({
         tenantId: tenantOf(ctx, input),
         petId: input.petId,
@@ -12623,7 +12628,7 @@ const groomStyleNotesRouter = router({
       if (!db) throw new Error("DB unavailable");
       const [note] = await db.select({ petId: groomStyleNotes.petId }).from(groomStyleNotes).where(eq(groomStyleNotes.id, input.id)).limit(1);
       if (!note) throw new Error("Grooming note not found");
-      await requireApprovedStaffPetAccess(db, ctx.user, note.petId);
+      await requireApprovedStaffPetAccess(db, ctx, note.petId);
       await db.delete(groomStyleNotes).where(eq(groomStyleNotes.id, input.id));
       return { success: true };
     }),
@@ -12633,7 +12638,7 @@ const groomStyleNotesRouter = router({
     .query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) return null;
-      await requireApprovedStaffPetAccess(db, ctx.user, input.petId);
+      await requireApprovedStaffPetAccess(db, ctx, input.petId);
       const [last] = await db
         .select()
         .from(groomStyleNotes)
@@ -12648,7 +12653,7 @@ const groomStyleNotesRouter = router({
     .query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) return null;
-      await requireApprovedStaffPetAccess(db, ctx.user, input.petId);
+      await requireApprovedStaffPetAccess(db, ctx, input.petId);
       const [lastCompleted] = await db
         .select({
           id: groomStyleNotes.id,
@@ -12738,10 +12743,11 @@ const groomStylePresetsRouter = router({
 
   delete: protectedProcedure
     .input(z.object({ id: z.number() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
-      await db.delete(groomStylePresets).where(eq(groomStylePresets.id, input.id));
+      await db.delete(groomStylePresets)
+        .where(and(eq(groomStylePresets.id, input.id), eq(groomStylePresets.tenantId, requireCallerTenant(ctx))));
       return { success: true };
     }),
 });
@@ -12753,7 +12759,7 @@ const groomingReportsRouter = router({
     .query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) return null;
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
       const [report] = await db
         .select()
         .from(groomingReports)
@@ -12792,7 +12798,7 @@ const groomingReportsRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
-      const portalStaff = await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId, input.petId);
+      const portalStaff = await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId, input.petId);
       let extraPhotos: string | null | undefined;
       if (input.extraPhotos) {
         const checked = validateExtraPhotos(input.extraPhotos);
@@ -12845,7 +12851,7 @@ const groomingReportsRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
-      const portalStaff = await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId, input.petId);
+      const portalStaff = await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId, input.petId);
       /*
        * The staff check above returns null for an admin and checks
        * nothing, and the report was filed under tenant 1 whoever made it.
@@ -12891,7 +12897,7 @@ const groomingReportsRouter = router({
         .from(appointments)
         .where(eq(appointments.sessionId, input.sessionId));
       if (sessionAppts.length === 0) return [];
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, sessionAppts[0].id);
+      await requireApprovedStaffAppointmentAccess(db, ctx, sessionAppts[0].id);
       const apptIds = sessionAppts.map(a => a.id);
       const reports = await db
         .select()
@@ -12912,7 +12918,7 @@ const groomingReportsRouter = router({
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
       if (ctx.user.role !== "admin") throw new Error("Only administrators can email grooming cards to clients");
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
       const [appointmentRecipient] = await db
         .select({
           email: clients.email,
@@ -13009,7 +13015,7 @@ const groomingReportsRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
       const [report] = await db
         .select({ id: groomingReports.id, tenantId: groomingReports.tenantId })
         .from(groomingReports)
@@ -14644,13 +14650,13 @@ const emailCampaignsRouter = router({
 
   get: protectedProcedure
     .input(z.object({ id: z.number() }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) return null;
       const [c] = await db
         .select()
         .from(emailCampaigns)
-        .where(eq(emailCampaigns.id, input.id))
+        .where(and(eq(emailCampaigns.id, input.id), eq(emailCampaigns.tenantId, requireCallerTenant(ctx))))
         .limit(1);
       return c ?? null;
     }),
@@ -14691,7 +14697,7 @@ const emailCampaignsRouter = router({
       bodyText: z.string().optional(),
       audienceFilter: z.string().optional(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
       const { id, ...fields } = input;
@@ -14702,16 +14708,19 @@ const emailCampaignsRouter = router({
       if (fields.bodyHtml !== undefined) updateData.bodyHtml = fields.bodyHtml;
       if (fields.bodyText !== undefined) updateData.bodyText = fields.bodyText;
       if (fields.audienceFilter !== undefined) updateData.audienceFilter = fields.audienceFilter;
-      await db.update(emailCampaigns).set(updateData).where(eq(emailCampaigns.id, id));
+      await db.update(emailCampaigns).set(updateData).where(and(eq(emailCampaigns.id, id), eq(emailCampaigns.tenantId, requireCallerTenant(ctx))));
       return { success: true };
     }),
 
   delete: protectedProcedure
     .input(z.object({ id: z.number() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
-      // Only allow deleting drafts or cancelled campaigns
+      // Only this salon's campaign: an id-only delete reached any salon's.
+      const [own] = await db.select({ id: emailCampaigns.id }).from(emailCampaigns)
+        .where(and(eq(emailCampaigns.id, input.id), eq(emailCampaigns.tenantId, requireCallerTenant(ctx)))).limit(1);
+      if (!own) throw new TRPCError({ code: "NOT_FOUND", message: "Campaign not found" });
       await db.delete(emailCampaignSends).where(eq(emailCampaignSends.campaignId, input.id));
       await db.delete(emailCampaigns).where(eq(emailCampaigns.id, input.id));
       return { success: true };
@@ -14797,13 +14806,13 @@ const emailCampaignsRouter = router({
       id: z.number(),
       scheduledAt: z.string(), // ISO date string
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
       await db.update(emailCampaigns).set({
         status: "scheduled",
         scheduledAt: new Date(input.scheduledAt),
-      }).where(eq(emailCampaigns.id, input.id));
+      }).where(and(eq(emailCampaigns.id, input.id), eq(emailCampaigns.tenantId, requireCallerTenant(ctx))));
       return { success: true };
     }),
 
@@ -14819,7 +14828,7 @@ const emailCampaignsRouter = router({
       const [campaign] = await db
         .select()
         .from(emailCampaigns)
-        .where(eq(emailCampaigns.id, input.campaignId))
+        .where(and(eq(emailCampaigns.id, input.campaignId), eq(emailCampaigns.tenantId, requireCallerTenant(ctx))))
         .limit(1);
       if (!campaign) throw new Error("Campaign not found");
       if (campaign.status === "sent") throw new Error("Campaign already sent");
@@ -15088,7 +15097,7 @@ const smsRouter = router({
         .where(eq(appointments.id, input.appointmentId))
         .limit(1);
       if (!appointment) throw new Error("Appointment not found");
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, appointment.id);
+      await requireApprovedStaffAppointmentAccess(db, ctx, appointment.id);
       if (!canSendPickupMessage(appointment.workflowState)) throw new Error(PICKUP_MESSAGE_TOO_EARLY);
       const [client] = await db.select({ firstName: clients.firstName, lastName: clients.lastName, phone: clients.phone })
         .from(clients)
@@ -15140,7 +15149,7 @@ const smsRouter = router({
         .where(eq(appointments.id, input.appointmentId))
         .limit(1);
       if (!appointment) throw new Error("Appointment not found");
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, appointment.id);
+      await requireApprovedStaffAppointmentAccess(db, ctx, appointment.id);
       if (!canSendPickupMessage(appointment.workflowState)) throw new Error(PICKUP_MESSAGE_TOO_EARLY);
       const [client] = await db.select({ firstName: clients.firstName, lastName: clients.lastName, phone: clients.phone })
         .from(clients)
@@ -16581,14 +16590,14 @@ const portalChatRouter = router({
 
   getThread: operationalProcedure
     .input(z.object({ threadId: z.number().int().positive() }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const [thread] = await db.select({
         id: portalThreads.id, clientId: portalThreads.clientId, status: portalThreads.status,
         firstName: clients.firstName, lastName: clients.lastName,
       }).from(portalThreads).innerJoin(clients, eq(portalThreads.clientId, clients.id))
-        .where(eq(portalThreads.id, input.threadId)).limit(1);
+        .where(and(eq(portalThreads.id, input.threadId), eq(portalThreads.tenantId, requireCallerTenant(ctx)))).limit(1);
       if (!thread) throw new TRPCError({ code: "NOT_FOUND", message: "Thread not found" });
       const messages = await db.select({
         id: portalMessages.id, sender: portalMessages.sender, body: portalMessages.body,
@@ -16603,7 +16612,8 @@ const portalChatRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      const [thread] = await db.select().from(portalThreads).where(eq(portalThreads.id, input.threadId)).limit(1);
+      const [thread] = await db.select().from(portalThreads)
+        .where(and(eq(portalThreads.id, input.threadId), eq(portalThreads.tenantId, requireCallerTenant(ctx)))).limit(1);
       if (!thread) throw new TRPCError({ code: "NOT_FOUND", message: "Thread not found" });
       const [me] = await db.select({ id: staff.id }).from(staff)
         .where(eq(staff.userId, (ctx as any).user?.id ?? 0)).limit(1);
@@ -16625,7 +16635,7 @@ const portalChatRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       await db.update(portalThreads)
         .set({ staffLastReadAt: new Date(), staffLastReadByUserId: ctx.user?.id ?? null })
-        .where(eq(portalThreads.id, input.threadId));
+        .where(and(eq(portalThreads.id, input.threadId), eq(portalThreads.tenantId, requireCallerTenant(ctx))));
       return { success: true };
     }),
 
@@ -16707,15 +16717,17 @@ const portalChatRouter = router({
 const familyRouter = router({
   getFamily: protectedProcedure
     .input(z.object({ petId: z.number() }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) return [];
-      const [pet] = await db.select({ familyGroupId: pets.familyGroupId }).from(pets).where(eq(pets.id, input.petId)).limit(1);
+      const tenantId = requireCallerTenant(ctx);
+      const [pet] = await db.select({ familyGroupId: pets.familyGroupId }).from(pets)
+        .where(and(eq(pets.id, input.petId), eq(pets.tenantId, tenantId))).limit(1);
       if (!pet?.familyGroupId) return [];
       return db.select({
         id: pets.id, name: pets.name, breed: pets.breed,
         clientId: pets.clientId, alertLevel: pets.alertLevel,
-      }).from(pets).where(eq(pets.familyGroupId, pet.familyGroupId));
+      }).from(pets).where(and(eq(pets.familyGroupId, pet.familyGroupId), eq(pets.tenantId, tenantId)));
     }),
 
   linkPets: operationalProcedure
@@ -16730,7 +16742,8 @@ const familyRouter = router({
         .from(pets).where(inArray(pets.id, uniquePetIds));
       if (existingPets.length !== uniquePetIds.length) throw new Error("One or more selected dogs are unavailable");
       const tenantIds = Array.from(new Set(existingPets.map(pet => pet.tenantId)));
-      if (tenantIds.length !== 1 || (portalStaff && tenantIds[0] !== portalStaff.tenantId)) {
+      const callerTenantId = portalStaff ? portalStaff.tenantId : requireCallerTenant(ctx);
+      if (tenantIds.length !== 1 || tenantIds[0] !== callerTenantId) {
         throw new Error("Family links are limited to dogs in your salon");
       }
       const tenantId = tenantIds[0]!;
@@ -16775,7 +16788,7 @@ const familyRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error('DB unavailable');
-      await requireApprovedStaffPetAccess(db, ctx.user, input.petId);
+      await requireApprovedStaffPetAccess(db, ctx, input.petId);
       const [leaving] = await db.select({ familyGroupId: pets.familyGroupId, tenantId: pets.tenantId }).from(pets).where(eq(pets.id, input.petId)).limit(1);
       await db.update(pets).set({ familyGroupId: null }).where(eq(pets.id, input.petId));
       // A family of one is not a family (ticket 0146).

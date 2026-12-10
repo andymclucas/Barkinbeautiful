@@ -174,7 +174,7 @@ export const groomQuotesRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const tenantId = tenantOf(ctx, input);
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
 
       const rows = await db.select().from(groomQuotes)
         .where(and(
@@ -230,7 +230,7 @@ export const groomQuotesRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const tenantId = tenantOf(ctx, input);
-      const portalStaff = await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      const portalStaff = await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
       const appt = await requireQuotableAppointment(db, tenantId, input.appointmentId);
 
       const validation = validateQuoteLines(input.lines);
@@ -279,7 +279,7 @@ export const groomQuotesRouter = router({
       await assertTenant(db, ctx, tenantId);
 
       const quote = await loadQuoteForStaff(db, tenantId, input.quoteId);
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, quote.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, quote.appointmentId);
       // Re-checked here, not just at raise: a draft sitting from 10am must
       // not be textable at 4pm when the dog is long gone.
       await requireQuotableAppointment(db, tenantId, quote.appointmentId);
@@ -416,7 +416,7 @@ export const groomQuotesRouter = router({
       await assertTenant(db, ctx, tenantId);
 
       const quote = await loadQuoteForStaff(db, tenantId, input.quoteId);
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, quote.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, quote.appointmentId);
       const status = await settleExpiry(db, quote);
       if (!canTransitionQuote(status as QuoteStatus, "withdrawn")) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "This quote can no longer be withdrawn" });
@@ -468,7 +468,7 @@ export const groomQuotesRouter = router({
       await assertTenant(db, ctx, tenantId);
 
       const quote = await loadQuoteForStaff(db, tenantId, input.quoteId);
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, quote.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, quote.appointmentId);
       // An answer recorded after the invoice exists bills nothing at all,
       // so the dog has to still be here.
       await requireQuotableAppointment(db, tenantId, quote.appointmentId);
