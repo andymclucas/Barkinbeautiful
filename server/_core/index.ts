@@ -10,7 +10,7 @@ import { createServer } from "http";
 import net from "net";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerStorageProxy } from "./storageProxy";
-import { registerUploadRoutes } from "../uploadRoutes";
+import { registerUploadRoutes, imageServeHeaders } from "../uploadRoutes";
 import { getAppBaseUrl, logAppUrlConfiguration } from "../appUrl";
 import { startPushFanout } from "../pushFanout";
 import { tenantIdForWebhook } from "../tenantByNumber";
@@ -234,6 +234,8 @@ async function startServer() {
   // Configure body parser with larger size limit for file uploads
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
+  // Before any route that serves an image: nosniff and a sandboxing CSP.
+  app.use(imageServeHeaders);
   registerStorageProxy(app);
   // Raw body parser for image uploads (must come before tRPC)
   app.use("/api/upload", express.raw({ type: "image/*", limit: "20mb" }));
