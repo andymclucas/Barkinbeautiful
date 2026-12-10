@@ -34,6 +34,7 @@ import { isPrepaidMembership } from "@shared/prepaidMembership";
 import { combinablePaymentStates, FAMILY_BILLING_TEST_ONLY, householdPaymentToJoin, planFamilyBilling, planPaymentMerge } from "@shared/familyBilling";
 import { hasScheduledRestart, resolvePauseResumesAt, validatePausePlan, type PausePlan } from "@shared/membershipPause";
 import { buildCardLinkEmail } from "@shared/cardLinkEmail";
+import { subscriptionsToMoveOntoCard } from "@shared/subscriptionCard";
 
 /** Find or create the Stripe customer that represents this client. */
 export async function ensureStripeCustomer(clientId: number): Promise<string> {
@@ -262,6 +263,7 @@ export async function attachPaymentMethodToClient(clientId: number, paymentMetho
     await stripe.customers.update(customerId, {
       invoice_settings: { default_payment_method: paymentMethodId },
     });
+    await moveSubscriptionsOntoCard(stripe, customerId, paymentMethodId);
   }
   const card = method.card;
   // A wallet or Link payment method has no `card` block, so brand and last4
@@ -281,6 +283,56 @@ export async function attachPaymentMethodToClient(clientId: number, paymentMetho
     })
     .where(eq(clients.id, clientId));
   return { brand, last4: card?.last4 ?? null };
+}
+
+/**
+ * Put every subscription this customer still pays onto the card just saved
+ * (ticket 0161, shared/subscriptionCard.ts). A subscription keeps its own
+ * card and Stripe charges that first, so without this a replaced card went
+ * on being charged after it was cancelled.
+ *
+ * Never throws: the card is saved whatever happens here, and a subscription
+ * Stripe will not update is logged rather than losing the client their card.
+ * Charges nothing; the next payment, or a Retry, uses the new card.
+ */
+async function moveSubscriptionsOntoCard(stripe: Stripe, customerId: string, paymentMethodId: string): Promise<void> {
+  let subscriptions: Stripe.Subscription[];
+  try {
+    subscriptions = (await stripe.subscriptions.list({ customer: customerId, status: "all", limit: 100 })).data;
+  } catch (err) {
+    console.error("[stripeCards] could not list subscriptions to move onto the new card", customerId, err);
+    return;
+  }
+  /*
+   * Only subscriptions Groomigo bills a membership on. Anything else on the
+   * same Stripe customer may be on another card on purpose, and is not ours
+   * to move (domain review, 0161).
+   */
+  const ids = subscriptions.map((sub) => sub.id);
+  if (ids.length === 0) return;
+  const db = await getDb();
+  if (!db) return;
+  const ours = new Set(
+    (await db.select({ id: memberships.stripeSubscriptionId }).from(memberships).where(inArray(memberships.stripeSubscriptionId, ids)))
+      .map((row) => row.id),
+  );
+  const toMove = subscriptionsToMoveOntoCard(
+    subscriptions.filter((sub) => ours.has(sub.id)).map((sub) => ({
+      id: sub.id,
+      status: sub.status,
+      defaultPaymentMethodId: typeof sub.default_payment_method === "string"
+        ? sub.default_payment_method
+        : (sub.default_payment_method?.id ?? null),
+    })),
+    paymentMethodId,
+  );
+  for (const id of toMove) {
+    try {
+      await stripe.subscriptions.update(id, { default_payment_method: paymentMethodId });
+    } catch (err) {
+      console.error("[stripeCards] could not move subscription onto the new card", id, err);
+    }
+  }
 }
 
 /** Forget the card. The client is asked for a new one before the next bill. */
@@ -1406,7 +1458,16 @@ export async function payOpenInvoice(
   stripeInvoiceId: string,
   /** The salon the invoice belongs to: it lives on that salon's account. */
   tenantId: number,
-  options: { staffPressed?: boolean; scheduled?: boolean } = {},
+  options: {
+    staffPressed?: boolean;
+    scheduled?: boolean;
+    /**
+     * The client's saved card. Given, the invoice is paid with it rather
+     * than with whatever card the subscription was started on, which is
+     * what kept charging a cancelled card in ticket 0161.
+     */
+    paymentMethodId?: string | null;
+  } = {},
 ): Promise<OffSessionChargeResult> {
   const stripe = await requireClientStripe(tenantId);
   if (options.scheduled && !options.staffPressed) {
@@ -1441,7 +1502,13 @@ export async function payOpenInvoice(
     }
   }
   try {
-    const invoice = await stripe.invoices.pay(stripeInvoiceId, { off_session: true });
+    const payWith = options.paymentMethodId
+      ? await cardIfSameCustomer(stripe, stripeInvoiceId, options.paymentMethodId)
+      : null;
+    const invoice = await stripe.invoices.pay(stripeInvoiceId, {
+      off_session: true,
+      ...(payWith ? { payment_method: payWith } : {}),
+    });
     const paymentIntent = (invoice as unknown as { payment_intent?: string | Stripe.PaymentIntent }).payment_intent;
     return {
       ok: invoice.status === "paid",
@@ -1463,6 +1530,27 @@ export async function payOpenInvoice(
       declineCode: error?.decline_code ?? error?.code ?? null,
       message: error?.message ?? String(err),
     };
+  }
+}
+
+/**
+ * The card to pay an invoice with, only if it belongs to the invoice's own
+ * customer. A family payment's invoice can sit on another member's
+ * customer, and Stripe refuses a card that is not attached to it; then the
+ * subscription's card is used, as before. Any lookup failure does the same.
+ */
+async function cardIfSameCustomer(stripe: Stripe, stripeInvoiceId: string, paymentMethodId: string): Promise<string | null> {
+  try {
+    const [invoice, method] = await Promise.all([
+      stripe.invoices.retrieve(stripeInvoiceId),
+      stripe.paymentMethods.retrieve(paymentMethodId),
+    ]);
+    const invoiceCustomer = typeof invoice.customer === "string" ? invoice.customer : invoice.customer?.id;
+    const cardCustomer = typeof method.customer === "string" ? method.customer : method.customer?.id;
+    return invoiceCustomer && invoiceCustomer === cardCustomer ? paymentMethodId : null;
+  } catch (err) {
+    console.error("[stripeCards] could not check the saved card against the invoice; paying with the subscription's card", stripeInvoiceId, err);
+    return null;
   }
 }
 

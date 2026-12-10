@@ -144,7 +144,7 @@ async function attemptMembershipCharge(
         .limit(1);
 
   if (lastFailure?.stripeInvoiceId) {
-    const result = await payOpenInvoice(lastFailure.stripeInvoiceId, membership.tenantId ?? 1, { scheduled: true });
+    const result = await payOpenInvoice(lastFailure.stripeInvoiceId, membership.tenantId ?? 1, { scheduled: true, paymentMethodId: client?.stripeDefaultPaymentMethodId });
     return { ok: result.ok, skipped: false, reason: result.message, declineCode: result.declineCode, viaInvoice: true, invoiceId: lastFailure.stripeInvoiceId };
   }
   if (isFamilyPayment) {
