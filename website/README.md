@@ -57,7 +57,7 @@ a Disallow line there would publish the addresses.
   `shared/planEntitlements.ts` and `shared/smsMetering.ts` by hand. Prices
   ($99 / $179 / $299 AUD a month plus GST) are Andy's, from his subscription
   concept of 21/11/2026; what a salon is charged lives in Stripe, so keep the
-  two the same. The client portal is listed under Complete at his request; the
+  two the same. The client portal is listed under Salon Enterprise at his request; the
   app does not yet tie it to a plan.
 - One-off setup fees, $500 / $750 / $990 plus GST by plan, waived for founding
   salons: agreed in the team chat on 21/11/2026 and added at Andy's request on

@@ -8,7 +8,7 @@
  * Pure rules for that screen: who may open it, what each salon's state
  * reads as, and which changes are allowed.
  */
-import { trialDaysLeft, trialHasEnded } from "./planEntitlements";
+import { planLabel, trialDaysLeft, trialHasEnded } from "./planEntitlements";
 import { isAustralianMobile, isValidAbn } from "./salonOnboarding";
 
 /**
@@ -73,9 +73,9 @@ export function describeSalonAccess(row: SalonSubscriptionRow, billingOpen: bool
     const days = trialDaysLeft(tenant, now) ?? 0;
     return { state: "trial", detail: `${days} day${days === 1 ? "" : "s"} of trial left`, canUse: true };
   }
-  if (row.subscriptionStatus === "past_due") return { state: "past_due", detail: `${row.subscriptionPlan}, payment overdue`, canUse: true };
-  if (row.subscriptionStatus === "cancelled") return { state: "cancelled", detail: `${row.subscriptionPlan}, cancelled`, canUse: true };
-  return { state: "paying", detail: `${row.subscriptionPlan} plan`, canUse: true };
+  if (row.subscriptionStatus === "past_due") return { state: "past_due", detail: `${planLabel(row.subscriptionPlan)}, payment overdue`, canUse: true };
+  if (row.subscriptionStatus === "cancelled") return { state: "cancelled", detail: `${planLabel(row.subscriptionPlan)}, cancelled`, canUse: true };
+  return { state: "paying", detail: planLabel(row.subscriptionPlan), canUse: true };
 }
 
 export const ADMIN_ACTIONS = [

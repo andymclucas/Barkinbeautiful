@@ -19,10 +19,12 @@ and a different webhook, and are not affected by any of this.
 ## Checklist
 
 1. **In the new Groomigo Stripe account**, create one product per plan with
-   a recurring price each:
-   - Software (`starter`)
-   - Software + Messaging (`professional`)
-   - Complete, with Workflow (`enterprise`)
+   a recurring price each. Name the products exactly as below: the product
+   name is what salons see on their Stripe invoices and receipts. (Renamed
+   08/12/2026; the keys in brackets did not change.)
+   - Salon Essentials (`starter`)
+   - Salon Connect (`professional`)
+   - Salon Enterprise (`enterprise`)
 2. **Switch on the customer portal** in that account (Settings → Billing →
    Customer portal). "Manage billing" opens it; allow plan changes between
    the three prices if salons should be able to change plan themselves.
@@ -39,9 +41,9 @@ and a different webhook, and are not affected by any of this.
    | --- | --- |
    | `GROOMIGO_STRIPE_SECRET_KEY` | the new account's secret key |
    | `GROOMIGO_STRIPE_WEBHOOK_SECRET` | signing secret of the endpoint from step 3 |
-   | `GROOMIGO_STRIPE_PRICE_STARTER` | price id for Software |
-   | `GROOMIGO_STRIPE_PRICE_PROFESSIONAL` | price id for Software + Messaging |
-   | `GROOMIGO_STRIPE_PRICE_ENTERPRISE` | price id for Complete |
+   | `GROOMIGO_STRIPE_PRICE_STARTER` | price id for Salon Essentials |
+   | `GROOMIGO_STRIPE_PRICE_PROFESSIONAL` | price id for Salon Connect |
+   | `GROOMIGO_STRIPE_PRICE_ENTERPRISE` | price id for Salon Enterprise |
 
    All of the key, the webhook secret and at least one price are needed.
    Half-set counts as closed, on purpose: without the webhook secret a salon

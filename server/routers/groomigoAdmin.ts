@@ -22,6 +22,7 @@ import {
   SALON_PAGE_SIZES, SALON_SORTS, filterSalons, pageOf, sortSalons,
 } from "@shared/groomigoAdmin";
 import { formatAbn, normaliseAbn, onboardingProgress } from "@shared/salonOnboarding";
+import { planLabel } from "@shared/planEntitlements";
 import { summariseDashboard, type DashboardPayment } from "@shared/groomigoDashboard";
 import {
   generateTempPassword, loginEmailProblem, loginPasswordProblem, loginRoleForStaffRole, salonDeletionProblem,
@@ -280,7 +281,7 @@ export const groomigoAdminRouter = router({
           // Billed outside Stripe (an invoice, a deal): the plan is on and
           // the trial date no longer applies.
           set = { subscriptionPlan: input.plan, subscriptionStatus: "active", trialEndsAt: null };
-          detail = `Plan set to ${input.plan}, active`;
+          detail = `Plan set to ${planLabel(input.plan)}, active`;
           break;
       }
       // Pause, resume and cancel reach the subscription itself when the

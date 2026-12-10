@@ -12,6 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { DateField } from "@/components/DateField";
 import { useGroomigoTheme } from "@/components/groomigoTheme";
 import { FounderBadge, GroomigoConsoleShell, SetupProgress, STATE_LABEL, STATE_STYLE, dateOnly } from "@/components/GroomigoConsoleShell";
+import { planLabel } from "@shared/planEntitlements";
 import { PLANS, salonDetailsProblem, type AdminAction, type SalonDetails } from "@shared/groomigoAdmin";
 
 /**
@@ -108,7 +109,7 @@ function SalonPage({ salonId, signedIn }: { salonId: number; signedIn: boolean }
           <section className={card}>
             <h2 className="mb-3 text-lg">Plan</h2>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-              <dt className="text-muted-foreground">Plan</dt><dd className="capitalize">{salon.subscriptionPlan}</dd>
+              <dt className="text-muted-foreground">Plan</dt><dd>{planLabel(salon.subscriptionPlan)}</dd>
               <dt className="text-muted-foreground">Status</dt><dd className="capitalize">{salon.subscriptionStatus.replace("_", " ")}</dd>
               <dt className="text-muted-foreground">Trial ends</dt><dd>{salon.trialEndsAt ? dateOnly(salon.trialEndsAt) : "Not on a trial"}</dd>
               <dt className="text-muted-foreground">Free</dt><dd>{salon.billingExempt ? "Yes, never billed" : "No"}</dd>
@@ -146,7 +147,7 @@ function SalonPage({ salonId, signedIn }: { salonId: number; signedIn: boolean }
                   <Label className="text-xs text-muted-foreground">Set plan (billed outside Stripe)</Label>
                   <div className="mt-1.5 flex flex-wrap gap-2">
                     {PLANS.map((p) => (
-                      <Button key={p} size="sm" variant={salon.subscriptionPlan === p && salon.subscriptionStatus === "active" ? "default" : "outline"} className="capitalize" disabled={update.isPending} onClick={() => run("set_plan", { plan: p })}>{p}</Button>
+                      <Button key={p} size="sm" variant={salon.subscriptionPlan === p && salon.subscriptionStatus === "active" ? "default" : "outline"} disabled={update.isPending} onClick={() => run("set_plan", { plan: p })}>{planLabel(p)}</Button>
                     ))}
                     {salon.billingExempt
                       ? <Button size="sm" variant="ghost" disabled={update.isPending} onClick={() => run("unset_free")}>Stop it being free</Button>
