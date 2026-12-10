@@ -54,7 +54,7 @@ import { buildInvoiceEmail, allocatePayments, type InvoiceEmailLine } from "@sha
 import { INVOICE_EMAIL_ENABLED, INVOICE_EMAIL_HELD_MESSAGE } from "@shared/invoiceEmailGate";
 import { createInvoiceCheckout } from "../stripePayments";
 import { outstandingForInvoice } from "../invoicePaymentPosting";
-import { addOnsTotal, isUsableBilledOverride, countsTowardBooking } from "@shared/appointmentAddOns";
+import { addOnsTotal, addOnBreakdown, isUsableBilledOverride, countsTowardBooking } from "@shared/appointmentAddOns";
 import { requireApprovedStaffAppointmentAccess } from "../staffAccess";
 import { loadBillableTotals, refreshPaymentStatus } from "../billableTotals";
 import { loadApprovedQuoteExtrasForAppointments, approvedQuoteExtrasTotal } from "../groomQuoteExtras";
@@ -98,6 +98,8 @@ export interface BookingAppointmentPayments {
   servicePrice: number | null;
   /** This dog's OWN extras, added up. */
   addOnsTotal: number;
+  /** The same extras by name (ticket 0159), so the counter can say what they were. */
+  addOns: { name: string; quantity: number; total: number }[];
   /**
    * Work the owner agreed to mid-groom and said yes to — see
    * shared/groomQuote.ts. Part of `total` and therefore part of what is
@@ -203,6 +205,7 @@ async function loadBillingBreakdown(db: any, appointmentIds: number[]) {
   const breakdown = new Map<number, {
     servicePrice: number | null;
     addOnsTotal: number;
+    addOns: { name: string; quantity: number; total: number }[];
     /* Work the owner agreed to mid-groom. Shown as its own line rather
        than folded into the extras, because "you agreed to this on the
        day" is a different thing to explain at the counter than "this was
@@ -248,6 +251,7 @@ async function loadBillingBreakdown(db: any, appointmentIds: number[]) {
     breakdown.set(row.id, {
       servicePrice: num(row.price),
       addOnsTotal: Number(addOnsTotal(addOns.filter((a: any) => a.appointmentId === row.id))),
+      addOns: addOnBreakdown(addOns.filter((a: any) => a.appointmentId === row.id)),
       approvedExtrasTotal: Number(approvedQuoteExtrasTotal(
         quoteExtras.filter((e) => e.appointmentId === row.id),
       )),
@@ -408,6 +412,7 @@ export const paymentsRouter = router({
           discountReason: row.discountReason ?? null,
           servicePrice: breakdown.get(row.id)?.servicePrice ?? null,
           addOnsTotal: breakdown.get(row.id)?.addOnsTotal ?? 0,
+          addOns: breakdown.get(row.id)?.addOns ?? [],
           approvedExtrasTotal: breakdown.get(row.id)?.approvedExtrasTotal ?? 0,
           billedTotalOverride: breakdown.get(row.id)?.billedTotalOverride ?? null,
           billedOverrideReason: breakdown.get(row.id)?.billedOverrideReason ?? null,

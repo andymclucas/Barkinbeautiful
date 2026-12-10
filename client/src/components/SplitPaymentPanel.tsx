@@ -543,9 +543,21 @@ export function SplitPaymentPanel({
                 ) : (
                   <>
                     {money(entry.servicePrice ?? 0)} groom
-                    {entry.addOnsTotal > 0 && (
-                      <> + {money(entry.addOnsTotal)} extras</>
-                    )}
+                    {/* Each extra by name (ticket 0159): "+ $65 extras"
+                        left staff opening the appointment to tell the
+                        person collecting what the $65 was for. Falls back
+                        to the total if the names are not there. */}
+                    {entry.addOns?.length
+                      ? entry.addOns.map((addOn, i) => (
+                          <span key={i}>
+                            {" "}+ {money(addOn.total)}{" "}
+                            {addOn.quantity > 1 ? `${addOn.quantity} × ` : ""}
+                            {addOn.name}
+                          </span>
+                        ))
+                      : entry.addOnsTotal > 0 && (
+                          <> + {money(entry.addOnsTotal)} extras</>
+                        )}
                     {/* Named, not folded into "extras". A client querying
                         the bill asks about THIS line, and the answer is
                         that they agreed to it on the day — which is the

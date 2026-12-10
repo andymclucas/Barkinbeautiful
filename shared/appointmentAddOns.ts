@@ -199,20 +199,38 @@ export function appointmentTotal(
   return centsToAmount(cents);
 }
 
+/** One extra's net cents: quantity times price, less its own discount. */
+function addOnNetCents(addOn: AddOnLine): number {
+  const gross = toCents(addOn.unitPrice) * Math.max(1, Math.round(addOn.quantity ?? 1));
+  // NET, not gross. This figure feeds decideAppointmentInvoice and the
+  // payment panel's "owing", so summing the full rate would have the
+  // counter asking a client for money that was discounted off.
+  return applyLineDiscount(
+    centsToAmount(gross),
+    discountFromColumns(addOn.discountPercent, addOn.discountAmount),
+  ).netCents;
+}
+
 /** Just the add-ons, for showing what the extras came to on their own. */
 export function addOnsTotal(addOns: AddOnLine[]): string {
   let cents = 0;
-  for (const addOn of addOns) {
-    const gross = toCents(addOn.unitPrice) * Math.max(1, Math.round(addOn.quantity ?? 1));
-    // NET, not gross. This figure feeds decideAppointmentInvoice and the
-    // payment panel's "owing", so summing the full rate would have the
-    // counter asking a client for money that was discounted off.
-    cents += applyLineDiscount(
-      centsToAmount(gross),
-      discountFromColumns(addOn.discountPercent, addOn.discountAmount),
-    ).netCents;
-  }
+  for (const addOn of addOns) cents += addOnNetCents(addOn);
   return centsToAmount(cents);
+}
+
+/**
+ * Each extra by name with what it comes to, for the payment panel
+ * (ticket 0159, Lauren 10/12/2026). Checking out from Workflow showed only
+ * "+ $65 extras", so on a phone she had to open the appointment to tell
+ * the person collecting what the $65 was for. Totals are the same net
+ * figures addOnsTotal adds up, so the lines always sum to it.
+ */
+export function addOnBreakdown(addOns: AddOnLine[]): { name: string; quantity: number; total: number }[] {
+  return addOns.map((addOn) => ({
+    name: addOn.name.trim() || "Extra",
+    quantity: Math.max(1, Math.round(addOn.quantity ?? 1)),
+    total: addOnNetCents(addOn) / 100,
+  }));
 }
 
 /**
