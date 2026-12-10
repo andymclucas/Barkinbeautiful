@@ -412,7 +412,7 @@ export const stripeCardsRouter = router({
       }
 
       const result = lastFailure?.stripeInvoiceId
-        ? await payOpenInvoice(lastFailure.stripeInvoiceId, membership.tenantId, { staffPressed: true })
+        ? await payOpenInvoice(lastFailure.stripeInvoiceId, membership.tenantId, { staffPressed: true, paymentMethodId: client.stripeDefaultPaymentMethodId })
         : await chargeSavedCard({
             tenantId: membership.tenantId,
             customerId: client.stripeCustomerId!,
