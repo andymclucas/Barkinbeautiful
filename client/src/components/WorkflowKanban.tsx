@@ -281,7 +281,7 @@ function KanbanCard({ row, now, column, staff, readOnly, busy, onDragStart, onAd
       style={{ borderLeft: `4px solid ${serviceColour(row.serviceType)}`, WebkitTouchCallout: "none" }}
     >
       <div className="flex items-start gap-2">
-        <PetAvatar petId={row.petId} petName={row.petName} className="h-9 w-9 shrink-0" />
+        <PetAvatar petId={row.petId} petName={row.petName} className="h-9 w-9 shrink-0" zoomable />
         <div className="min-w-0 flex-1">
           <HoverCard openDelay={200} closeDelay={80}>
             <HoverCardTrigger asChild>

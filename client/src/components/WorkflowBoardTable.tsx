@@ -594,7 +594,7 @@ export function WorkflowBoardTable({
                     <td className="px-2 py-1.5">
                       <div className="flex items-center gap-1.5">
                         <div className="relative h-7 w-7 shrink-0">
-                          <PetAvatar petId={appt.petId} petName={appt.petName} className="h-7 w-7" />
+                          <PetAvatar petId={appt.petId} petName={appt.petName} className="h-7 w-7" zoomable />
                           <div
                             className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-1 ring-white"
                             style={{ background: serviceColour(appt.serviceType) }}
