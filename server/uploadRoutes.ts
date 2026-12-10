@@ -16,6 +16,60 @@ import { canAdministerStaff } from "@shared/staffAdministrators";
 import { ISSUE_IMAGE_KEY_PREFIX, isIssueImageKey } from "@shared/issueReports";
 import { registerIssueVideoRoutes } from "./issueVideo";
 
+/*
+ * What an upload may be, and how it is served back (10/12/2026).
+ *
+ * Every upload route used to accept anything labelled image/*, and stored
+ * files under 400 KB as the uploader sent them. An SVG is image/svg+xml
+ * and can carry script, and the public logo route served it from the staff
+ * site, so one link opened by an owner ran that script with their login.
+ *
+ * Now: only real photo formats are accepted, the bytes are checked by
+ * decoding them (the label is the uploader's word, the decoder is not),
+ * EVERY upload is re-encoded so nothing the uploader wrote survives byte for
+ * byte, and every image is served with nosniff and a sandboxing CSP, so
+ * even an oddity already stored cannot run as a page on this origin.
+ */
+// No HEIC: this build of sharp cannot decode it, so it could only ever be
+// refused after upload. iPhones in Safari convert to JPEG when a photo is picked.
+const UPLOAD_IMAGE_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"]);
+const RASTER_FORMATS = new Set(["jpeg", "png", "webp", "gif", "heif"]);
+const SERVABLE_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+
+class NotAPhotoError extends Error {
+  constructor() { super("That file is not a photo. Please choose a JPEG, PNG, WebP or GIF image."); }
+}
+
+/** The uploader's declared type, if it is one we take. */
+export function acceptedImageType(contentType: string | string[] | undefined): boolean {
+  const type = String(Array.isArray(contentType) ? contentType[0] : contentType ?? "").split(";")[0].trim().toLowerCase();
+  return UPLOAD_IMAGE_TYPES.has(type);
+}
+
+/** Decode the bytes and refuse anything that is not a raster photo, SVG above all. */
+async function assertRasterImage(buffer: Buffer): Promise<void> {
+  let format: string | undefined;
+  try { format = (await sharp(buffer, { failOn: "none" }).metadata()).format; } catch { format = undefined; }
+  if (!format || !RASTER_FORMATS.has(format)) throw new NotAPhotoError();
+}
+
+/** The type an image is served as. Anything unexpected goes out as a download, never as a page. */
+export function servableImageType(stored: string | null | undefined): string {
+  const type = String(stored ?? "").split(";")[0].trim().toLowerCase();
+  return SERVABLE_IMAGE_TYPES.has(type) ? type : "application/octet-stream";
+}
+
+const IMAGE_SERVE_PATH = /^\/(api\/(style-note-photo|retail-product-photo|grooming-report-photo|staff-photo|salon-logo|client-photo|issue-report-image|pet-photos\/\d+\/image|pets\/\d+\/photo|portal\/pets\/\d+\/photo|card\/[^/]+\/photo\/[^/]+)|manus-storage\/)/;
+
+/** nosniff and a sandboxing CSP on every image this server hands out. */
+export function imageServeHeaders(req: { method: string; path: string }, res: { setHeader(name: string, value: string): unknown }, next: () => void) {
+  if (req.method === "GET" && IMAGE_SERVE_PATH.test(req.path)) {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox");
+  }
+  next();
+}
+
 // TiDB rejects a single row/entry over ~6 MB (a TiKV-level limit, not
 // something we can raise). A base64-encoded image is ~33% larger than its
 // raw bytes, so storing an uncompressed high-resolution phone photo (often
@@ -23,9 +77,10 @@ import { registerIssueVideoRoutes } from "./issueVideo";
 // every image before it's stored in uploaded_images or pet_photos, so the
 // stored row always stays safely under the limit regardless of what the
 // original upload looked like.
-async function compressForStorage(buffer: Buffer, contentType: string): Promise<{ buffer: Buffer; contentType: string }> {
-  // Already-small, non-photo images (icons, etc.) don't need reprocessing.
-  if (buffer.length < 400 * 1024) return { buffer, contentType };
+export async function compressForStorage(buffer: Buffer, contentType: string): Promise<{ buffer: Buffer; contentType: string }> {
+  // Every upload is decoded and re-encoded, small ones too: storing the
+  // uploader's own bytes is how an SVG with script in it got through.
+  await assertRasterImage(buffer);
   try {
     let quality = 82;
     let maxDimension = 2000;
@@ -45,17 +100,21 @@ async function compressForStorage(buffer: Buffer, contentType: string): Promise<
     const out = await sharp(buffer, { failOn: "none" }).rotate().resize({ width: 1200, height: 1200, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 50, mozjpeg: true }).toBuffer();
     return { buffer: out, contentType: "image/jpeg" };
   } catch (err) {
-    console.error("[compressForStorage] falling back to original bytes:", err);
-    return { buffer, contentType };
+    // Never fall back to the original bytes: they are exactly what this
+    // function exists to keep out of storage.
+    console.error("[compressForStorage] could not re-encode upload:", err);
+    throw new NotAPhotoError();
   }
 }
 
 // Logo-specific variant: preserves PNG (and its transparency) rather than
 // always converting to JPEG, since a branding logo is very often a PNG with
 // a transparent background that would otherwise get a black/white fill.
-async function compressLogoForStorage(buffer: Buffer, contentType: string): Promise<{ buffer: Buffer; contentType: string }> {
-  if (buffer.length < 400 * 1024) return { buffer, contentType };
-  const isPng = contentType.includes("png");
+export async function compressLogoForStorage(buffer: Buffer, contentType: string): Promise<{ buffer: Buffer; contentType: string }> {
+  await assertRasterImage(buffer);
+  // PNG and WebP logos are often transparent; both are kept as PNG so the
+  // background does not turn black.
+  const isPng = contentType.includes("png") || contentType.includes("webp");
   try {
     let maxDimension = 1600;
     for (let attempt = 0; attempt < 4; attempt++) {
@@ -64,10 +123,10 @@ async function compressLogoForStorage(buffer: Buffer, contentType: string): Prom
       if (out.length < 3.5 * 1024 * 1024) return { buffer: out, contentType: isPng ? "image/png" : "image/jpeg" };
       maxDimension = Math.round(maxDimension * 0.75);
     }
-    return { buffer, contentType };
+    throw new Error("Logo is too large even after resizing");
   } catch (err) {
-    console.error("[compressLogoForStorage] falling back to original bytes:", err);
-    return { buffer, contentType };
+    console.error("[compressLogoForStorage] could not re-encode logo:", err);
+    throw new NotAPhotoError();
   }
 }
 
@@ -202,7 +261,7 @@ export function registerUploadRoutes(app: Router) {
         }
 
         const contentType = req.headers["content-type"] ?? "image/jpeg";
-        if (!contentType.startsWith("image/")) {
+        if (!acceptedImageType(contentType)) {
           res.status(400).json({ error: "Only image uploads are allowed" });
           return;
         }
@@ -232,7 +291,7 @@ export function registerUploadRoutes(app: Router) {
         res.json({ url: `/api/style-note-photo?key=${encodeURIComponent(key)}`, key });
       } catch (err: any) {
         console.error("[upload/style-note-photo]", err);
-        res.status(500).json({ error: err.message ?? "Upload failed" });
+        res.status(err instanceof NotAPhotoError ? 400 : 500).json({ error: err.message ?? "Upload failed" });
       }
     }
   );
@@ -250,7 +309,7 @@ export function registerUploadRoutes(app: Router) {
       const [image] = await db.select({ photoData: uploadedImages.photoData, photoContentType: uploadedImages.photoContentType })
         .from(uploadedImages).where(eq(uploadedImages.storageKey, key)).limit(1);
       if (!image) { res.status(404).json({ error: "Photo unavailable" }); return; }
-      res.set({ "Content-Type": image.photoContentType, "Cache-Control": "private, max-age=86400" });
+      res.set({ "Content-Type": servableImageType(image.photoContentType), "Cache-Control": "private, max-age=86400" });
       res.send(Buffer.from(image.photoData, "base64"));
     } catch (err: any) {
       console.error("[style-note-photo]", err);
@@ -281,7 +340,7 @@ export function registerUploadRoutes(app: Router) {
         try { user = await sdk.authenticateRequest(req as any); } catch { user = null; }
         if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
         const contentType = req.headers["content-type"] ?? "image/jpeg";
-        if (!String(contentType).startsWith("image/")) { res.status(400).json({ error: "Only image uploads are allowed" }); return; }
+        if (!acceptedImageType(contentType)) { res.status(400).json({ error: "Only image uploads are allowed" }); return; }
         const buffer: Buffer = req.body;
         if (!buffer || buffer.length === 0) { res.status(400).json({ error: "Empty file" }); return; }
         if (buffer.length > 10 * 1024 * 1024) { res.status(413).json({ error: "Photo must be 10 MB or smaller" }); return; }
@@ -299,7 +358,7 @@ export function registerUploadRoutes(app: Router) {
         res.json({ url: `/api/retail-product-photo?key=${encodeURIComponent(key)}`, key });
       } catch (err: any) {
         console.error("[upload/retail-product-photo]", err);
-        res.status(500).json({ error: err.message ?? "Upload failed" });
+        res.status(err instanceof NotAPhotoError ? 400 : 500).json({ error: err.message ?? "Upload failed" });
       }
     }
   );
@@ -319,7 +378,7 @@ export function registerUploadRoutes(app: Router) {
       const [image] = await db.select({ photoData: uploadedImages.photoData, photoContentType: uploadedImages.photoContentType })
         .from(uploadedImages).where(eq(uploadedImages.storageKey, key)).limit(1);
       if (!image?.photoData) { res.status(404).json({ error: "No photo" }); return; }
-      res.set({ "Content-Type": image.photoContentType ?? "image/jpeg", "Cache-Control": "private, max-age=86400" });
+      res.set({ "Content-Type": servableImageType(image.photoContentType), "Cache-Control": "private, max-age=86400" });
       res.send(Buffer.from(image.photoData, "base64"));
     } catch (err: any) {
       console.error("[retail-product-photo]", err);
@@ -340,7 +399,7 @@ export function registerUploadRoutes(app: Router) {
         try { user = await sdk.authenticateRequest(req as any); } catch { user = null; }
         if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
         const contentType = req.headers["content-type"] ?? "image/jpeg";
-        if (!contentType.startsWith("image/")) { res.status(400).json({ error: "Only image uploads are allowed" }); return; }
+        if (!acceptedImageType(contentType)) { res.status(400).json({ error: "Only image uploads are allowed" }); return; }
         const buffer: Buffer = req.body;
         if (!buffer || buffer.length === 0) { res.status(400).json({ error: "Empty file" }); return; }
         if (buffer.length > 20 * 1024 * 1024) { res.status(413).json({ error: "File too large (max 20 MB)" }); return; }
@@ -357,7 +416,7 @@ export function registerUploadRoutes(app: Router) {
         res.json({ url: `/api/grooming-report-photo?key=${encodeURIComponent(key)}`, key });
       } catch (err: any) {
         console.error("[upload/grooming-report-photo]", err);
-        res.status(500).json({ error: err.message ?? "Upload failed" });
+        res.status(err instanceof NotAPhotoError ? 400 : 500).json({ error: err.message ?? "Upload failed" });
       }
     }
   );
@@ -375,7 +434,7 @@ export function registerUploadRoutes(app: Router) {
       const [image] = await db.select({ photoData: uploadedImages.photoData, photoContentType: uploadedImages.photoContentType })
         .from(uploadedImages).where(eq(uploadedImages.storageKey, key)).limit(1);
       if (!image) { res.status(404).json({ error: "Report photo unavailable" }); return; }
-      res.set({ "Content-Type": image.photoContentType, "Cache-Control": "private, max-age=86400" });
+      res.set({ "Content-Type": servableImageType(image.photoContentType), "Cache-Control": "private, max-age=86400" });
       res.send(Buffer.from(image.photoData, "base64"));
     } catch (err: any) {
       console.error("[grooming-report-photo]", err);
@@ -428,7 +487,7 @@ export function registerUploadRoutes(app: Router) {
       if (!image) { res.status(404).json({ error: "Photo unavailable" }); return; }
       // Public, because the token already gates it and the card is something
       // clients re-open and forward.
-      res.set({ "Content-Type": image.photoContentType, "Cache-Control": "public, max-age=86400" });
+      res.set({ "Content-Type": servableImageType(image.photoContentType), "Cache-Control": "public, max-age=86400" });
       res.send(Buffer.from(image.photoData, "base64"));
     } catch (err: any) {
       console.error("[card photo]", err);
@@ -456,7 +515,7 @@ export function registerUploadRoutes(app: Router) {
       )).limit(1);
       if (!appointment) { res.status(403).json({ error: "This appointment is not available to your salon staff profile" }); return; }
       const contentType = req.headers["content-type"] ?? "image/jpeg";
-      if (!contentType.startsWith("image/")) { res.status(400).json({ error: "Only image uploads are allowed" }); return; }
+      if (!acceptedImageType(contentType)) { res.status(400).json({ error: "Only image uploads are allowed" }); return; }
       const buffer: Buffer = req.body;
       if (!buffer?.length) { res.status(400).json({ error: "Empty file" }); return; }
       if (buffer.length > 20 * 1024 * 1024) { res.status(413).json({ error: "File too large (max 20 MB)" }); return; }
@@ -471,7 +530,7 @@ export function registerUploadRoutes(app: Router) {
       res.json({ url: `/api/grooming-report-photo?key=${encodeURIComponent(key)}`, key });
     } catch (err: any) {
       console.error("[upload/staff-grooming-card-photo]", err);
-      res.status(500).json({ error: err.message ?? "Upload failed" });
+      res.status(err instanceof NotAPhotoError ? 400 : 500).json({ error: err.message ?? "Upload failed" });
     }
   });
 
@@ -490,7 +549,7 @@ export function registerUploadRoutes(app: Router) {
         const petId = Number(req.query.petId);
         if (!Number.isInteger(petId) || petId <= 0) { res.status(400).json({ error: "Missing or invalid petId" }); return; }
         const contentType = req.headers["content-type"] ?? "image/jpeg";
-        if (!contentType.startsWith("image/")) { res.status(400).json({ error: "Only image uploads are allowed" }); return; }
+        if (!acceptedImageType(contentType)) { res.status(400).json({ error: "Only image uploads are allowed" }); return; }
         const buffer: Buffer = req.body;
         if (!buffer || buffer.length === 0) { res.status(400).json({ error: "Empty file" }); return; }
         if (buffer.length > 20 * 1024 * 1024) { res.status(413).json({ error: "File too large (max 20 MB)" }); return; }
@@ -521,7 +580,7 @@ export function registerUploadRoutes(app: Router) {
         res.json({ success: true, id: insertId, url: `/api/pet-photos/${insertId}/image` });
       } catch (err: any) {
         console.error("[upload/pet-groom-photo]", err);
-        res.status(500).json({ error: err.message ?? "Upload failed" });
+        res.status(err instanceof NotAPhotoError ? 400 : 500).json({ error: err.message ?? "Upload failed" });
       }
     }
   );
@@ -538,10 +597,11 @@ export function registerUploadRoutes(app: Router) {
       try { user = await sdk.authenticateRequest(req as any); } catch { user = null; }
       if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
       const contentType = req.headers["content-type"] ?? "image/jpeg";
-      if (!contentType.startsWith("image/")) { res.status(400).json({ error: "Only image uploads are allowed" }); return; }
+      if (!acceptedImageType(contentType)) { res.status(400).json({ error: "Only image uploads are allowed" }); return; }
       const buffer: Buffer = req.body;
       if (!buffer?.length) { res.status(400).json({ error: "Empty file" }); return; }
       if (buffer.length > 8 * 1024 * 1024) { res.status(413).json({ error: "File too large (max 8 MB)" }); return; }
+      await assertRasterImage(buffer);
 
       // Square cover-crop at 256px: the avatar is never displayed larger, and it
       // keeps the stored row tiny regardless of what came off the phone.
@@ -577,7 +637,7 @@ export function registerUploadRoutes(app: Router) {
       res.json({ url: `/api/staff-photo?key=${encodeURIComponent(key)}`, key });
     } catch (err: any) {
       console.error("[upload/staff-photo]", err);
-      res.status(500).json({ error: err.message ?? "Upload failed" });
+      res.status(err instanceof NotAPhotoError ? 400 : 500).json({ error: err.message ?? "Upload failed" });
     }
   });
 
@@ -603,7 +663,7 @@ export function registerUploadRoutes(app: Router) {
       const [image] = await db.select({ photoData: uploadedImages.photoData, photoContentType: uploadedImages.photoContentType })
         .from(uploadedImages).where(eq(uploadedImages.storageKey, key)).limit(1);
       if (!image) { res.status(404).json({ error: "Photo unavailable" }); return; }
-      res.set({ "Content-Type": image.photoContentType, "Cache-Control": "private, max-age=86400" });
+      res.set({ "Content-Type": servableImageType(image.photoContentType), "Cache-Control": "private, max-age=86400" });
       res.send(Buffer.from(image.photoData, "base64"));
     } catch (err: any) {
       console.error("[staff-photo]", err);
@@ -617,7 +677,7 @@ export function registerUploadRoutes(app: Router) {
       try { user = await sdk.authenticateRequest(req as any); } catch { user = null; }
       if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
       const contentType = req.headers["content-type"] ?? "image/png";
-      if (!contentType.startsWith("image/")) { res.status(400).json({ error: "Only image uploads are allowed" }); return; }
+      if (!acceptedImageType(contentType)) { res.status(400).json({ error: "Only image uploads are allowed" }); return; }
       const buffer: Buffer = req.body;
       if (!buffer?.length) { res.status(400).json({ error: "Empty file" }); return; }
       if (buffer.length > 5 * 1024 * 1024) { res.status(413).json({ error: "File too large (max 5 MB)" }); return; }
@@ -634,7 +694,7 @@ export function registerUploadRoutes(app: Router) {
       res.json({ url: `/api/salon-logo?key=${encodeURIComponent(key)}`, key });
     } catch (err: any) {
       console.error("[upload/salon-logo]", err);
-      res.status(500).json({ error: err.message ?? "Upload failed" });
+      res.status(err instanceof NotAPhotoError ? 400 : 500).json({ error: err.message ?? "Upload failed" });
     }
   });
 
@@ -649,7 +709,7 @@ export function registerUploadRoutes(app: Router) {
       const [image] = await db.select({ photoData: uploadedImages.photoData, photoContentType: uploadedImages.photoContentType })
         .from(uploadedImages).where(eq(uploadedImages.storageKey, key)).limit(1);
       if (!image) { res.status(404).json({ error: "Logo unavailable" }); return; }
-      res.set({ "Content-Type": image.photoContentType, "Cache-Control": "public, max-age=86400" });
+      res.set({ "Content-Type": servableImageType(image.photoContentType), "Cache-Control": "public, max-age=86400" });
       res.send(Buffer.from(image.photoData, "base64"));
     } catch (err: any) {
       console.error("[salon-logo]", err);
@@ -726,7 +786,7 @@ export function registerUploadRoutes(app: Router) {
 
       const original = Buffer.from(data, "base64");
       if (wantsFull) {
-        res.set({ "Content-Type": contentType || "image/jpeg", "Cache-Control": PET_PHOTO_CACHE });
+        res.set({ "Content-Type": servableImageType(contentType || "image/jpeg"), "Cache-Control": PET_PHOTO_CACHE });
         res.send(original);
         return;
       }
@@ -825,7 +885,7 @@ export function registerUploadRoutes(app: Router) {
       if (!photo?.photoData) { res.status(404).json({ error: "No photo" }); return; }
       const buffer = Buffer.from(photo.photoData, "base64");
       res.set({
-        "Content-Type": photo.photoContentType || "image/jpeg",
+        "Content-Type": servableImageType(photo.photoContentType || "image/jpeg"),
         "Cache-Control": "private, max-age=86400",
       });
       res.send(buffer);
@@ -871,7 +931,7 @@ export function registerUploadRoutes(app: Router) {
       if (!state.ok) { res.status(410).json({ error: state.message }); return; }
 
       const contentType = req.headers["content-type"] ?? "image/jpeg";
-      if (!String(contentType).startsWith("image/")) { res.status(400).json({ error: "Please choose a photo." }); return; }
+      if (!acceptedImageType(contentType)) { res.status(400).json({ error: "Please choose a photo." }); return; }
       const buffer: Buffer = req.body;
       if (!buffer?.length) { res.status(400).json({ error: "That file was empty - please try again." }); return; }
       if (buffer.length > 20 * 1024 * 1024) { res.status(413).json({ error: "That photo is too large (max 20 MB)." }); return; }
@@ -929,7 +989,7 @@ export function registerUploadRoutes(app: Router) {
       const [image] = await db.select({ photoData: uploadedImages.photoData, photoContentType: uploadedImages.photoContentType })
         .from(uploadedImages).where(eq(uploadedImages.storageKey, key)).limit(1);
       if (!image) { res.status(404).json({ error: "Photo not found" }); return; }
-      res.setHeader("Content-Type", image.photoContentType);
+      res.setHeader("Content-Type", servableImageType(image.photoContentType));
       res.setHeader("Cache-Control", "private, max-age=3600");
       res.send(Buffer.from(image.photoData, "base64"));
     } catch (err: any) {

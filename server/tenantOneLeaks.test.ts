@@ -133,7 +133,7 @@ describe("a salon owner reaches their own salon's rows, not Barkin' Beautiful's"
     getDb.mockResolvedValue(d.db);
     await expect(owner().groomingReports.attachStaffPhoto({
       appointmentId: 11, petId: 3, position: "after", photoUrl: "u", photoKey: "k",
-    })).rejects.toThrow(/Appointment not found/);
+    })).rejects.toThrow(/Appointment not found|not in your salon/);
     expect(d.inserts.filter((i) => i.table === groomingReports)).toEqual([]);
   });
 });

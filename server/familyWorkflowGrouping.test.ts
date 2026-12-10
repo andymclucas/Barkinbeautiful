@@ -175,7 +175,7 @@ describe("family Workflow grouping", () => {
     const boardSource = readFileSync(new URL("../client/src/pages/WorkflowBoard.tsx", import.meta.url), "utf8")
       + readFileSync(new URL("../client/src/components/WorkflowBoardTable.tsx", import.meta.url), "utf8");
     expect(routerSource).toContain("unlinkPet: operationalProcedure");
-    expect(routerSource).toContain("requireApprovedStaffPetAccess(db, ctx.user, input.petId)");
+    expect(routerSource).toContain("requireApprovedStaffPetAccess(db, ctx, input.petId)");
     expect(routerSource).toContain("set({ familyGroupId: null })");
     expect(boardSource).toContain("Need separate processing?");
     expect(boardSource).toContain("Appointments and workflow history are not changed.");

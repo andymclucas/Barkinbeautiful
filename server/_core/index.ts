@@ -10,10 +10,12 @@ import { createServer } from "http";
 import net from "net";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerStorageProxy } from "./storageProxy";
-import { registerUploadRoutes } from "../uploadRoutes";
+import { registerUploadRoutes, imageServeHeaders } from "../uploadRoutes";
 import { getAppBaseUrl, logAppUrlConfiguration } from "../appUrl";
 import { startPushFanout } from "../pushFanout";
 import { tenantIdForWebhook } from "../tenantByNumber";
+import { requireTwilioSignature, isTwilioRecordingUrl } from "../twilioWebhookAuth";
+import { accessibleSalons } from "./context";
 import { paymentRetryHandler, appointmentReminderHandler } from "../scheduledHandlers";
 import { rebookReminderHandler } from "../rebookReminders";
 import { appRouter } from "../routers";
@@ -232,6 +234,8 @@ async function startServer() {
   // Configure body parser with larger size limit for file uploads
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
+  // Before any route that serves an image: nosniff and a sandboxing CSP.
+  app.use(imageServeHeaders);
   registerStorageProxy(app);
   // Raw body parser for image uploads (must come before tRPC)
   app.use("/api/upload", express.raw({ type: "image/*", limit: "20mb" }));
@@ -291,7 +295,7 @@ async function startServer() {
   });
 
   // Twilio webhook for SMS status callbacks
-  app.post("/api/twilio/status", express.urlencoded({ extended: false }), async (req, res) => {
+  app.post("/api/twilio/status", express.urlencoded({ extended: false }), requireTwilioSignature, async (req, res) => {
     const { MessageSid, MessageStatus, To } = req.body;
     console.log(`[Twilio] SMS ${MessageSid} to ${To}: ${MessageStatus}`);
     const mappedStatus = MessageStatus === "delivered" ? "delivered" :
@@ -336,7 +340,7 @@ async function startServer() {
     res.sendStatus(204);
   });
 
-  app.post("/api/twilio/inbound", express.urlencoded({ extended: false }), async (req, res) => {
+  app.post("/api/twilio/inbound", express.urlencoded({ extended: false }), requireTwilioSignature, async (req, res) => {
     const { From, To, Body, MessageSid } = req.body;
     // `To` is the salon's own number — the only thing on a webhook that
     // says which business this message belongs to.
@@ -573,7 +577,7 @@ async function startServer() {
   // setting points to once that's switched over). Tries the existing
   // office phone first; Twilio calls /api/twilio/voice-no-answer once that
   // dial finishes, whether answered or not.
-  app.post("/api/twilio/voice-incoming", express.urlencoded({ extended: false }), async (req, res) => {
+  app.post("/api/twilio/voice-incoming", express.urlencoded({ extended: false }), requireTwilioSignature, async (req, res) => {
     const { CallSid, From, To } = req.body;
     // Which salon was called. Without this a second salon's ringing phone
     // would light up Barkin' Beautiful's screens.
@@ -609,7 +613,7 @@ async function startServer() {
   // missedCallAutoText now lives in shared/missedCallAutoText.ts alongside
   // the once-only decision logic, which is unit-tested.
 
-  app.post("/api/twilio/voice-no-answer", express.urlencoded({ extended: false }), async (req, res) => {
+  app.post("/api/twilio/voice-no-answer", express.urlencoded({ extended: false }), requireTwilioSignature, async (req, res) => {
     const { DialCallStatus, From, To, CallSid } = req.body;
     const tenantId = await tenantIdForWebhook(To);
     console.log(`[Twilio] Dial result for call from ${From} to ${To} (tenant ${tenantId}): ${DialCallStatus}`);
@@ -750,7 +754,7 @@ async function startServer() {
   // verb in the call-handling TwiML). Stores it and pushes a live
   // notification to the notification bell, the same way a new inbound SMS
   // does.
-  app.post("/api/twilio/voicemail-transcription", express.urlencoded({ extended: false }), async (req, res) => {
+  app.post("/api/twilio/voicemail-transcription", express.urlencoded({ extended: false }), requireTwilioSignature, async (req, res) => {
     const { From, To, CallSid, RecordingUrl, TranscriptionText, TranscriptionStatus } = req.body;
     const tenantId = await tenantIdForWebhook(To);
     console.log(`[Twilio] Voicemail transcription for call ${CallSid} from ${From} to ${To} (tenant ${tenantId}): ${TranscriptionStatus}`);
@@ -764,7 +768,9 @@ async function startServer() {
         clientId: caller.clientId,
         callerName: caller.isSecondaryContact ? caller.displayName : null,
         fromNumber: inboundNumber,
-        recordingUrl: RecordingUrl,
+        // Only a Twilio recording of this account is ever stored: the audio
+        // player fetches it with the account login attached.
+        recordingUrl: typeof RecordingUrl === "string" && isTwilioRecordingUrl(RecordingUrl) ? RecordingUrl : null,
         transcriptText: TranscriptionText || null,
         transcriptionStatus: TranscriptionStatus === "completed" ? "completed" : "failed",
         twilioCallSid: CallSid,
@@ -786,8 +792,9 @@ async function startServer() {
   // server-side (keeping the Twilio credentials off the client) and pipes
   // the audio back with the right content type.
   app.get("/api/twilio/voicemail-audio/:id", async (req, res) => {
+    let user;
     try {
-      await sdk.authenticateRequest(req);
+      user = await sdk.authenticateRequest(req);
     } catch {
       res.sendStatus(401);
       return;
@@ -802,11 +809,14 @@ async function startServer() {
       res.status(400).send("Invalid id");
       return;
     }
-    const [call] = await db.select({ recordingUrl: missedCalls.recordingUrl })
+    const [call] = await db.select({ recordingUrl: missedCalls.recordingUrl, tenantId: missedCalls.tenantId })
       .from(missedCalls)
       .where(eq(missedCalls.id, id))
       .limit(1);
-    if (!call?.recordingUrl) {
+    // Only a salon the caller works in: ids count up, and any signed-in
+    // user could otherwise play every salon's voicemails.
+    const salons = await accessibleSalons(user);
+    if (!call?.recordingUrl || call.tenantId == null || !salons.includes(call.tenantId)) {
       res.sendStatus(404);
       return;
     }
@@ -814,6 +824,11 @@ async function startServer() {
     const token = process.env.TWILIO_AUTH_TOKEN;
     if (!sid || !token) {
       res.sendStatus(503);
+      return;
+    }
+    if (!isTwilioRecordingUrl(call.recordingUrl)) {
+      console.error(`[Twilio] Refused to fetch voicemail ${id}: recording link is not a Twilio recording`);
+      res.sendStatus(404);
       return;
     }
     try {

@@ -380,7 +380,7 @@ export const paymentsRouter = router({
     .query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
 
       const { rows } = await loadBookingAppointments(db, input.appointmentId);
       const lines = await loadLines(db, rows.map((r: any) => r.id));
@@ -467,7 +467,7 @@ export const paymentsRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
 
       const clearing = input.amount === null || input.amount.trim() === "";
       if (!clearing && !isUsableBilledOverride(input.amount)) {
@@ -522,7 +522,7 @@ export const paymentsRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
 
       const [appointment] = await db
         .select({
@@ -634,7 +634,7 @@ export const paymentsRouter = router({
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
       const tenantId = tenantOf(ctx, input);
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
 
       const { invoice, bookingInvoices, client, paid } =
         await gatherInvoiceEmail(db, tenantId, input.appointmentId);
@@ -708,7 +708,7 @@ export const paymentsRouter = router({
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
       const tenantId = tenantOf(ctx, input);
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
 
       const { invoice, bookingInvoices, client, salon, paid, ids } =
         await gatherInvoiceEmail(db, tenantId, input.appointmentId);
@@ -930,7 +930,7 @@ export const paymentsRouter = router({
         .where(eq(appointmentPayments.id, input.paymentId))
         .limit(1);
       if (!line) throw new Error("Payment not found");
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, line.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, line.appointmentId);
 
       await db.delete(appointmentPayments).where(eq(appointmentPayments.id, line.id));
 
@@ -972,7 +972,7 @@ export const paymentsRouter = router({
     .query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
 
       const [row] = await db
         .select({
@@ -1019,7 +1019,7 @@ export const paymentsRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
       const [row] = await db
         .select({ clientId: appointments.clientId })
         .from(appointments)
@@ -1071,7 +1071,7 @@ export const paymentsRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
       const [row] = await db
         .select({ clientId: appointments.clientId })
         .from(appointments)
@@ -1095,7 +1095,7 @@ export const paymentsRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
       const [row] = await db
         .select({ clientId: appointments.clientId })
         .from(appointments)
@@ -1142,7 +1142,7 @@ export const paymentsRouter = router({
       if (!db) throw new Error("DB unavailable");
 
       const ids = input.allocations.map((a) => a.appointmentId);
-      for (const id of ids) await requireApprovedStaffAppointmentAccess(db, ctx.user, id);
+      for (const id of ids) await requireApprovedStaffAppointmentAccess(db, ctx, id);
 
       const rows = await db
         .select({

@@ -60,7 +60,7 @@ export const appointmentAddOnsRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) return { addOns: [], total: "0.00" };
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
 
       const addOns = await db.select().from(appointmentAddOns).where(and(
         eq(appointmentAddOns.tenantId, tenantOf(ctx, input)),
@@ -144,7 +144,7 @@ export const appointmentAddOnsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Database unavailable" });
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
 
       const [service] = await db.select().from(pricingServices).where(and(
         eq(pricingServices.id, input.pricingServiceId),
@@ -195,7 +195,7 @@ export const appointmentAddOnsRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) return null;
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
       const tenantId = tenantOf(ctx, input);
       const [appt] = await db.select({ scheduledStart: appointments.scheduledStart })
         .from(appointments).where(and(eq(appointments.id, input.appointmentId), eq(appointments.tenantId, tenantId))).limit(1);
@@ -216,7 +216,7 @@ export const appointmentAddOnsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Database unavailable" });
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
       const tenantId = tenantOf(ctx, input);
       const [appt] = await db.select({ scheduledStart: appointments.scheduledStart })
         .from(appointments).where(and(eq(appointments.id, input.appointmentId), eq(appointments.tenantId, tenantId))).limit(1);
@@ -261,7 +261,7 @@ export const appointmentAddOnsRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Database unavailable" });
       const tenantId = tenantOf(ctx, input);
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, input.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
 
       const [product] = await db.select().from(retailProducts).where(and(
         eq(retailProducts.id, input.retailProductId),
@@ -340,7 +340,7 @@ export const appointmentAddOnsRouter = router({
         eq(appointmentAddOns.tenantId, tenantOf(ctx, input)),
       )).limit(1);
       if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "That add-on is no longer on this appointment" });
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, row.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, row.appointmentId);
 
       const quantity = input.quantity ?? row.quantity;
       const unitPrice = input.unitPrice !== undefined ? input.unitPrice.toFixed(2) : row.unitPrice;
@@ -408,7 +408,7 @@ export const appointmentAddOnsRouter = router({
         eq(appointmentAddOns.tenantId, tenantOf(ctx, input)),
       )).limit(1);
       if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "That add-on is no longer on this appointment" });
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, row.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, row.appointmentId);
 
       // Who ticked it comes from the signed-in user's staff record, not
       // from the client: the point of recording it is that it cannot be
@@ -435,7 +435,7 @@ export const appointmentAddOnsRouter = router({
         eq(appointmentAddOns.tenantId, tenantOf(ctx, input)),
       )).limit(1);
       if (!row) return { success: true };
-      await requireApprovedStaffAppointmentAccess(db, ctx.user, row.appointmentId);
+      await requireApprovedStaffAppointmentAccess(db, ctx, row.appointmentId);
 
       /*
        * A retail line goes back on the shelf when it comes off the bill.
