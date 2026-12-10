@@ -67,7 +67,7 @@ export function GroomigoDashboard({ signedIn }: { signedIn: boolean }) {
       </div>
 
       {/* Trends */}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <section className={card}>
           <h2 className="text-base">Sign-ups per week</h2>
           <p className="mb-3 text-xs text-muted-foreground">Last 12 weeks, Monday to Sunday</p>
@@ -100,7 +100,7 @@ export function GroomigoDashboard({ signedIn }: { signedIn: boolean }) {
       </div>
 
       {/* Mix, trials, attention */}
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <section className={card}>
           <h2 className="mb-3 text-base">Subscriptions</h2>
           {s.salons.byState.length === 0 ? <p className="text-sm text-muted-foreground">No salons yet.</p> : (
@@ -158,7 +158,7 @@ export function GroomigoDashboard({ signedIn }: { signedIn: boolean }) {
       </div>
 
       {/* Usage and activity */}
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
         <section className={card}>
           <h2 className="text-base">Across all salons</h2>
           <p className="mb-3 text-xs text-muted-foreground">Not counting Barkin' Beautiful</p>

@@ -65,7 +65,7 @@ function Payments({ signedIn }: { signedIn: boolean }) {
 
       {q.data?.configured && (
         <>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Stat label="Paid in the last 30 days" value={`$${last30.toFixed(2)}`} />
             <Stat label="Salons that have paid" value={String(bySalon.filter((s) => s.id !== null).length)} />
             <Stat label="Payments shown" value={String(payments.length)} />
