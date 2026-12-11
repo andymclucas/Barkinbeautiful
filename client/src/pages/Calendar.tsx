@@ -127,7 +127,7 @@ import { splitAppointmentsByTime } from "@shared/appointmentHistorySplit";
 import {
   ChevronLeft, ChevronRight, Plus, CalendarDays, Pencil, Filter, CalendarIcon, Ban, Trash2, AlertTriangle, Printer, Camera, X, Search,
   FileDown, Check, CheckCircle2, ImagePlus, Mail, ChevronDown, ChevronUp, Clock, ExternalLink,
-  Clock3, Minus, Layers, Megaphone,
+  Clock3, Minus, Layers, Megaphone, Wallet,
 } from "lucide-react";
 import { WaitlistPanel } from "@/components/WaitlistPanel";
 import { AppointmentStackPicker } from "@/components/AppointmentStackPicker";
@@ -2643,6 +2643,12 @@ export default function Calendar() {
   const editPrepaidCredit = trpc.prepaidCredit.status.useQuery(
     { clientId: editAppt?.clientId ?? 0 },
     { enabled: canHandleMoney && !!editAppt?.clientId },
+  );
+  // Ticket 0164: a prepaid booking's groom is $0 here because completing
+  // the dog takes it from credit. Say so under the price.
+  const editPrepaidGroom = trpc.prepaidCredit.groomForAppointment.useQuery(
+    { appointmentId: editAppt?.id ?? 0 },
+    { enabled: canHandleMoney && !!editAppt?.id && editAppt?.membershipId != null },
   );
   const membershipCoverage = trpc.calendar.getMembershipCoverage.useQuery(
     {
@@ -6420,6 +6426,12 @@ export default function Calendar() {
                     ) : (
                       <div className="space-y-1.5">
                         <Input placeholder="0.00" value={editForm.price} onChange={e => setEditForm(p => ({ ...p, price: e.target.value }))} />
+                        {canHandleMoney && editPrepaidGroom.data?.line && (
+                          <p className="flex items-start gap-1.5 rounded-md border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-medium text-sky-900 dark:border-sky-900/50 dark:bg-sky-950/40 dark:text-sky-200">
+                            <Wallet className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                            {editPrepaidGroom.data.line}
+                          </p>
+                        )}
                         {/* Ticket 0138 (Lauren, 04/12/2026): pick the 6-weekly,
                             8-weekly or casual rate for the dog's weight group.
                             Fills the box; Save Changes stores it. Not for a

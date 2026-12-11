@@ -14,8 +14,8 @@
 import { z } from "zod";
 import { router, protectedProcedure, tenantOf } from "../_core/trpc";
 import { getDb } from "../db";
-import { loadPrepaidCreditPosition } from "../prepaidCredit";
-import { prepaidCreditBanner, prepaidCreditShortLabel } from "../../shared/prepaidMembership";
+import { loadPrepaidCreditPosition, loadPrepaidGroomStatus } from "../prepaidCredit";
+import { prepaidCreditBanner, prepaidCreditShortLabel, prepaidGroomLine } from "../../shared/prepaidMembership";
 
 export const prepaidCreditRouter = router({
   status: protectedProcedure
@@ -30,5 +30,19 @@ export const prepaidCreditRouter = router({
         banner: prepaidCreditBanner(position),
         short: prepaidCreditShortLabel(position),
       };
+    }),
+
+  /**
+   * The line under a prepaid booking's $0 price (ticket 0164). Same access
+   * as status: it carries the client's balance.
+   */
+  groomForAppointment: protectedProcedure
+    .input(z.object({ tenantId: z.number().default(1), appointmentId: z.number().int().positive() }))
+    .query(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) return null;
+      const status = await loadPrepaidGroomStatus(db, tenantOf(ctx, input), input.appointmentId);
+      if (!status) return null;
+      return { ...status, line: prepaidGroomLine(status) };
     }),
 });

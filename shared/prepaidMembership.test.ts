@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  prepaidGroomLine,
   PREPAID_PAYMENT_GATEWAY,
   crossedIntoLow,
   isPrepaidMembership,
@@ -129,5 +130,24 @@ describe("what staff read", () => {
     expect(prepaidCreditBanner(prepaidCreditPosition({ balance: "-30", memberships: [plan()] })))
       .toBe("Prepaid credit used up: $30.00 over");
     expect(prepaidCreditShortLabel(prepaidCreditPosition({ balance: "0", memberships: [plan()] }))).toBe("Prepaid used up");
+  });
+});
+
+describe("prepaidGroomLine (ticket 0164)", () => {
+  it("says the groom was taken from credit once it has been drawn", () => {
+    expect(prepaidGroomLine({ groomCents: 12000, drawnCents: 12000, coveredByVisit: false, balanceCents: 104000 }))
+      .toBe("Prepaid groom: $120.00 taken from credit · $1040.00 left");
+  });
+  it("says it will come out of credit before the dog is complete", () => {
+    expect(prepaidGroomLine({ groomCents: 12000, drawnCents: 0, coveredByVisit: false, balanceCents: 104000 }))
+      .toBe("Prepaid groom: $120.00 comes out of credit when the dog is marked complete · $1040.00 in credit now");
+  });
+  it("says a second dog on the same plan and day is covered by the visit", () => {
+    expect(prepaidGroomLine({ groomCents: 12000, drawnCents: 0, coveredByVisit: true, balanceCents: 92000 }))
+      .toBe("Prepaid groom: covered by today's visit on the same plan · $920.00 left");
+  });
+  it("says nothing without a prepaid groom", () => {
+    expect(prepaidGroomLine(null)).toBeNull();
+    expect(prepaidGroomLine({ groomCents: 0, drawnCents: 0, coveredByVisit: false, balanceCents: 5000 })).toBeNull();
   });
 });

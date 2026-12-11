@@ -16,6 +16,8 @@ import {
   prepaidCreditBanner,
   prepaidCreditPosition,
   prepaidDrawDecision,
+  prepaidGroomValueCents,
+  type PrepaidGroomStatus,
   type PrepaidCreditPosition,
 } from "../shared/prepaidMembership";
 import { brisbaneDayBounds } from "../shared/localDateTime";
@@ -84,6 +86,57 @@ export async function loadPrepaidCreditPositions(db: Db, tenantId: number): Prom
     if (position) out.set(clientId, position);
   }
   return out;
+}
+
+/**
+ * Where one booking's prepaid groom stands (ticket 0164): its value, what
+ * has been taken for it, and the balance. Null when the booking is not on
+ * an active prepaid plan. Reads only.
+ */
+export async function loadPrepaidGroomStatus(db: Db, tenantId: number, appointmentId: number): Promise<PrepaidGroomStatus | null> {
+  const [appt] = await db.select({
+    id: appointments.id, clientId: appointments.clientId,
+    membershipId: appointments.membershipId, scheduledStart: appointments.scheduledStart,
+  }).from(appointments).where(and(eq(appointments.id, appointmentId), eq(appointments.tenantId, tenantId))).limit(1);
+  if (!appt?.membershipId) return null;
+  const [membership] = await db.select(PLAN_COLUMNS).from(memberships)
+    .where(and(eq(memberships.id, appt.membershipId), eq(memberships.tenantId, tenantId))).limit(1);
+  if (!membership || membership.paymentGateway !== PREPAID_PAYMENT_GATEWAY || membership.status !== "active") return null;
+
+  const [drawn] = await db.select({ total: sql<string>`COALESCE(SUM(${storeCreditTransactions.amount}), 0)` })
+    .from(storeCreditTransactions)
+    .where(and(
+      eq(storeCreditTransactions.tenantId, tenantId),
+      eq(storeCreditTransactions.appointmentId, appt.id),
+      eq(storeCreditTransactions.type, "appointment_deduction"),
+      eq(storeCreditTransactions.note, PREPAID_GROOM_NOTE),
+    ));
+  const drawnCents = Math.round(-Number(drawn?.total ?? 0) * 100);
+
+  let coveredByVisit = false;
+  if (drawnCents <= 0) {
+    const day = brisbaneDayBounds(new Date(appt.scheduledStart));
+    const [other] = await db.select({ id: storeCreditTransactions.id })
+      .from(storeCreditTransactions)
+      .innerJoin(appointments, eq(storeCreditTransactions.appointmentId, appointments.id))
+      .where(and(
+        eq(storeCreditTransactions.tenantId, tenantId),
+        eq(storeCreditTransactions.type, "appointment_deduction"),
+        eq(storeCreditTransactions.note, PREPAID_GROOM_NOTE),
+        eq(appointments.membershipId, membership.id),
+        gte(appointments.scheduledStart, day.start),
+        lt(appointments.scheduledStart, day.end),
+      )).limit(1);
+    coveredByVisit = Boolean(other);
+  }
+
+  const balance = await storeCreditBalance(db, tenantId, appt.clientId);
+  return {
+    groomCents: prepaidGroomValueCents(membership),
+    drawnCents: Math.max(0, drawnCents),
+    coveredByVisit,
+    balanceCents: Math.round(Number(balance) * 100),
+  };
 }
 
 export type PrepaidDrawResult = { appointmentId: number; drawnCents: number; crossed: boolean };

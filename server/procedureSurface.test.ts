@@ -737,7 +737,10 @@ describe("tRPC procedure surface", () => {
     // change and cancel, upgrading or downgrading a membership now or from
     // a chosen day. adminProcedure, like setBillingCycle: what a client is
     // charged is the owner's call.
-    expect(surface).toHaveLength(515);
+    // 516 since 11/12/2026: prepaidCredit.groomForAppointment, the line
+    // under a prepaid booking's $0 price (ticket 0164). protectedProcedure,
+    // like prepaidCredit.status: it carries the client's balance.
+    expect(surface).toHaveLength(516);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 
