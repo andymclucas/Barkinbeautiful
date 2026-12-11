@@ -28,8 +28,18 @@ describe("planCreditCorrection", () => {
 
   it("refuses the same amount, nothing, or a non-credit row", () => {
     expect(planCreditCorrection({ credit, ledger: [credit], newAmount: "2970.00" })).toEqual({ ok: false, message: "That is already the amount." });
-    expect(planCreditCorrection({ credit, ledger: [credit], newAmount: "0" }).ok).toBe(false);
+    expect(planCreditCorrection({ credit, ledger: [credit], newAmount: "" }).ok).toBe(false);
+    expect(planCreditCorrection({ credit, ledger: [credit], newAmount: "-10" }).ok).toBe(false);
     expect(planCreditCorrection({ credit, ledger: [credit], newAmount: "abc" }).ok).toBe(false);
     expect(planCreditCorrection({ credit: { ...credit, type: "appointment_deduction" }, ledger: [], newAmount: "10" }).ok).toBe(false);
+  });
+
+  it("corrects an entry to $0, cancelling it in the history", () => {
+    const entry = { id: 7, type: "credit_added", amount: "550.00", note: null };
+    const plan = planCreditCorrection({ credit: entry, ledger: [entry], newAmount: "0.00", reason: "Refund as double payment" });
+    expect(plan).toEqual({ ok: true, amount: "-550.00", note: "Correction to credit #7: was $550.00, now $0.00 (Refund as double payment)", from: 550, to: 0 });
+    const done = { id: 8, type: "adjustment", amount: "-550.00", note: plan.ok ? plan.note : "" };
+    expect(correctedCreditAmount(entry, [entry, done])).toBe(0);
+    expect(planCreditCorrection({ credit: entry, ledger: [entry, done], newAmount: "0" })).toEqual({ ok: false, message: "That is already the amount." });
   });
 });

@@ -366,7 +366,7 @@ function StoreCreditCard({ clientId, externalOpenSignal }: { clientId: number; e
           <DialogHeader><DialogTitle>Correct store credit</DialogTitle></DialogHeader>
           <div className="space-y-3 py-2">
             <p className="text-sm text-muted-foreground">
-              This entry is ${editing?.current.toFixed(2)}. Enter the right amount; the difference is added to the history as a correction, and the balance updates.
+              This entry is ${editing?.current.toFixed(2)}. Enter the right amount, or $0 to cancel it; the difference is added to the history as a correction, and the balance updates.
             </p>
             <div className="space-y-1.5">
               <Label htmlFor="sc-edit-amount">Right amount ($)</Label>
