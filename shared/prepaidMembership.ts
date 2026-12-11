@@ -205,3 +205,31 @@ export function prepaidCreditShortLabel(position: PrepaidCreditPosition | null |
   if (position.state === "used_up") return "Prepaid used up";
   return `Prepaid low: ${formatPrepaidCents(position.balanceCents)} left`;
 }
+
+/** Where one booking's prepaid groom stands, for the line under its price. */
+export type PrepaidGroomStatus = {
+  /** One groom's worth on this booking's prepaid plan. */
+  groomCents: number;
+  /** Taken from credit for THIS booking (0 when not yet). */
+  drawnCents: number;
+  /** Another dog's groom on the same plan, same day, already took the visit's draw. */
+  coveredByVisit: boolean;
+  balanceCents: number;
+};
+
+/**
+ * The line under a prepaid booking's $0 price (ticket 0164, Lauren,
+ * 11/12/2026: she saw the credit on the account and a $0 groom, and could
+ * not see that the groom was being paid from it).
+ *
+ * The groom is never charged at checkout: completing the dog takes it from
+ * credit by itself (server/prepaidCredit.ts). So this only says so. Pricing
+ * the groom as well would take the credit twice.
+ */
+export function prepaidGroomLine(status: PrepaidGroomStatus | null | undefined): string | null {
+  if (!status || status.groomCents <= 0) return null;
+  const left = `${formatPrepaidCents(status.balanceCents)} left`;
+  if (status.drawnCents > 0) return `Prepaid groom: ${formatPrepaidCents(status.drawnCents)} taken from credit · ${left}`;
+  if (status.coveredByVisit) return `Prepaid groom: covered by today's visit on the same plan · ${left}`;
+  return `Prepaid groom: ${formatPrepaidCents(status.groomCents)} comes out of credit when the dog is marked complete · ${formatPrepaidCents(status.balanceCents)} in credit now`;
+}
