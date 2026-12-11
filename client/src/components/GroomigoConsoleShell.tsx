@@ -49,26 +49,31 @@ export function GroomigoConsoleShell({ title, children }: { title: string; child
   return (
     <div className="groomigo-site min-h-dvh" data-gs-theme={theme}>
       <header className="sticky top-0 z-20 border-b border-[var(--gs-line)] bg-[var(--gs-header)] backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-4 sm:px-6 sm:py-3">
-          <div className="flex min-w-0 items-center gap-2 sm:gap-5">
-            <button type="button" onClick={() => navigate("/groomigo-admin")} className="flex shrink-0 items-center gap-2 sm:gap-3" aria-label="Dashboard">
-              <GroomigoLogo tone={theme === "light" ? "on-light" : "on-dark"} height={36} />
-              <span className="hidden rounded-full sm:inline border border-[var(--gs-teal)]/40 bg-[var(--gs-teal)]/10 px-2.5 py-0.5 text-xs font-semibold text-[var(--gs-accent-ink)]">Admin</span>
-            </button>
-            <nav className="flex gap-1">
-              {TABS.map((t) => (
-                <button
-                  key={t.path}
-                  type="button"
-                  onClick={() => navigate(t.path)}
-                  className={`rounded-lg px-2.5 py-1.5 text-sm transition-colors sm:px-3 ${activeTab === t.path ? "bg-[var(--gs-teal)]/15 text-[var(--gs-accent-ink)]" : "text-[var(--gs-ink-2)] hover:text-foreground"}`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </nav>
-          </div>
-          <div className="flex items-center gap-3 text-sm text-[var(--gs-ink-2)]">
+        {/*
+          On a phone the tabs take a row of their own under the logo and the
+          buttons. Squeezed onto one line they ran under the theme button on
+          anything narrower than about 400px (Andy, 11/12/2026). From sm up
+          it is one row: logo, tabs, then the buttons on the right.
+        */}
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-2 gap-y-2 px-3 py-2.5 sm:flex-nowrap sm:gap-4 sm:px-6 sm:py-3">
+          <button type="button" onClick={() => navigate("/groomigo-admin")} className="flex shrink-0 items-center gap-2 sm:gap-3" aria-label="Dashboard">
+            <GroomigoLogo tone={theme === "light" ? "on-light" : "on-dark"} height={36} />
+            <span className="hidden rounded-full sm:inline border border-[var(--gs-teal)]/40 bg-[var(--gs-teal)]/10 px-2.5 py-0.5 text-xs font-semibold text-[var(--gs-accent-ink)]">Admin</span>
+          </button>
+          <nav className="order-last grid w-full grid-cols-3 gap-1 sm:order-none sm:flex sm:w-auto sm:flex-1 sm:pl-1">
+            {TABS.map((t) => (
+              <button
+                key={t.path}
+                type="button"
+                onClick={() => navigate(t.path)}
+                aria-current={activeTab === t.path ? "page" : undefined}
+                className={`rounded-lg px-2.5 py-2 text-center text-sm transition-colors sm:px-3 sm:py-1.5 ${activeTab === t.path ? "bg-[var(--gs-teal)]/15 text-[var(--gs-accent-ink)]" : "text-[var(--gs-ink-2)] hover:text-foreground"}`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </nav>
+          <div className="flex shrink-0 items-center gap-3 text-sm text-[var(--gs-ink-2)]">
             <span className="hidden md:inline">{user?.email}</span>
             <GroomigoThemeToggle />
             <Button variant="outline" size="sm" onClick={() => logout()} aria-label="Sign out"><LogOut className="h-4 w-4 sm:mr-1.5" /><span className="hidden sm:inline">Sign out</span></Button>
