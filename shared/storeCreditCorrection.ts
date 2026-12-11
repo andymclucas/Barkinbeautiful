@@ -7,6 +7,13 @@
  * rewrite the original. It adds an adjustment for the difference, tagged
  * with the entry it corrects, and the history shows both. A second edit is
  * worked out from the corrected figure, not the first one.
+ *
+ * $0 is a valid right amount (Andy, 11/12/2026: a $550 credit entered for a
+ * payment that had already been taken, "Refund as double payment"). It
+ * cancels the entry with an adjustment of minus what it stands at, so the
+ * history still shows it was entered and why it was taken back. A negative
+ * figure is still refused: credit owed BY a client is not something an
+ * entry can be corrected into.
  */
 
 export type CreditRow = { id: number; type: string; amount: string | number; note?: string | null };
@@ -42,8 +49,9 @@ export function planCreditCorrection(input: {
   reason?: string | null;
 }): CorrectionPlan {
   if (input.credit.type !== "credit_added") return { ok: false, message: "Only credit that was added can be corrected." };
-  const target = Number(String(input.newAmount).replace(/[$,\s]/g, ""));
-  if (!Number.isFinite(target) || target <= 0) return { ok: false, message: "Enter the right amount, more than $0." };
+  const typed = String(input.newAmount).replace(/[$,\s]/g, "");
+  const target = typed === "" ? Number.NaN : Number(typed);
+  if (!Number.isFinite(target) || target < 0) return { ok: false, message: "Enter the right amount: $0 or more." };
   const fromC = cents(correctedCreditAmount(input.credit, input.ledger));
   const toC = Math.round(target * 100);
   if (toC === fromC) return { ok: false, message: "That is already the amount." };
