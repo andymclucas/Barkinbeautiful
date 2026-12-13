@@ -9,6 +9,7 @@
  * figures: it pays nothing and would swamp the usage numbers. It is
  * counted separately where it helps.
  */
+import { trialDaysToEnd } from "./groomigoAdmin";
 
 export type DashboardSalon = {
   id: number;
@@ -183,8 +184,8 @@ export function summariseDashboard(
 
   const endingSoon = salons
     .filter((s) => s.state === "trial" && time(s.trialEndsAt) >= nowMs && time(s.trialEndsAt) < nowMs + 7 * DAY)
-    .map((s) => ({ id: s.id, name: s.name, endsAt: new Date(s.trialEndsAt!).toISOString(), // Floored, as trialDaysLeft does for the salon list, so both say the same.
-      daysLeft: Math.floor((time(s.trialEndsAt) - nowMs) / DAY) }))
+    .map((s) => ({ id: s.id, name: s.name, endsAt: new Date(s.trialEndsAt!).toISOString(), // Calendar days, as the salon list counts them, so both say the same.
+      daysLeft: trialDaysToEnd(s.trialEndsAt!, now) }))
     .sort((a, b) => a.endsAt.localeCompare(b.endsAt));
 
   const sample = (list: DashboardSalon[]): SalonSample => ({ count: list.length, salons: list.slice(0, LIST_CAP).map((s) => ({ id: s.id, name: s.name })) });

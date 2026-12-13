@@ -135,7 +135,7 @@ export function GroomigoDashboard({ signedIn }: { signedIn: boolean }) {
                   <button type="button" onClick={() => open(t.id)} className="flex w-full items-center justify-between gap-2 py-2 text-left hover:text-foreground">
                     <span className="truncate">{t.name}</span>
                     <span className={`shrink-0 text-xs ${t.daysLeft <= 2 ? "text-amber-300" : "text-muted-foreground"}`}>
-                      {t.daysLeft} day{t.daysLeft === 1 ? "" : "s"} · {dateOnly(t.endsAt)}
+                      {t.daysLeft === 0 ? "Ends today" : t.daysLeft === 1 ? "Ends tomorrow" : `${t.daysLeft} days`} · {dateOnly(t.endsAt)}
                     </span>
                   </button>
                 </li>
