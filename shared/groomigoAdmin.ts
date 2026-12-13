@@ -8,8 +8,9 @@
  * Pure rules for that screen: who may open it, what each salon's state
  * reads as, and which changes are allowed.
  */
-import { planLabel, trialDaysLeft, trialHasEnded } from "./planEntitlements";
+import { planLabel, trialHasEnded } from "./planEntitlements";
 import { isAustralianMobile, isValidAbn } from "./salonOnboarding";
+import { brisbaneDateKey } from "./localDateTime";
 
 /**
  * The people who run Groomigo. Andy, 07/12/2026: "just add
@@ -70,12 +71,24 @@ export function describeSalonAccess(row: SalonSubscriptionRow, billingOpen: bool
         ? { state: "trial_ended", detail: "Trial over; locked until they pay", canUse: false }
         : { state: "trial_ended", detail: "Trial over; not locked while billing is closed", canUse: true };
     }
-    const days = trialDaysLeft(tenant, now) ?? 0;
-    return { state: "trial", detail: `${days} day${days === 1 ? "" : "s"} of trial left`, canUse: true };
+    const days = trialDaysToEnd(row.trialEndsAt, now);
+    const detail = days === 0 ? "Trial ends today" : days === 1 ? "Trial ends tomorrow" : `${days} days of trial left`;
+    return { state: "trial", detail, canUse: true };
   }
   if (row.subscriptionStatus === "past_due") return { state: "past_due", detail: `${planLabel(row.subscriptionPlan)}, payment overdue`, canUse: true };
   if (row.subscriptionStatus === "cancelled") return { state: "cancelled", detail: `${planLabel(row.subscriptionPlan)}, cancelled`, canUse: true };
   return { state: "paying", detail: planLabel(row.subscriptionPlan), canUse: true };
+}
+
+/**
+ * Brisbane calendar days from today to the day the trial ends: 0 is today,
+ * 1 is tomorrow. Counted by date, not by 24-hour blocks, because Andy,
+ * 13/12/2026, saw "0 days of trial left" beside "Trial ends 14 Dec" on the
+ * 13th: flooring the hours read as already over while a day remained.
+ */
+export function trialDaysToEnd(endsAt: Date | string | number, now: Date = new Date()): number {
+  const day = (d: Date) => Date.parse(`${brisbaneDateKey(d)}T00:00:00Z`);
+  return Math.max(0, Math.round((day(new Date(endsAt)) - day(now)) / (24 * 60 * 60 * 1000)));
 }
 
 export const ADMIN_ACTIONS = [

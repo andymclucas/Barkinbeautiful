@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adminActionProblem, describeSalonAccess, extendedTrialEnd, isGroomigoOperator } from "./groomigoAdmin";
+import { adminActionProblem, describeSalonAccess, extendedTrialEnd, isGroomigoOperator, trialDaysToEnd } from "./groomigoAdmin";
 import { trialLocksSalon } from "./planEntitlements";
 
 const NOW = new Date("2026-12-07T00:00:00Z");
@@ -210,5 +210,23 @@ describe("searching and paging a long salon list", () => {
     expect(pageOf(many, 24, 50).items).toHaveLength(50);
     expect(pageOf(many, 99, 50).page).toBe(24);
     expect(pageOf([], 3, 50)).toEqual({ items: [], page: 1, pages: 1 });
+  });
+});
+
+describe("trialDaysToEnd", () => {
+  // Andy, 13/12/2026: "0 days of trial left" beside "Trial ends 14 Dec" on the 13th.
+  const at = (iso: string) => new Date(iso);
+  it("counts Brisbane calendar days, not 24-hour blocks", () => {
+    expect(trialDaysToEnd("2026-12-14T02:00:00Z", at("2026-12-13T05:00:00Z"))).toBe(1); // 3pm 13th -> noon 14th
+    expect(trialDaysToEnd("2026-12-13T12:00:00Z", at("2026-12-13T01:00:00Z"))).toBe(0); // same Brisbane day
+    expect(trialDaysToEnd("2026-12-13T14:30:00Z", at("2026-12-13T13:30:00Z"))).toBe(1); // 11:30pm -> 12:30am next day
+    expect(trialDaysToEnd("2026-12-01T00:00:00Z", at("2026-12-13T00:00:00Z"))).toBe(0); // never negative
+  });
+
+  it("reads as today or tomorrow on the salon list when that close", () => {
+    const base = { id: 2, billingExempt: 0, suspendedAt: null, suspendedReason: null, subscriptionPlan: null, subscriptionStatus: "trialing" } as never as Parameters<typeof describeSalonAccess>[0];
+    const now = at("2026-12-13T05:00:00Z");
+    expect(describeSalonAccess({ ...base, trialEndsAt: "2026-12-14T02:00:00Z" }, false, now).detail).toBe("Trial ends tomorrow");
+    expect(describeSalonAccess({ ...base, trialEndsAt: "2026-12-13T12:00:00Z" }, false, now).detail).toBe("Trial ends today");
   });
 });
