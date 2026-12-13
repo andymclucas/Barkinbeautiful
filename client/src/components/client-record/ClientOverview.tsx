@@ -127,7 +127,7 @@ export function ClientNotesPanel({ clientId }: { clientId: number }) {
             <div className="flex items-start justify-between gap-2">
               <p className="whitespace-pre-wrap text-sm">{note.body}</p>
               <div className="flex shrink-0 gap-1">
-                <Button variant="ghost" size="icon" className="h-7 w-7" title={note.pinned ? "Unpin" : "Pin to the top"}
+                <Button variant="ghost" size="icon" className="h-7 w-7" title={note.pinned ? "Unpin" : "Pin in bold under the client's name"}
                   onClick={() => update.mutate({ id: note.id, pinned: !note.pinned })}>
                   <Pin className={`h-3.5 w-3.5 ${note.pinned ? "fill-current text-primary" : "text-muted-foreground"}`} />
                 </Button>
