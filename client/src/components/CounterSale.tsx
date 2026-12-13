@@ -24,6 +24,13 @@ import {
   MAX_LINE_QUANTITY,
   type CounterSaleLine,
 } from "@shared/counterSale";
+import {
+  counterCash,
+  describeHandBack,
+  describeShort,
+  describeTender,
+  type HandBack,
+} from "@shared/cashTendered";
 
 /**
  * The counter till.
@@ -66,6 +73,13 @@ export function CounterSale({ onSold }: { onSold?: () => void }) {
   const [lines, setLines] = useState<CounterSaleLine[]>([]);
   const [productId, setProductId] = useState("");
   const [quantity, setQuantity] = useState(1);
+  // What the client put on the counter. Display only: never sent, never
+  // saved — a cash counter sale is recorded at its total, as it always was.
+  const [cashGiven, setCashGiven] = useState("");
+  // The change still to go back after a cash sale. Kept until somebody
+  // presses Done, because the moment the sale lands is the moment the
+  // drawer opens and the figure is needed (see shared/cashTendered.ts).
+  const [handBack, setHandBack] = useState<HandBack | null>(null);
 
   /* A LIKE search across ten thousand clients on every keystroke is a
      query per letter. Quarter of a second of stillness is below what a
@@ -103,7 +117,13 @@ export function CounterSale({ onSold }: { onSold?: () => void }) {
   });
 
   const sell = trpc.counterSale.sell.useMutation({
-    onSuccess: result => {
+    onSuccess: (result, variables) => {
+      const cash =
+        variables.paymentMethod === "cash"
+          ? counterCash({ tendered: cashGiven, total: result.total })
+          : null;
+      setHandBack(cash?.kind === "change" ? cash.handBack : null);
+      setCashGiven("");
       toast.success(
         `${result.invoiceNumber} · ${money(result.total)}${result.paid ? " taken" : " billed"}`,
         { description: result.description }
@@ -136,6 +156,10 @@ export function CounterSale({ onSold }: { onSold?: () => void }) {
   );
   const totals = useMemo(() => counterSaleTotals(lines), [lines]);
   const refusal = useMemo(() => counterSaleRefusal(lines), [lines]);
+  const cash = useMemo(
+    () => counterCash({ tendered: cashGiven, total: totals.total }),
+    [cashGiven, totals.total]
+  );
   const busy = sell.isPending;
 
   const addLine = () => {
@@ -207,6 +231,33 @@ export function CounterSale({ onSold }: { onSold?: () => void }) {
       </CardHeader>
 
       <CardContent className="space-y-4">
+        {/* The change from the last cash sale, at the top so it is on
+            screen on a phone, until a person says it has been handed over. */}
+        {handBack && (
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 dark:border-emerald-900/60 dark:bg-emerald-950/40"
+            role="status"
+            data-testid="hand-back"
+          >
+            <div className="min-w-0">
+              <p className="text-base font-bold text-emerald-800 dark:text-emerald-300">
+                {describeHandBack(handBack)}
+              </p>
+              <p className="text-[11px] text-emerald-700/80 dark:text-emerald-400/80">
+                {describeTender(handBack)}
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-8 shrink-0"
+              onClick={() => setHandBack(null)}
+            >
+              Done
+            </Button>
+          </div>
+        )}
+
         {/* ── Who ── */}
         <div className="space-y-2">
           <Label className="text-xs text-muted-foreground">Who is buying</Label>
@@ -445,6 +496,40 @@ export function CounterSale({ onSold }: { onSold?: () => void }) {
                 (refusal ??
                 `Taking ${money(totals.total)} — how are they paying?`)}
           </Label>
+          {clientId !== null && refusal === null && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <Label
+                htmlFor="counter-cash-given"
+                className="text-xs text-muted-foreground"
+              >
+                Cash handed over
+              </Label>
+              <Input
+                id="counter-cash-given"
+                inputMode="decimal"
+                placeholder="$0.00"
+                className="h-8 w-28"
+                value={cashGiven}
+                onChange={e => setCashGiven(e.target.value)}
+              />
+              {cash.kind === "change" && (
+                <span
+                  className="text-sm font-semibold text-emerald-700 dark:text-emerald-400"
+                  data-testid="cash-change"
+                >
+                  Change {money(cash.handBack.change)}
+                </span>
+              )}
+              {cash.kind === "exact" && (
+                <span className="text-sm text-muted-foreground">No change</span>
+              )}
+              {cash.kind === "short" && (
+                <span className="text-sm font-semibold text-amber-700 dark:text-amber-400">
+                  {describeShort(cash.short)}
+                </span>
+              )}
+            </div>
+          )}
           <div className="flex flex-wrap gap-2">
             {PAYMENT_METHODS.map(method => (
               <Button

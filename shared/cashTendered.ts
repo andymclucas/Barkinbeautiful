@@ -152,3 +152,62 @@ export function describeTender(handBack: HandBack): string {
 export function acceptsOverTender(method: string): boolean {
   return method === "cash";
 }
+
+/**
+ * What the counter till says while somebody types the cash handed over.
+ *
+ * Lauren, 11/12/2026: a walk-in paid $50 cash for a counter sale and the
+ * Counter sale screen had nowhere to put it, "so had to use a calculator
+ * for change". The booking payment panel already worked change out; the
+ * till never did.
+ *
+ * Display only. A counter sale paid in cash is recorded at its total,
+ * exactly as before; the figure typed here is never saved.
+ *
+ * - `blank`: nothing typed, say nothing.
+ * - `invalid`: not an amount, say nothing rather than shout mid-typing.
+ * - `exact`: the right money, no change.
+ * - `change`: give this back.
+ * - `short`: less than the total, which the till cannot take as part
+ *   payment, so it is said before the Cash button is pressed.
+ */
+export type CounterCash =
+  | { kind: "blank" }
+  | { kind: "invalid" }
+  | { kind: "exact" }
+  | { kind: "change"; handBack: HandBack }
+  | { kind: "short"; short: number };
+
+export function counterCash(input: {
+  tendered: string | number | null | undefined;
+  total: number | string;
+}): CounterCash {
+  if (
+    input.tendered === null ||
+    input.tendered === undefined ||
+    String(input.tendered).trim() === ""
+  ) {
+    return { kind: "blank" };
+  }
+  const tendered = toCents(input.tendered);
+  const total = toCents(input.total);
+  if (Number.isNaN(tendered) || tendered <= 0 || Number.isNaN(total)) {
+    return { kind: "invalid" };
+  }
+  if (tendered === total) return { kind: "exact" };
+  if (tendered < total)
+    return { kind: "short", short: fromCents(total - tendered) };
+  return {
+    kind: "change",
+    handBack: {
+      tendered: fromCents(tendered),
+      applied: fromCents(total),
+      change: fromCents(tendered - total),
+    },
+  };
+}
+
+/** "$15.00 short", for a tender below the total. */
+export function describeShort(short: number): string {
+  return `${money(short)} short`;
+}

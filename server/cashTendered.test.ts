@@ -6,6 +6,8 @@ import {
   describeTender,
   acceptsOverTender,
   handBackFor,
+  counterCash,
+  describeShort,
 } from "../shared/cashTendered";
 
 describe("cashTender", () => {
@@ -207,5 +209,65 @@ describe("the change that has to survive the payment", () => {
     expect(describeHandBack(handBack)).toBe("Hand back $34.00");
     // So a figure that looks wrong can be checked rather than argued with.
     expect(describeTender(handBack)).toBe("$300.00 cash for a $266.00 bill");
+  });
+});
+
+describe("counterCash", () => {
+  it("handles Lauren's counter sale: $50 cash for a $35.95 sale", () => {
+    // 11/12/2026. She had to use a calculator for the change.
+    const result = counterCash({ tendered: "50", total: "35.95" });
+    expect(result).toEqual({
+      kind: "change",
+      handBack: { tendered: 50, applied: 35.95, change: 14.05 },
+    });
+    if (result.kind === "change") {
+      expect(describeHandBack(result.handBack)).toBe("Hand back $14.05");
+      expect(describeTender(result.handBack)).toBe(
+        "$50.00 cash for a $35.95 bill"
+      );
+    }
+  });
+
+  it("works in cents, so a sale ending in .10 gives exact change", () => {
+    expect(counterCash({ tendered: "20", total: 10.1 })).toEqual({
+      kind: "change",
+      handBack: { tendered: 20, applied: 10.1, change: 9.9 },
+    });
+  });
+
+  it("says nothing until something is typed", () => {
+    expect(counterCash({ tendered: "", total: 30 })).toEqual({ kind: "blank" });
+    expect(counterCash({ tendered: "  ", total: 30 })).toEqual({
+      kind: "blank",
+    });
+    expect(counterCash({ tendered: null, total: 30 })).toEqual({
+      kind: "blank",
+    });
+  });
+
+  it("says nothing for a half-typed or impossible amount", () => {
+    expect(counterCash({ tendered: "abc", total: 30 })).toEqual({
+      kind: "invalid",
+    });
+    expect(counterCash({ tendered: "0", total: 30 })).toEqual({
+      kind: "invalid",
+    });
+    expect(counterCash({ tendered: "-5", total: 30 })).toEqual({
+      kind: "invalid",
+    });
+  });
+
+  it("knows the exact money needs no change", () => {
+    expect(counterCash({ tendered: "$30.00", total: "30.00" })).toEqual({
+      kind: "exact",
+    });
+  });
+
+  it("says how short a tender below the total is", () => {
+    expect(counterCash({ tendered: "20", total: 35.95 })).toEqual({
+      kind: "short",
+      short: 15.95,
+    });
+    expect(describeShort(15.95)).toBe("$15.95 short");
   });
 });
