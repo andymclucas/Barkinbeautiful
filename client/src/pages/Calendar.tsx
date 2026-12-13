@@ -1,4 +1,5 @@
 import { sessionDividerTop, AFTERNOON_SESSION_LABEL } from "@shared/sessionDivider";
+import { PinnedClientNotes } from "@/components/PinnedClientNotes";
 import { salonName } from "@shared/salonBrand";
 import { applyStaffOrder, moveStaff } from "@shared/staffColumnOrder";
 import DashboardLayout from "@/components/DashboardLayout";
@@ -2641,6 +2642,12 @@ export default function Calendar() {
   // The open booking's client is prepaid and under one groom cycle of
   // credit (Andy, 04/12/2026). Same audience as the balance above.
   const editPrepaidCredit = trpc.prepaidCredit.status.useQuery(
+    { clientId: editAppt?.clientId ?? 0 },
+    { enabled: canHandleMoney && !!editAppt?.clientId },
+  );
+  // Ticket 0167: the client's pinned notes, bold under their name.
+  // forClient is owner/admin only, so the same audience as the money.
+  const editClientNotes = trpc.clientNotes.forClient.useQuery(
     { clientId: editAppt?.clientId ?? 0 },
     { enabled: canHandleMoney && !!editAppt?.clientId },
   );
@@ -6015,6 +6022,7 @@ export default function Calendar() {
                         </a>
                       : null}
                   </div>
+                  {canHandleMoney && <PinnedClientNotes notes={editClientNotes.data?.notes} />}
                   {/* Who to ring about THIS booking. The salon was writing
                       "Tx + Rochelle" on the whiteboard in green marker
                       because there was nowhere in here to put it, so the

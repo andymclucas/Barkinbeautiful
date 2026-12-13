@@ -1,4 +1,5 @@
 import { clientVisitDates, BRISBANE_TIME_ZONE } from "@shared/clientVisitDates";
+import { PinnedClientNotes } from "@/components/PinnedClientNotes";
 import { correctedCreditAmount } from "@shared/storeCreditCorrection";
 import { NewPortalMessageDialog } from "@/components/NewPortalMessageDialog";
 import { importedNotesForClient } from "@shared/groomerNoteArchive";
@@ -626,6 +627,12 @@ export default function ClientDetail() {
   const [editingWeightPetId, setEditingWeightPetId] = useState<number | null>(null);
   const [weightDraft, setWeightDraft] = useState("");
   const isAdmin = currentUser?.role === "admin";
+  // Ticket 0167: pinned client notes under the name. Owner/admin surface,
+  // same query (and cache) as the Client notes list further down.
+  const clientNotesQuery = trpc.clientNotes.forClient.useQuery(
+    { clientId },
+    { enabled: currentUser?.role !== "staff" && clientId > 0 },
+  );
   // Six of eight accounts hold role "admin", four of them groomers, so
   // isAdmin cannot gate money. Matches requireStaffAdministrator server-side.
   const isOwner = canAdministerStaff(currentUser ?? null);
@@ -1560,6 +1567,9 @@ export default function ClientDetail() {
                   );
                 })()}
               </div>
+
+              {/* Ticket 0167: pinned notes in bold under the name. */}
+              {currentUser?.role !== "staff" && <PinnedClientNotes notes={clientNotesQuery.data?.notes} className="mt-2" />}
 
               <div className="flex items-center gap-4 mt-2 flex-wrap text-sm text-muted-foreground">
                 {client.phone && (
