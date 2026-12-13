@@ -287,8 +287,15 @@ function BarChart({ bars, format }: { bars: { key: string; value: number; label:
           </div>
         )}
       </div>
-      <div className="mt-1.5 flex gap-[2px] text-[10px] text-muted-foreground">
-        {bars.map((b, i) => <span key={b.key} className="flex-1 truncate text-center">{i % every === every - 1 || every === 1 ? b.label : ""}</span>)}
+      {/* Each label is centred under its bar and may spill into the unlabelled
+          neighbours, so "5 Oct" reads whole on a phone instead of "5 O…"
+          (Andy, 13/12/2026). */}
+      <div className="mt-1.5 flex h-3.5 gap-[2px] text-[10px] text-muted-foreground">
+        {bars.map((b, i) => (
+          <span key={b.key} className="relative flex-1">
+            {(i % every === every - 1 || every === 1) && <span className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap">{b.label}</span>}
+          </span>
+        ))}
       </div>
       <table className="sr-only">
         <tbody>{bars.map((b) => <tr key={b.key}><td>{b.tip}</td></tr>)}</tbody>
