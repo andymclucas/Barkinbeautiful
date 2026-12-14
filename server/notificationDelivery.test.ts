@@ -151,3 +151,15 @@ describe("badgeCountFor", () => {
     expect(badgeCountFor(3.7)).toBe(3);
   });
 });
+
+describe("a bare Y or N to a reminder (Andy, 14/12/2026)", () => {
+  const base = { type: "new-message", id: 1, clientName: "A Client", fromNumber: "0400000000", body: "Y" };
+  it("does not pop up as a new message", () => {
+    expect(notificationForEvent({ ...base, replyIntent: "confirm" })).toBeNull();
+    expect(notificationForEvent({ ...base, body: "N", replyIntent: "cancel" })).toBeNull();
+  });
+  it("still pops up for anything else the client sends", () => {
+    expect(notificationForEvent({ ...base, body: "Yes but can we make it 10?", replyIntent: "unknown" })).not.toBeNull();
+    expect(notificationForEvent({ ...base, replyIntent: null })).not.toBeNull();
+  });
+});

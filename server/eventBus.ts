@@ -64,6 +64,11 @@ export type NewMessageEvent = {
   clientName: string | null;
   petNames: string[];
   body: string;
+  /**
+   * The reply's intent, when it was a bare Y or N to a reminder. Those
+   * go to Confirmations only: no pop-up, no push (Andy, 14/12/2026).
+   */
+  replyIntent?: string | null;
 };
 
 /** Fired the instant a call rings in \u2014 before it's even gone to voicemail \u2014
@@ -97,7 +102,7 @@ export type MissedCallEvent = {
   transcriptText: string | null;
 };
 
-export function emitNewMessage(tenantId: number, details: { id: number; fromNumber: string; clientName: string | null; petNames?: string[]; body: string }) {
+export function emitNewMessage(tenantId: number, details: { id: number; fromNumber: string; clientName: string | null; petNames?: string[]; body: string; replyIntent?: string | null }) {
   eventTransport.publish({ type: "new-message", tenantId, petNames: [], ...details } satisfies NewMessageEvent);
 }
 

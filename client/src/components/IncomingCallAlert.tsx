@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { Phone, PhoneMissed, MessageSquare, X } from "lucide-react";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
+import { isConfirmationReply } from "@shared/messageThreadSection";
 
 /**
  * App-wide "someone's calling / texting" popup, mounted once in
@@ -125,7 +126,9 @@ export default function IncomingCallAlert() {
             ),
             { duration: 15000, id }
           );
-        } else if (payload?.type === "new-message") {
+        } else if (payload?.type === "new-message" && !isConfirmationReply(payload.replyIntent)) {
+          // A bare Y or N to a reminder shows as new under Confirmations
+          // only: no pop-up, no chime (Andy, 14/12/2026).
           playSound("/sounds/notification-chime.wav");
           const id = `new-message-${payload.id}`;
           toast.custom(

@@ -12,6 +12,8 @@
  * silence or a popup storm — neither of which shows up in a type check.
  */
 
+import { isConfirmationReply } from "./messageThreadSection";
+
 export type NotificationDelivery = "os" | "in_app" | "none";
 
 export type DeliveryConditions = {
@@ -76,6 +78,7 @@ type AppEvent = {
   fromNumber?: string;
   body?: string;
   transcriptText?: string | null;
+  replyIntent?: string | null;
 };
 
 /**
@@ -100,6 +103,9 @@ export function notificationForEvent(event: AppEvent): StaffNotification | null 
       : "/messages";
 
   if (event.type === "new-message") {
+    // A bare Y or N to a reminder is shown as new under Confirmations
+    // only, never as a new message (Andy, 14/12/2026).
+    if (isConfirmationReply(event.replyIntent)) return null;
     return {
       title: `Message from ${who}`,
       body: notificationBody(event.body ?? ""),
