@@ -2816,6 +2816,13 @@ export default function ClientDetail() {
                 </button>
               ))}
               <div className="ml-auto flex items-center gap-2">
+                {/* Ticket 0165 (Lauren, 14/12/2026): text the client their
+                    next dates from here, instead of going into the calendar
+                    and finding the appointment. Same button, same preview,
+                    as Upcoming appointments on the overview. */}
+                {bookingCounts.upcoming > 0 && (
+                  <TextUpcomingDatesButton clientId={clientId} />
+                )}
                 {bookingTab === "upcoming" && bookingCounts.upcoming > 0 && (
                   <Button
                     type="button"
