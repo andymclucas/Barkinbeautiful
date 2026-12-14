@@ -6023,6 +6023,14 @@ export default function Calendar() {
                       : null}
                   </div>
                   {canHandleMoney && <PinnedClientNotes notes={editClientNotes.data?.notes} />}
+                  {/* The booking's own notes, straight under the client's name
+                      and in bold (ticket 0167, Lauren 14/12/2026: "It's still
+                      down near the total at the bottom of page"). It sat
+                      above the payment panel, where nobody saw it first. */}
+                  <div className="space-y-1.5" data-testid="appt-notes">
+                    <Label htmlFor="appt-notes-box" className="text-base font-semibold">Notes</Label>
+                    <Textarea id="appt-notes-box" rows={2} className="font-bold" value={editForm.notes} onChange={e => setEditForm(p => ({ ...p, notes: e.target.value }))} />
+                  </div>
                   {/* Who to ring about THIS booking. The salon was writing
                       "Tx + Rochelle" on the whiteboard in green marker
                       because there was nowhere in here to put it, so the
@@ -6998,10 +7006,6 @@ export default function Calendar() {
                   }
                   return null;
                 })()}
-                <div className="space-y-1.5">
-                  <Label className="text-base font-semibold">Notes</Label>
-                  <Textarea rows={2} value={editForm.notes} onChange={e => setEditForm(p => ({ ...p, notes: e.target.value }))} />
-                </div>
 
                 {/*
                   * When they were last in, when they are back, and the
