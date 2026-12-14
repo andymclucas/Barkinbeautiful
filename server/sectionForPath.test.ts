@@ -77,6 +77,11 @@ describe("every namespace is classified on purpose", () => {
       // 0166). Exempt like onlineBooking, whose controls it sits beside:
       // its writes are protectedProcedure, so restricted staff never reach them.
       "onlineBookingClosedDates",
+      // The salon's Xero link, 14/12/2026. Exempt because server/routers/
+      // xero.ts checks its own, stricter rule on every call (owner, platform
+      // administrator, or the "accounting" grant). Mapping it here as well
+      // would refuse an owner whose stored grant predates that section.
+      "xero",
     ];
     const unclassified = appRouterNamespaces().filter((ns) =>
       !(ns in SECTION_BY_NAMESPACE)

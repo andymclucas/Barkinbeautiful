@@ -2,7 +2,7 @@ import { useTimezoneSync } from "@/lib/timezone";
 import { moveSalonTo } from "@shared/salonHosts";
 import { SalonLogo } from "@/components/SalonLogo";
 import { GroomigoLogo, sidebarLogoTone } from "@/components/GroomigoLogo";
-import { isStaffOperationRoute } from "@shared/staffRoutes";
+import { isStaffOperationRoute, staffMayOpen, STAFF_GRANTED_ROUTES } from "@shared/staffRoutes";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useTheme, type ThemeChoice } from "@/contexts/ThemeContext";
@@ -64,6 +64,7 @@ import {
   MessageCircle,
   Mail,
   FileBarChart2,
+  Landmark,
   ClipboardList,
   MessagesSquare,
   Settings2,
@@ -93,7 +94,7 @@ import { FestiveSnow } from "@/components/FestiveSnow";
 import { StaffAvatar } from "@/components/StaffAvatar";
 import { MyProfileDialog } from "@/components/MyProfileDialog";
 import { canAdministerStaff } from "@shared/staffAdministrators";
-import { viewableSections, STAFF_SECTIONS } from "@shared/staffPermissions";
+import { viewableSections, parseSections, canEditSection, STAFF_SECTIONS } from "@shared/staffPermissions";
 import { seasonYearFor } from "@shared/christmasCountdown";
 import { brisbaneDay } from "@shared/collectBy";
 import { staffBrand } from "@shared/brandPalette";
@@ -135,6 +136,9 @@ const menuItems: NavItem[] = [
   { icon: Mail,           label: "Email Campaigns",   path: "/email-campaigns" },
   { icon: BarChart3,      label: "Analytics",         path: "/analytics" },
   { icon: FileBarChart2,  label: "Reporting",         path: "/reporting" },
+  // The salon's Xero link (14/12/2026). Owners, and anyone granted
+  // "Accounting & Xero"; filtered in permittedMenuItems.
+  { icon: Landmark,       label: "Accounting",        path: "/accounting" },
   { icon: UserCog,        label: "Staff",             path: "/staff" },
 ];
 
@@ -317,6 +321,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   // and tracker are opened by clients, who have no staff session and would
   // get a 401 on the stream.
   useRealtimeInvalidation();
+  // A restricted staff login may also open a page it has been granted, such
+  // as an accountant's /accounting (shared/staffRoutes.ts staffMayOpen).
+  const isRestrictedStaff = user?.role === "staff";
+  const staffGrant = trpc.staff.getMyProfile.useQuery(undefined, { enabled: isRestrictedStaff, staleTime: 60_000 });
+  // The EDIT grant, not view-only: every Accounting call needs it, so a
+  // view-only tick would open a page that can only refuse.
+  const staffEditable = staffGrant.data?.isAdmin ? parseSections(staffGrant.data.adminSections) : [];
+  const onGrantedRoute = typeof window !== "undefined"
+    && Boolean(STAFF_GRANTED_ROUTES[window.location.pathname.replace(/\/+$/, "")]);
+  const waitingForGrant = isRestrictedStaff && onGrantedRoute && staffGrant.isLoading;
 
   useEffect(() => {
     localStorage.setItem(SIDEBAR_WIDTH_KEY, sidebarWidth.toString());
@@ -336,10 +350,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       window.location.href = "/welcome";
       return;
     }
-    if (user.role === "staff" && !isStaffOperationRoute(window.location.pathname)) {
+    if (waitingForGrant) return;
+    if (user.role === "staff" && !staffMayOpen(window.location.pathname, staffEditable)) {
       window.location.href = "/calendar";
     }
-  }, [loading, user, mustOnboard, moveTo]);
+  }, [loading, user, mustOnboard, moveTo, waitingForGrant, staffEditable.join(",")]);
 
   if (loading) return <DashboardLayoutSkeleton />;
 
@@ -347,7 +362,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     return <DashboardLayoutSkeleton />;
   }
 
-  if (user.role === "staff" && !isStaffOperationRoute(window.location.pathname)) {
+  if (waitingForGrant || (user.role === "staff" && !staffMayOpen(window.location.pathname, staffEditable))) {
     return <DashboardLayoutSkeleton />;
   }
 
@@ -438,12 +453,15 @@ function DashboardLayoutContent({
     "/booking-requests": counts?.bookingRequests ?? 0,
   };
 
-  const permittedMenuItems =
+  const mayOpenAccounting =
+    canAdministerStaff(user) || myStaff?.role === "owner" || canEditSection(myStaff ?? null, "accounting");
+  const permittedMenuItems = (
     user?.role === "staff"
       ? menuItems.filter(
           (item) => staffOperationMenuItems.includes(item) || grantedPaths?.has(item.path),
         )
-      : menuItems;
+      : menuItems
+  ).filter((item) => item.path !== "/accounting" || mayOpenAccounting);
   /* The salon's calendar day, not the browser's clock read in UTC —
      Brisbane's first ten hours of 1 November are still October there,
      and the link would be missing for the morning it starts. The page

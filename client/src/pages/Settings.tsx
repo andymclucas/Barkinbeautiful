@@ -450,8 +450,24 @@ export default function Settings() {
                 only one here that is real rather than a placeholder. */}
             <StripeConnectCard />
 
+            {/* Xero is real since 14/12/2026: connecting happens on the
+                Accounting page, where the salon's accountant can do it too. */}
+            <Card data-testid="xero-integration-card">
+              <CardContent className="p-4 flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="text-2xl">💼</div>
+                  <div>
+                    <p className="font-semibold">Xero</p>
+                    <p className="text-xs text-muted-foreground">Link this salon's own Xero. You or your accountant can connect it from the Accounting page.</p>
+                  </div>
+                </div>
+                <Button variant="outline" size="sm" asChild>
+                  <a href="/accounting"><Link className="h-3.5 w-3.5 mr-1.5" /> Open Accounting</a>
+                </Button>
+              </CardContent>
+            </Card>
+
             {[
-              { name: "Xero", desc: "Sync invoices, payroll, and reconciliations with Xero accounting", icon: "💼", status: "Not connected" },
               { name: "Twilio SMS", desc: "Send Pet Tracker links and appointment reminders via SMS", icon: "📱", status: "Not connected" },
               { name: "Square Payments", desc: "Process membership billing and retail payments", icon: "💳", status: "Not connected" },
             ].map(int => (

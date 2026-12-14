@@ -34,6 +34,14 @@ export const STAFF_SECTIONS = [
    * else's record — two different decisions sharing one switch.
    */
   { key: "revenue_targets", label: "Staff revenue targets", path: "/staff" },
+  /**
+   * The salon's accountant (Andy, 14/12/2026: "Greg ... wants to setup Xero
+   * access ... so he can do it from his end"). Opens /accounting and may
+   * connect or disconnect the salon's Xero. Give it ALONE to an accountant:
+   * a restricted staff login with only this ticked sees the Accounting page
+   * and their own (empty) diary, and can change nothing else.
+   */
+  { key: "accounting",      label: "Accounting & Xero", path: "/accounting" },
 ] as const;
 
 export type StaffSection = (typeof STAFF_SECTIONS)[number]["key"];

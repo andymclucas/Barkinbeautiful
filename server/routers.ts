@@ -257,6 +257,7 @@ import { normaliseAustralianMobile } from "./inboundSms";
 import { paymentsRouter } from "./routers/payments";
 import { bookingRequestsRouter } from "./routers/bookingRequests";
 import { onlineBookingClosedDatesRouter } from "./routers/onlineBookingClosedDates";
+import { xeroRouter } from "./routers/xero";
 import { assertOpenToClient } from "./newClientClosedDates";
 import { randomUUID } from "node:crypto";
 import {
@@ -19803,6 +19804,7 @@ export const appRouter = router({
   waitlist: waitlistRouter,
   bookingPricing: bookingPricingRouter,
   onlineBookingClosedDates: onlineBookingClosedDatesRouter,
+  xero: xeroRouter,
   membershipPlanChanges: membershipPlanChangesRouter,
   // Portal sign-in by a code texted to the client's mobile (ticket 0108).
   portalPhoneSignIn: portalPhoneSignInRouter,

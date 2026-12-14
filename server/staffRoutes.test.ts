@@ -53,7 +53,10 @@ describe("isStaffOperationRoute", () => {
     // Three guards: the redirect effect, the render guard, and the
     // sidebar filter. The sidebar one was a copy nobody had pinned — a
     // link to a page you get bounced off is worse than no link.
-    expect(layout.split("isStaffOperationRoute(").length - 1).toBe(3);
+    // Since 14/12/2026 the redirect and render guards call staffMayOpen,
+    // which is isStaffOperationRoute plus a granted page (/accounting).
+    expect(layout.split("isStaffOperationRoute(").length - 1).toBe(1);
+    expect(layout.split("staffMayOpen(").length - 1).toBe(2);
     expect(layout).not.toContain('["/calendar", "/workflow", "/memberships"]');
     // 5 since 11/11/2026: /counter, the counter till.
     // 6 since 25/11/2026: /new-client-form, the New Client Form.

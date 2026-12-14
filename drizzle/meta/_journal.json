@@ -1317,6 +1317,13 @@
       "when": 1797223602908,
       "tag": "0187_online_booking_closed_dates",
       "breakpoints": true
+    },
+    {
+      "idx": 188,
+      "version": "5",
+      "when": 1797224959240,
+      "tag": "0188_xero_connections",
+      "breakpoints": true
     }
   ]
 }

@@ -50,6 +50,7 @@ const GroomigoAdminSalons = lazyPage(() => import("./pages/GroomigoAdminSalons")
 const GroomigoAdminSalon = lazyPage(() => import("./pages/GroomigoAdminSalon"));
 const GroomigoAdminPayments = lazyPage(() => import("./pages/GroomigoAdminPayments"));
 const Settings = lazyPage(() => import("./pages/Settings"));
+const Accounting = lazyPage(() => import("./pages/Accounting"));
 const NotFound = lazyPage(() => import("./pages/NotFound"));
 
 // Pages — Public (no auth)
@@ -133,6 +134,7 @@ function Router() {
       <Route path="/groomigo-admin/salon/:id" component={GroomigoAdminSalon} />
       <Route path="/groomigo-admin/payments" component={GroomigoAdminPayments} />
       <Route path="/settings" component={Settings} />
+      <Route path="/accounting" component={Accounting} />
 
       {/* Public — no auth required */}
       <Route path="/login" component={Login} />

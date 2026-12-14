@@ -5,7 +5,7 @@ import { STAFF_OPERATION_ROUTES } from "@shared/staffRoutes";
 const all = new Set([
   "/calendar", "/workflow", "/clients", "/memberships", "/new-client-form", "/pricing",
   "/messages", "/portal-messages", "/email-campaigns",
-  "/analytics", "/reporting", "/staff", "/christmas",
+  "/analytics", "/reporting", "/accounting", "/staff", "/christmas",
 ]);
 
 describe("sidebarEntriesFor", () => {
@@ -32,7 +32,7 @@ describe("sidebarEntriesFor", () => {
     );
     expect(groups.clients).toEqual(["/clients", "/memberships", "/new-client-form"]);
     expect(groups.communication).toEqual(["/messages", "/portal-messages", "/email-campaigns"]);
-    expect(groups.admin).toEqual(["/pricing", "/analytics", "/reporting"]);
+    expect(groups.admin).toEqual(["/pricing", "/analytics", "/reporting", "/accounting"]);
   });
 
   /**

@@ -23,7 +23,7 @@ describe("staff sections", () => {
     expect(STAFF_SECTION_KEYS).toEqual([
       "appointments", "workflow", "pricing", "memberships", "clients",
       "analytics", "staff", "messages", "mass_text", "email_campaigns", "reporting",
-      "revenue_targets",
+      "revenue_targets", "accounting",
     ]);
     // Every section must map to a real route, or a tick box grants nothing.
     for (const s of STAFF_SECTIONS) expect(s.path.startsWith("/")).toBe(true);
