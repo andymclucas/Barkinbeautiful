@@ -71,8 +71,12 @@ export const ROLE_DEFAULTS: Record<StaffRole, RoleDefaults> = {
    * revenue targets". A manager runs the floor; what each groomer is
    * targeted to bring in is between them and the owner, and it can be
    * granted back to a specific manager without changing the title.
+   *
+   * Nor "Accounting & Xero" (14/12/2026): linking and unlinking the
+   * salon's books is the owner's call, or their accountant's, and is
+   * granted by hand.
    */
-  manager: { edit: ALL.filter((s) => s !== "revenue_targets"), viewOnly: [] },
+  manager: { edit: ALL.filter((s) => s !== "revenue_targets" && s !== "accounting"), viewOnly: [] },
 
   /**
    * Runs their own book and the salon's day, but not its people.

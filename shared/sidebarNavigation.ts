@@ -57,7 +57,7 @@ export const SIDEBAR_LAYOUT: readonly SidebarEntry[] = [
     label: "Communication",
     paths: ["/messages", "/portal-messages", "/email-campaigns"],
   },
-  { kind: "group", key: "admin", label: "Admin", paths: ["/pricing", "/analytics", "/reporting"] },
+  { kind: "group", key: "admin", label: "Admin", paths: ["/pricing", "/analytics", "/reporting", "/accounting"] },
   { kind: "item", path: "/staff" },
   // Owners only (canAdministerStaff); everyone else never has it permitted.
   { kind: "item", path: "/issues" },

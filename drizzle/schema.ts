@@ -2425,3 +2425,29 @@ export const onlineBookingClosedDates = mysqlTable("online_booking_closed_dates"
   createdByUserId: int("created_by_user_id"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (t) => [uniqueIndex("uniq_online_booking_closed_date").on(t.tenantId, t.date)]);
+
+// ─── Xero: one salon, one Xero organisation ─────────────────────────────────
+/**
+ * A salon's link to its own Xero (Xero plan stage 2, 14/12/2026). One row
+ * per salon. The access and refresh tokens are encrypted by server/xero.ts
+ * before they are written and never leave the server. Deleted on
+ * disconnect, so a missing row means "not connected".
+ *
+ * `xeroTenantId` is null while the person who connected has authorised more
+ * than one organisation and has not yet chosen; `availableOrgs` holds the
+ * choices until then.
+ */
+export const xeroConnections = mysqlTable("xero_connections", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenant_id").notNull(),
+  xeroTenantId: varchar("xero_tenant_id", { length: 64 }),
+  xeroTenantName: varchar("xero_tenant_name", { length: 255 }),
+  availableOrgs: text("available_orgs"),
+  accessTokenEnc: text("access_token_enc").notNull(),
+  refreshTokenEnc: text("refresh_token_enc").notNull(),
+  accessTokenExpiresAt: timestamp("access_token_expires_at").notNull(),
+  scopes: varchar("scopes", { length: 500 }),
+  connectedByUserId: int("connected_by_user_id"),
+  connectedAt: timestamp("connected_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+}, (t) => [uniqueIndex("uniq_xero_connection_tenant").on(t.tenantId)]);

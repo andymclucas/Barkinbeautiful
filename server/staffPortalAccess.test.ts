@@ -117,7 +117,9 @@ describe("canStaffUpdateAppointment", () => {
     // The route list moved to shared/staffRoutes.ts and is tested as
     // behaviour in staffRoutes.test.ts. It lived here as a literal while
     // DashboardLayout held TWO copies of it and this pinned only one.
-    expect(dashboardSource).toContain('user.role === "staff" && !isStaffOperationRoute(window.location.pathname)');
+    // Since 14/12/2026 the guard is staffMayOpen, which adds pages a staff
+    // login has been granted (the accountant's /accounting).
+    expect(dashboardSource).toContain('user.role === "staff" && !staffMayOpen(window.location.pathname, staffEditable)');
   });
 
   it("keeps the TV workflow display on a separate route and opens it independently of the controller board", () => {

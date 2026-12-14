@@ -51,7 +51,10 @@ describe("what Lauren asked for", () => {
     expect(roleCanView("manager", "revenue_targets")).toBe(false);
     const missing = defaultEditSections("owner")
       .filter((s) => !defaultEditSections("manager").includes(s));
-    expect(missing).toEqual(["revenue_targets"]);
+    // "accounting" (14/12/2026) is the salon's Xero link, newer than
+    // Lauren's rule: granted by hand to an accountant, not to every manager.
+    expect(missing).toEqual(["revenue_targets", "accounting"]);
+    expect(roleCanEdit("manager", "accounting")).toBe(false);
   });
 
   it("Groomer runs the salon but not its people", () => {

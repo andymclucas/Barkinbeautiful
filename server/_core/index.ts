@@ -11,6 +11,7 @@ import net from "net";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerStorageProxy } from "./storageProxy";
 import { registerUploadRoutes, imageServeHeaders } from "../uploadRoutes";
+import { registerXeroRoutes } from "../xeroRoutes";
 import { getAppBaseUrl, logAppUrlConfiguration } from "../appUrl";
 import { startPushFanout } from "../pushFanout";
 import { tenantIdForWebhook } from "../tenantByNumber";
@@ -240,6 +241,8 @@ async function startServer() {
   // Raw body parser for image uploads (must come before tRPC)
   app.use("/api/upload", express.raw({ type: "image/*", limit: "20mb" }));
   registerUploadRoutes(app as any);
+  // Xero sends the person back here after they approve the link (server/xeroRoutes.ts).
+  registerXeroRoutes(app as any);
   // Scheduled / Heartbeat handlers
   app.post("/api/scheduled/payment-retry", paymentRetryHandler);
   app.post("/api/scheduled/appointment-reminders", appointmentReminderHandler);

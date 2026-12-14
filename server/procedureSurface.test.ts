@@ -512,6 +512,14 @@ const OPERATIONAL = [
   "workflowRouter.setBathPriority",
   "workflowRouter.setCollectBy",
   "workflowRouter.updateStage",
+  // The salon's Xero link (14/12/2026). operationalProcedure so the
+  // accountant, a restricted staff login, can reach it; every one then
+  // checks mayManageXero (owner, platform admin, or the Accounting grant).
+  "xeroRouter.checkConnection",
+  "xeroRouter.chooseOrganisation",
+  "xeroRouter.disconnect",
+  "xeroRouter.startConnect",
+  "xeroRouter.status",
 ];
 
 describe("tRPC procedure surface", () => {
@@ -749,7 +757,9 @@ describe("tRPC procedure surface", () => {
     // 521 since 14/12/2026: onlineBookingClosedDates list, add and remove
     // (protectedProcedure, beside the online booking controls) and
     // forBookingPage (public), the days closed to new clients (ticket 0166).
-    expect(surface).toHaveLength(521);
+    // 526 since 14/12/2026: xero status, startConnect, chooseOrganisation,
+    // checkConnection and disconnect, all in OPERATIONAL (Xero plan stage 2).
+    expect(surface).toHaveLength(526);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 
@@ -843,7 +853,8 @@ describe("tRPC procedure surface", () => {
     // 171 since 07/12/2026: groomigoAdmin.amOperator, which only says
     // whether the caller is a Groomigo operator.
     // 172 since 08/12/2026: waitlist.joinNewClient (ticket 0148).
-    expect(OPERATIONAL).toHaveLength(172);
+    // 177 since 14/12/2026: the five xero procedures.
+    expect(OPERATIONAL).toHaveLength(177);
   });
 
   it("keeps the client list and pet creation reachable by staff", () => {
