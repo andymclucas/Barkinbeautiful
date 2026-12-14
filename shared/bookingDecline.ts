@@ -18,16 +18,19 @@ export type DeclineTextInput = {
   date: string;
 };
 
-function joinNames(names: readonly string[]): string {
-  if (names.length <= 1) return names[0] ?? "";
-  return `${names.slice(0, -1).join(", ")} & ${names[names.length - 1]}`;
-}
+/**
+ * Andy's wording, 14/12/2026 (Lauren asked "What does the customer receive
+ * if it's declined"; Andy wrote it at 5:04 pm), after a greeting. The dogs
+ * and the day are no longer named: the client knows which booking they
+ * made, and staff can still edit the text before it goes.
+ */
+export const DECLINE_TEXT_BODY =
+  "At this time, we are currently not able to confirm your booking. This could be for a number of reasons. Please select another date and time, or call the salon during business hours.";
 
 export function defaultDeclineText(input: DeclineTextInput): string {
   const first = input.clientFirstName?.trim() || "there";
-  const pets = joinNames(input.petNames.map(n => n?.trim() ?? "").filter(Boolean));
-  const who = pets || "your dog";
-  return `Hi ${first}, thanks for booking ${who} in for ${input.date}. Unfortunately we can't fit that booking in. Reply here or give us a call and we'll find another time.`;
+  // "Hi Sam, at this time, ..." reads as one sentence; the body is otherwise Andy's, word for word.
+  return `Hi ${first}, ${DECLINE_TEXT_BODY.charAt(0).toLowerCase()}${DECLINE_TEXT_BODY.slice(1)}`;
 }
 
 /** What actually goes out: trimmed, and nothing at all when left blank. */

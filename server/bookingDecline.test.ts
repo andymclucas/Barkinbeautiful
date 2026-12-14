@@ -2,17 +2,13 @@ import { describe, expect, it } from "vitest";
 import { declineTextToSend, defaultDeclineText, DECLINE_TEXT_MAX } from "../shared/bookingDecline";
 
 describe("defaultDeclineText", () => {
-  it("names the client, the dog and the day", () => {
+  it("is Andy's wording after the client's first name", () => {
     expect(defaultDeclineText({ clientFirstName: "Sam", petNames: ["Rex"], date: "Tuesday 22 December" }))
-      .toBe("Hi Sam, thanks for booking Rex in for Tuesday 22 December. Unfortunately we can't fit that booking in. Reply here or give us a call and we'll find another time.");
+      .toBe("Hi Sam, at this time, we are currently not able to confirm your booking. This could be for a number of reasons. Please select another date and time, or call the salon during business hours.");
   });
-  it("lists a family's dogs", () => {
-    expect(defaultDeclineText({ clientFirstName: "Sam", petNames: ["Rex", "Bo", "Ziggy"], date: "Monday" }))
-      .toContain("booking Rex, Bo & Ziggy in");
-  });
-  it("copes with missing names", () => {
+  it("copes with a missing name", () => {
     expect(defaultDeclineText({ clientFirstName: null, petNames: [null], date: "Monday" }))
-      .toContain("Hi there, thanks for booking your dog in");
+      .toMatch(/^Hi there, at this time/);
   });
 });
 
