@@ -1,4 +1,5 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { NewClientClosedDatesCard } from "@/components/NewClientClosedDatesCard";
 import DashboardLayout from "@/components/DashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { isActiveStaffValue } from "@/lib/staffStatus";
@@ -1084,6 +1085,7 @@ export default function Staff() {
 
         <TabsContent value="booking" className="mt-4">
           <OnlineBookingControls />
+          <div className="mt-6"><NewClientClosedDatesCard /></div>
           <div className="mt-6"><StaffOnlineBookingCards /></div>
         </TabsContent>
 

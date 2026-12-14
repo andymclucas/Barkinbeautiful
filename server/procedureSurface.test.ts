@@ -145,6 +145,9 @@ const PUBLIC = [
   // The New Client Form (25/11/2026). Creates a NEW client and dogs only;
   // a matching phone or email changes nothing (server/routers/newClientForm.ts).
   "newClientFormRouter.submit",
+  // Ticket 0166: the days closed to new clients, read by /book to show the
+  // message. Dates only, nothing about any client.
+  "onlineBookingClosedDatesRouter.forBookingPage",
   "onlineBookingRouter.createGuest",
   "onlineBookingRouter.listAvailableSlots",
   // The day's times for "No preferred groomer" (26/11/2026). The same
@@ -743,7 +746,10 @@ describe("tRPC procedure surface", () => {
     // 517 since 14/12/2026: bookingRequests.decline, turning down an
     // online request with a text (ticket 0166). protectedProcedure, like
     // approve: owners and admins take bookings, and it sends free text.
-    expect(surface).toHaveLength(517);
+    // 521 since 14/12/2026: onlineBookingClosedDates list, add and remove
+    // (protectedProcedure, beside the online booking controls) and
+    // forBookingPage (public), the days closed to new clients (ticket 0166).
+    expect(surface).toHaveLength(521);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 
@@ -764,7 +770,8 @@ describe("tRPC procedure surface", () => {
     // 76 since 26/11/2026: onlineBooking.listAvailableSlotsAnyGroomer.
     // 78 since 30/11/2026: the two portal phone sign-in procedures.
     // 79 since 06/12/2026: onlineBooking.noTimesHelp (ticket 0147).
-    expect(PUBLIC).toHaveLength(79);
+    // 80 since 14/12/2026: onlineBookingClosedDates.forBookingPage (ticket 0166).
+    expect(PUBLIC).toHaveLength(80);
   });
 
   it("exposes exactly these procedures to restricted staff", () => {

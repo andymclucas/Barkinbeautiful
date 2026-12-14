@@ -256,6 +256,8 @@ import { audienceFilterIs, audienceTypeForDisplay, audienceTypeForSend, campaign
 import { normaliseAustralianMobile } from "./inboundSms";
 import { paymentsRouter } from "./routers/payments";
 import { bookingRequestsRouter } from "./routers/bookingRequests";
+import { onlineBookingClosedDatesRouter } from "./routers/onlineBookingClosedDates";
+import { assertOpenToClient } from "./newClientClosedDates";
 import { randomUUID } from "node:crypto";
 import {
   expandDateRange, rangeLengthInDays, blockoutDateValue, blockoutDateKey,
@@ -14292,6 +14294,8 @@ const onlineBookingRouter = router({
     const email = input.email?.trim().toLowerCase() || null;
     const identity = email ? or(eq(clients.email, email), eq(clients.phone, input.phone)) : eq(clients.phone, input.phone);
     let [client] = await db.select({ id: clients.id, address: clients.address }).from(clients).where(and(eq(clients.tenantId, tenantOf(ctx, input)), identity)).limit(1);
+    // Ticket 0166: a day closed to new clients. Checked before anything is written.
+    await assertOpenToClient(db, tenantOf(ctx, input), client?.id ?? null, input.scheduledStart);
     if (!client) {
       // A new client's "Referred via" is where their first online booking came from.
       const [created] = await db.insert(clients).values({ tenantId: tenantOf(ctx, input), ...properName(input), phone: input.phone, email, address: input.address.trim(), status: "active", referralSource: bookingSourceFor(input.touch).source });
@@ -14373,6 +14377,8 @@ const onlineBookingRouter = router({
     const email = input.email?.trim().toLowerCase() || null;
     const identity = email ? or(eq(clients.email, email), eq(clients.phone, input.phone)) : eq(clients.phone, input.phone);
     let [client] = await db.select({ id: clients.id, address: clients.address }).from(clients).where(and(eq(clients.tenantId, tenantOf(ctx, input)), identity)).limit(1);
+    // Ticket 0166: a day closed to new clients. Checked before anything is written.
+    await assertOpenToClient(db, tenantOf(ctx, input), client?.id ?? null, input.scheduledStart);
     if (!client) {
       const [created] = await db.insert(clients).values({ tenantId: tenantOf(ctx, input), ...properName(input), phone: input.phone, email, address: input.address.trim(), status: "active" });
       client = { id: (created as any).insertId as number, address: input.address.trim() };
@@ -19199,6 +19205,8 @@ const clientPortalRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const { clientId, tenantId } = await resolvePortalClient(db, input, ctx.req);
+      // Ticket 0166: a day closed to new clients (no completed groom yet).
+      await assertOpenToClient(db, tenantId, clientId, input.scheduledStart);
       const options = await loadPortalBookingOptions(db, tenantId, clientId);
       if (!options.enabled) throw new TRPCError({ code: "BAD_REQUEST", message: "Online booking isn't open at the moment. Please contact the salon." });
       const requested = portalBookingDogs(input);
@@ -19794,6 +19802,7 @@ export const appRouter = router({
   clientPhotos: clientPhotosRouter,
   waitlist: waitlistRouter,
   bookingPricing: bookingPricingRouter,
+  onlineBookingClosedDates: onlineBookingClosedDatesRouter,
   membershipPlanChanges: membershipPlanChangesRouter,
   // Portal sign-in by a code texted to the client's mobile (ticket 0108).
   portalPhoneSignIn: portalPhoneSignInRouter,
