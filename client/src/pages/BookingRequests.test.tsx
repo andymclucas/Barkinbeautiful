@@ -69,7 +69,7 @@ describe("Declining a request (ticket 0166)", () => {
     const u = userEvent.setup({ delay: null });
     await u.click(screen.getAllByRole("button", { name: /Decline/ })[0]);
     const box = screen.getByRole("textbox", { name: "Text to the client" }) as HTMLTextAreaElement;
-    expect(box.value).toContain("Hi Sam, thanks for booking Rex & Bo in for Tuesday 22 December.");
+    expect(box.value).toContain("Hi Sam, at this time, we are currently not able to confirm your booking.");
     await u.click(screen.getByRole("button", { name: "Decline and send text" }));
     expect(g.__decline).toHaveBeenCalledWith({ appointmentId: 7, text: box.value });
   });
