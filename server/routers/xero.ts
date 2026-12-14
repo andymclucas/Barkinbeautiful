@@ -15,7 +15,7 @@ import { getDb } from "../db";
 import { xeroConnections } from "../../drizzle/schema";
 import { parseXeroOrgs, XERO_CALLBACK_PATH, XERO_NONCE_COOKIE, XERO_STATE_TTL_MS } from "@shared/xeroConnection";
 import {
-  checkXeroConnection, chooseOrg, connectedByName, disconnectXero, mayManageXero, newXeroNonce, xeroConfig, xeroConnectUrl,
+  checkXeroConnection, chooseOrg, connectedByName, disconnectXero, keepOnlyChosenOrg, mayManageXero, newXeroNonce, xeroConfig, xeroConnectUrl,
   xeroReturnBaseFor,
 } from "../xero";
 
@@ -70,7 +70,9 @@ export const xeroRouter = router({
       if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Xero isn't connected." });
       const org = chooseOrg(parseXeroOrgs(row.availableOrgs), input.xeroTenantId);
       if (!org) throw new TRPCError({ code: "BAD_REQUEST", message: "That organisation wasn't authorised in this sign-in." });
+      if (row.xeroTenantId) throw new TRPCError({ code: "CONFLICT", message: "This salon's organisation is already chosen. Disconnect to change it." });
       await db.update(xeroConnections).set({ xeroTenantId: org.tenantId, xeroTenantName: org.name }).where(eq(xeroConnections.id, row.id));
+      await keepOnlyChosenOrg(db, xeroConfig(), tenantId, org);
       return { orgName: org.name };
     }),
 

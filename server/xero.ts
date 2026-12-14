@@ -302,6 +302,30 @@ export async function connectedByName(db: any, userId: number | null): Promise<s
   return u?.name ?? null;
 }
 
+/**
+ * After the salon picks its organisation, release the others from that
+ * sign-in at Xero, so the stored token can reach only this salon's books.
+ * Best effort: they are dropped from the row either way.
+ */
+export async function keepOnlyChosenOrg(db: any, config: XeroConfig | null, tenantId: number, chosen: XeroOrg): Promise<void> {
+  const [row] = await db.select().from(xeroConnections).where(eq(xeroConnections.tenantId, tenantId)).limit(1);
+  if (!row) return;
+  const others = parseXeroOrgs(row.availableOrgs).filter(o => o.connectionId !== chosen.connectionId);
+  if (config && others.length) {
+    try {
+      const access = await xeroAccessToken(db, config, tenantId);
+      if (access) {
+        for (const org of others) {
+          await fetch(`${XERO_CONNECTIONS_URL}/${encodeURIComponent(org.connectionId)}`, { method: "DELETE", headers: { Authorization: `Bearer ${access.token}` } });
+        }
+      }
+    } catch (error) {
+      console.error("[xero] could not release the unchosen organisations:", error);
+    }
+  }
+  await db.update(xeroConnections).set({ availableOrgs: JSON.stringify([chosen]) }).where(eq(xeroConnections.id, row.id));
+}
+
 export function chooseOrg(orgs: XeroOrg[], xeroTenantId: string): XeroOrg | null {
   return orgs.find(o => o.tenantId === xeroTenantId) ?? null;
 }
