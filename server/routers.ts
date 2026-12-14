@@ -4,6 +4,7 @@ import { dateOfBirthFromAge } from "../shared/newClientForm";
 import { planFamilyLink, strandedAfterUnlink } from "@shared/familyLink";
 import { dateTimeFormat } from "@shared/intlCache";
 import { petPhotoDeletionVerdict } from "@shared/petPhotoDeletion";
+import { REPEAT_SHIFT_STATES, shiftedVisit } from "@shared/repeatShift";
 import { declineHistoryByMembership, NO_DECLINES, type DeclineHistory } from "@shared/declineHistory";
 import { lapsedPetsByClient } from "@shared/lapsedPets";
 import { duplicateBookingMessage } from "@shared/duplicateBooking";
@@ -4072,6 +4073,12 @@ const calendarRouter = router({
        * ask keeps the text.
        */
       textClient: z.boolean().optional(),
+      /*
+       * Move every later visit in this booking's repeat by the same amount
+       * (fix desk 0169, shared/repeatShift.ts). Visits still to come only,
+       * and none of them is texted about.
+       */
+      withLaterInSeries: z.boolean().optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       { const lengthProblem = bookingLengthProblem(input.scheduledStart, input.scheduledEnd); if (lengthProblem) throw new TRPCError({ code: "BAD_REQUEST", message: lengthProblem }); }
@@ -4116,6 +4123,38 @@ const calendarRouter = router({
         .from(appointments)
         .where(eq(appointments.id, input.appointmentId))
         .limit(1);
+      /*
+       * The later visits in the repeat, also found BEFORE anything moves:
+       * same repeat, after this visit's old start, still to come. Without
+       * withBooking only this dog's own visits go, matching "Only Rex will
+       * move" on the tick box above it.
+       */
+      const laterInSeries: Array<{ id: number; scheduledStart: Date; scheduledEnd: Date }> = [];
+      const shiftMs = before ? parseBrisbaneLocalDateTime(input.scheduledStart).getTime() - new Date(before.scheduledStart).getTime() : 0;
+      if (input.withLaterInSeries && before && Number.isFinite(shiftMs) && shiftMs !== 0) {
+        const [series] = await db
+          .select({ tenantId: appointments.tenantId, recurringGroupId: appointments.recurringGroupId, petId: appointments.petId })
+          .from(appointments).where(eq(appointments.id, input.appointmentId)).limit(1);
+        if (series?.recurringGroupId) {
+          const rows = await db
+            .select({ id: appointments.id, scheduledStart: appointments.scheduledStart, scheduledEnd: appointments.scheduledEnd })
+            .from(appointments)
+            .where(and(
+              eq(appointments.tenantId, series.tenantId),
+              eq(appointments.recurringGroupId, series.recurringGroupId),
+              gt(appointments.scheduledStart, before.scheduledStart),
+              inArray(appointments.workflowState, [...REPEAT_SHIFT_STATES]),
+              ne(appointments.id, input.appointmentId),
+              ...(input.withBooking ? [] : [eq(appointments.petId, series.petId)]),
+            ));
+          const companionIds = new Set(companions.map(row => row.id));
+          for (const row of rows) {
+            if (companionIds.has(row.id)) continue;
+            await requireApprovedStaffAppointmentAccess(db, ctx, row.id);
+            laterInSeries.push(row);
+          }
+        }
+      }
       // Omitted staffId leaves the groomer alone; null unassigns. See
       // buildRescheduleUpdate — the old `input.staffId ?? null` took the
       // dog off its groomer whenever a caller moved only the time.
@@ -4135,6 +4174,13 @@ const calendarRouter = router({
           staffId: undefined,
         })).where(and(eq(appointments.id, row.id), eq(appointments.workflowState, "scheduled")));
       }
+      // Later visits keep their own length and groomer; no text for these.
+      for (const row of laterInSeries) {
+        await db.update(appointments).set(buildRescheduleUpdate({
+          ...shiftedVisit(row, shiftMs),
+          staffId: undefined,
+        })).where(and(eq(appointments.id, row.id), inArray(appointments.workflowState, [...REPEAT_SHIFT_STATES])));
+      }
       /*
        * Andy, 04/11/2026: "Send auto cancellation and reschedule texts
        * also." Only a change of DAY reaches the client — staff drag
@@ -4150,7 +4196,7 @@ const calendarRouter = router({
         : before
           ? await sendRescheduleNotice(db, input.appointmentId, before.scheduledStart)
           : { sent: false as const, reason: "appointment not found" };
-      return { success: true, notice, movedWith: companions.length };
+      return { success: true, notice, movedWith: companions.length, movedLater: laterInSeries.length };
     }),
 
   updateDetails: operationalProcedure
