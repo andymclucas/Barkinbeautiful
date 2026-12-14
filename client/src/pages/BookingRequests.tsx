@@ -2,7 +2,10 @@ import { trpc } from "@/lib/trpc";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { CalendarDays, Check, Inbox, Loader2 } from "lucide-react";
+import { CalendarDays, Check, Inbox, Loader2, X } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { DECLINE_TEXT_MAX, defaultDeclineText } from "@shared/bookingDecline";
 import { Link } from "wouter";
 import { toast } from "sonner";
 import { getActiveTimeZone } from "@/lib/timezone";
@@ -48,6 +51,21 @@ export default function BookingRequests() {
     onError: (e) => toast.error(e.message),
   });
 
+  // Ticket 0166: decline a request, with a text the person can rewrite.
+  const [declining, setDeclining] = useState<{ id: number; label: string; text: string } | null>(null);
+  const decline = trpc.bookingRequests.decline.useMutation({
+    onSuccess: (r) => {
+      if (r.declined === 0) toast.error("That booking is not waiting for approval any more.");
+      else if (r.textError) toast.warning("Declined. The text did not go.", { description: r.textError, duration: 15000 });
+      else toast.success(r.texted ? "Declined, and the client has been texted." : "Declined. No text sent.");
+      setDeclining(null);
+      void utils.bookingRequests.list.invalidate();
+      void utils.bookingRequests.history.invalidate();
+      void utils.sidebarCounts.get.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const tz = getActiveTimeZone();
   const when = (d: Date | string) =>
     new Date(d).toLocaleString("en-AU", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: tz });
@@ -71,6 +89,26 @@ export default function BookingRequests() {
             <span className="text-muted-foreground">{sources.data!.map((s) => `${s.source} ${s.n}`).join(" · ")}</span>
           </div>
         )}
+
+        <Dialog open={declining !== null} onOpenChange={(o) => { if (!o) setDeclining(null); }}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Decline this booking?</DialogTitle>
+              <DialogDescription>
+                {declining?.label}. It comes off the calendar and frees the time. This text goes to the client; change it, or clear it to send nothing.
+              </DialogDescription>
+            </DialogHeader>
+            <Textarea rows={5} maxLength={DECLINE_TEXT_MAX} aria-label="Text to the client" value={declining?.text ?? ""}
+              onChange={(e) => setDeclining((d) => (d ? { ...d, text: e.target.value } : d))} />
+            <DialogFooter className="gap-2">
+              <Button variant="outline" onClick={() => setDeclining(null)}>Keep it</Button>
+              <Button variant="destructive" disabled={decline.isPending}
+                onClick={() => declining && decline.mutate({ appointmentId: declining.id, text: declining.text })}>
+                {decline.isPending ? "Declining…" : declining?.text.trim() ? "Decline and send text" : "Decline, no text"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList>
@@ -109,6 +147,18 @@ export default function BookingRequests() {
                     <div className="flex shrink-0 gap-2">
                       <Button asChild variant="outline" size="sm" className="gap-1.5">
                         <Link href={r.calendarHref}><CalendarDays className="h-4 w-4" /> Open in calendar</Link>
+                      </Button>
+                      <Button variant="outline" size="sm" className="gap-1.5 border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800"
+                        onClick={() => {
+                          const family = rows.filter((o) => o.id === r.id || (r.sessionId && o.sessionId === r.sessionId));
+                          const date = new Date(r.scheduledStart).toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long", timeZone: tz });
+                          setDeclining({
+                            id: r.id,
+                            label: `${family.map((f) => f.petName).filter(Boolean).join(" & ") || "This booking"} · ${when(r.scheduledStart)}`,
+                            text: defaultDeclineText({ clientFirstName: r.clientFirstName, petNames: family.map((f) => f.petName), date }),
+                          });
+                        }}>
+                        <X className="h-4 w-4" /> Decline
                       </Button>
                       <Button size="sm" className="gap-1.5" disabled={approve.isPending} onClick={() => approve.mutate({ appointmentId: r.id })}>
                         <Check className="h-4 w-4" /> Approve

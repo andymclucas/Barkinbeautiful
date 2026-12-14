@@ -7,16 +7,17 @@ vi.mock("@/lib/trpc", () => ({
   trpc: {
     useUtils: () => ({ bookingRequests: { list: { invalidate: vi.fn() }, history: { invalidate: vi.fn() } }, sidebarCounts: { get: { invalidate: vi.fn() } } }),
     bookingRequests: {
-      list: { useQuery: () => ({ data: [], isLoading: false }) },
+      list: { useQuery: () => ({ data: g.__waiting ?? [], isLoading: false }) },
       sourceSummary: { useQuery: () => ({ data: [] }) },
       history: { useQuery: (_: unknown, opts: { enabled: boolean }) => ({ data: opts.enabled ? g.__history : undefined, isLoading: false }) },
       approve: { useMutation: () => ({ isPending: false, mutate: vi.fn() }) },
+      decline: { useMutation: () => ({ isPending: false, mutate: g.__decline }) },
     },
   },
 }));
 vi.mock("@/components/DashboardLayout", () => ({ default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock("wouter", () => ({ Link: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a> }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 vi.mock("@/lib/timezone", () => ({ getActiveTimeZone: () => "Australia/Brisbane" }));
 
 import BookingRequests from "./BookingRequests";
@@ -50,5 +51,35 @@ describe("Booking requests history (01/12/2026)", () => {
     const items = within(screen.getByTestId("booking-history")).getAllByRole("listitem");
     expect(items).toHaveLength(1);
     expect(items[0]).toHaveTextContent("Milo");
+  });
+});
+
+describe("Declining a request (ticket 0166)", () => {
+  beforeEach(() => {
+    g.__history = [];
+    g.__decline = vi.fn();
+    g.__waiting = [
+      { ...row(7, "Rex", "waiting"), sessionId: "s1", status: "pending", scheduledStart: "2026-12-22T03:00:00Z", clientFirstName: "Sam" },
+      { ...row(8, "Bo", "waiting"), sessionId: "s1", status: "pending", scheduledStart: "2026-12-22T03:00:00Z", clientFirstName: "Sam" },
+    ];
+  });
+
+  it("offers a text naming the family's dogs and the day, and sends what is in the box", async () => {
+    render(<BookingRequests />);
+    const u = userEvent.setup({ delay: null });
+    await u.click(screen.getAllByRole("button", { name: /Decline/ })[0]);
+    const box = screen.getByRole("textbox", { name: "Text to the client" }) as HTMLTextAreaElement;
+    expect(box.value).toContain("Hi Sam, thanks for booking Rex & Bo in for Tuesday 22 December.");
+    await u.click(screen.getByRole("button", { name: "Decline and send text" }));
+    expect(g.__decline).toHaveBeenCalledWith({ appointmentId: 7, text: box.value });
+  });
+
+  it("declines with no text when the box is cleared", async () => {
+    render(<BookingRequests />);
+    const u = userEvent.setup({ delay: null });
+    await u.click(screen.getAllByRole("button", { name: /Decline/ })[0]);
+    await u.clear(screen.getByRole("textbox", { name: "Text to the client" }));
+    await u.click(screen.getByRole("button", { name: "Decline, no text" }));
+    expect(g.__decline).toHaveBeenCalledWith({ appointmentId: 7, text: "" });
   });
 });

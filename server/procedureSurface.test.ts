@@ -740,7 +740,10 @@ describe("tRPC procedure surface", () => {
     // 516 since 11/12/2026: prepaidCredit.groomForAppointment, the line
     // under a prepaid booking's $0 price (ticket 0164). protectedProcedure,
     // like prepaidCredit.status: it carries the client's balance.
-    expect(surface).toHaveLength(516);
+    // 517 since 14/12/2026: bookingRequests.decline, turning down an
+    // online request with a text (ticket 0166). protectedProcedure, like
+    // approve: owners and admins take bookings, and it sends free text.
+    expect(surface).toHaveLength(517);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 
