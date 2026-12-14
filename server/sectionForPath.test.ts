@@ -73,6 +73,10 @@ describe("every namespace is classified on purpose", () => {
       // Upgrading or downgrading a membership, 10/12/2026. Every procedure
       // is adminProcedure, so a section tick could add nothing.
       "membershipPlanChanges",
+      // Days closed to new clients in online booking, 14/12/2026 (ticket
+      // 0166). Exempt like onlineBooking, whose controls it sits beside:
+      // its writes are protectedProcedure, so restricted staff never reach them.
+      "onlineBookingClosedDates",
     ];
     const unclassified = appRouterNamespaces().filter((ns) =>
       !(ns in SECTION_BY_NAMESPACE)

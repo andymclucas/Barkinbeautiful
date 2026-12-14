@@ -2409,3 +2409,19 @@ export const issueReportVideoChunks = mysqlTable("issue_report_video_chunks", {
   createdByUserId: int("created_by_user_id").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (t) => [uniqueIndex("uq_issue_video_chunk").on(t.videoKey, t.seq)]);
+
+// ─── Online booking: days closed to new clients ──────────────────────────────
+/**
+ * Ticket 0166 (Lauren, 14/12/2026): "preferably would like just regular
+ * clients come the last 2 days ... Online bookings I would like to block
+ * out some dates for new clients." One row per salon day (Brisbane date,
+ * YYYY-MM-DD) on which a client with no completed groom here cannot book
+ * online. Regulars book as normal. Staff bookings are unaffected.
+ */
+export const onlineBookingClosedDates = mysqlTable("online_booking_closed_dates", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenant_id").notNull(),
+  date: varchar("date", { length: 10 }).notNull(),
+  createdByUserId: int("created_by_user_id"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (t) => [uniqueIndex("uniq_online_booking_closed_date").on(t.tenantId, t.date)]);

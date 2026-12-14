@@ -37,6 +37,9 @@ vi.mock("@/lib/trpc", () => {
         listPreviewAvailableSlotsAnyGroomer: { useQuery: () => ({ data: [], isLoading: false }) },
         noTimesHelp: { useQuery: () => ({ data: { phone: "07 3823 4567", email: "hello@example.com", waitlistOpen: true } }) },
       },
+      onlineBookingClosedDates: {
+        forBookingPage: { useQuery: () => ({ data: g.__closedDates ?? [] }) },
+      },
     },
   };
 });
@@ -228,5 +231,20 @@ describe("Online booking: No preferred groomer", () => {
     await u.type(screen.getByPlaceholderText("e.g. 14.5"), "8");
     await u.click(screen.getByRole("button", { name: "Find next available" }));
     expect(nextAvailable).toHaveBeenCalledWith({ staffId: null, serviceType: "classic_groom", petWeightKg: 8 });
+  });
+});
+
+describe("Online booking: days closed to new clients (ticket 0166)", () => {
+  it("shows the message on a closed day and not on an open one", async () => {
+    g.__closedDates = ["2026-12-22"];
+    const u = userEvent.setup();
+    render(<OnlineBooking />);
+    const date = screen.getByRole("textbox", { name: "Date" });
+    await u.type(date, "2026-12-21");
+    expect(screen.queryByTestId("closed-to-new-clients")).not.toBeInTheDocument();
+    await u.clear(date);
+    await u.type(date, "2026-12-22");
+    expect(screen.getByTestId("closed-to-new-clients")).toHaveTextContent("This day is for our regular clients. New clients, please choose another day.");
+    g.__closedDates = undefined;
   });
 });
