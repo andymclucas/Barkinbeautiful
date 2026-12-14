@@ -14,6 +14,7 @@
  */
 
 import { notificationBody } from "./notificationDelivery";
+import { isConfirmationReply } from "./messageThreadSection";
 
 /**
  * What the event bus actually publishes, loosely typed.
@@ -44,6 +45,7 @@ export type PushEventInput = {
   fromNumber?: string;
   body?: string;
   transcriptText?: string | null;
+  replyIntent?: string | null;
 };
 
 export type PushPayload = {
@@ -169,6 +171,8 @@ export function pushForEvent(event: PushEventInput): PushPayload | null {
   }
 
   if (event.type === "new-message") {
+    // Confirmations only: no push for a bare Y or N (Andy, 14/12/2026).
+    if (isConfirmationReply(event.replyIntent)) return null;
     return {
       title: `Message from ${who}`,
       body: notificationBody(event.body ?? ""),

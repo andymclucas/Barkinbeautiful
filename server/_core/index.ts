@@ -566,6 +566,7 @@ async function startServer() {
         clientName: caller.displayName,
         petNames: caller.petNames,
         body: String(Body ?? ""),
+        replyIntent: intent,
       });
     }
     res.set("Content-Type", "text/xml");

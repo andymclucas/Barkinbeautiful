@@ -213,3 +213,14 @@ describe("prepaid credit running low (Andy, 04/12/2026)", () => {
     expect(PUSH_URGENCY["prepaid-credit"]).toBe("normal");
   });
 });
+
+describe("no push for a bare Y or N to a reminder (Andy, 14/12/2026)", () => {
+  const base = { type: "new-message", id: 1, clientName: "A Client", fromNumber: "0400000000", body: "Y" };
+  it("sends nothing for confirm or cancel", () => {
+    expect(pushForEvent({ ...base, replyIntent: "confirm" })).toBeNull();
+    expect(pushForEvent({ ...base, body: "N", replyIntent: "cancel" })).toBeNull();
+  });
+  it("still pushes an ordinary message", () => {
+    expect(pushForEvent({ ...base, body: "Running 10 late", replyIntent: "unknown" })).not.toBeNull();
+  });
+});
