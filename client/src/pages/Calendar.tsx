@@ -122,6 +122,7 @@ import { showsMembershipMark } from "@shared/membershipMark";
 import { SessionDogCounts } from "@/components/SessionDogCounts";
 import { skippedOccurrenceMessages } from "@shared/recurringSkipped";
 import { moveAsksAboutText } from "@shared/moveTextQuestion";
+import { repeatShiftHint, repeatShiftMs } from "@shared/repeatShift";
 import { MoveTextQuestion } from "@/components/MoveTextQuestion";
 import { liveSiblings, sameColumnSiblings, columnCardMembers, strayedSessionMembers } from "@shared/bookingSiblings";
 import { splitAppointmentsByTime } from "@shared/appointmentHistorySplit";
@@ -1716,6 +1717,8 @@ export default function Calendar() {
   /* Whether changing the day or time takes the other dogs on the booking
      along. On by default: Lauren, 18/11/2026, "it just moves one dog". */
   const [moveWholeBooking, setMoveWholeBooking] = useState(true);
+  // Off until ticked: moving the rest of a repeat is never assumed (fix desk 0169).
+  const [moveLaterVisits, setMoveLaterVisits] = useState(false);
   // Per-pet price overrides for multi-pet sessions: { [appointmentId]: price string }
   const [siblingPrices, setSiblingPrices] = useState<Record<number, string>>({});
   // Per-pet service overrides for multi-pet sessions: { [appointmentId]: serviceType }
@@ -2082,7 +2085,12 @@ export default function Calendar() {
     [],
   );
   const rescheduleMutation = trpc.calendar.reschedule.useMutation({
-    onSuccess: () => { toast.success("Appointment updated"); closeEditDialog(); refetch(); },
+    onSuccess: (result) => {
+      const later = (result as { movedLater?: number }).movedLater ?? 0;
+      toast.success(later > 0 ? `Appointment updated, and ${later} later visit${later === 1 ? "" : "s"} in the repeat moved` : "Appointment updated");
+      closeEditDialog();
+      refetch();
+    },
     onError: (e) => toast.error(e.message),
   });
   const updateDetailsMutation = trpc.calendar.updateDetails.useMutation({
@@ -3377,6 +3385,7 @@ export default function Calendar() {
     setSelectedStylePetId(null);
     setSiblingGroomers({});
     setMoveWholeBooking(true);
+    setMoveLaterVisits(false);
     setSiblingPrices({});
     setSiblingServices({});
     setSkippedRepeat([]);
@@ -3472,6 +3481,10 @@ export default function Calendar() {
       const answer = await askAboutText();
       if (answer === null) return;
       for (const call of rescheduleCalls) (call as { textClient?: boolean }).textClient = answer;
+    }
+
+    if (moveLaterVisits && rescheduleCalls[0] && (editAppt as { recurringGroupId?: string | null }).recurringGroupId) {
+      rescheduleCalls[0].withLaterInSeries = true;
     }
 
     // A product or extra picked in its box but not added with that box's
@@ -6769,6 +6782,29 @@ export default function Calendar() {
                             ? `${names} will move too.`
                             : `Only ${editAppt.petName} will move. ${names} will stay where they are.`}
                         </span>
+                      </span>
+                    </label>
+                  );
+                })()}
+                {(() => {
+                  // In a repeat and the start has changed: offer to move
+                  // the later visits by the same amount (fix desk 0169).
+                  if (!editRepeatStartDirty || preservesCancelledSchedule) return null;
+                  if (!(editAppt as { recurringGroupId?: string | null }).recurringGroupId) return null;
+                  const hint = repeatShiftHint(repeatShiftMs(editAppt.scheduledStart, editForm.scheduledStart));
+                  if (!hint) return null;
+                  return (
+                    <label className="flex items-start gap-2 rounded-lg border bg-muted/40 p-2.5 text-sm">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 h-4 w-4 rounded accent-primary"
+                        data-testid="move-later-visits"
+                        checked={moveLaterVisits}
+                        onChange={(event) => setMoveLaterVisits(event.target.checked)}
+                      />
+                      <span>
+                        <span className="font-medium">Also move the later visits in this repeat</span>
+                        <span className="block text-xs text-muted-foreground">{hint}</span>
                       </span>
                     </label>
                   );

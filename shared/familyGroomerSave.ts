@@ -45,6 +45,8 @@ export type RescheduleCall = {
   staffId: number | null;
   /** Take the other dogs on the booking along. Only ever set on the first dog's call. */
   withBooking?: boolean;
+  /** Move the later visits in this repeat by the same amount (shared/repeatShift.ts). First dog's call only. */
+  withLaterInSeries?: boolean;
 };
 
 /** "" means Unassigned; anything else is a staff id. */
