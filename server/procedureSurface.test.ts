@@ -759,7 +759,10 @@ describe("tRPC procedure surface", () => {
     // forBookingPage (public), the days closed to new clients (ticket 0166).
     // 526 since 14/12/2026: xero status, startConnect, chooseOrganisation,
     // checkConnection and disconnect, all in OPERATIONAL (Xero plan stage 2).
-    expect(surface).toHaveLength(526);
+    // 527 since 15/12/2026: staff.closurePlan, the dogs on days being
+    // closed and where they would move (fix desk 0171). adminProcedure,
+    // like closeSalon.
+    expect(surface).toHaveLength(527);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 
