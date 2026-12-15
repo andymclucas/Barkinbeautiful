@@ -17,7 +17,11 @@ describe("appointmentsByDate index hint", () => {
     // planner is free to go back to scanning every salon's bookings.
     const source = readFileSync(resolve(process.cwd(), "server/routers.ts"), "utf8");
     // 21 since 27/11/2026: staff.publicHolidays counts dogs per holiday.
-    expect(source.match(/\.from\(appointments, appointmentsByDate\)/g)?.length).toBe(21);
+    // 20 since 15/12/2026: closeSalon's booked-dogs check moved to
+    // server/closureMoves.ts (fix desk 0171), counted below.
+    expect(source.match(/\.from\(appointments, appointmentsByDate\)/g)?.length).toBe(20);
+    const closure = readFileSync(resolve(process.cwd(), "server/closureMoves.ts"), "utf8");
+    expect(closure.match(/\.from\(appointments, appointmentsByDate\)/g)?.length).toBe(2);
     // The board's change check moved to server/liveBoard.ts (23/11/2026).
     const live = readFileSync(resolve(process.cwd(), "server/liveBoard.ts"), "utf8");
     expect(live.match(/\.from\(appointments, appointmentsByDate\)/g)?.length).toBe(1);

@@ -682,6 +682,11 @@ export function StaffReviewProfile() {
  * Runs are shown as runs. The table stores a row per day, so a fortnight
  * off is twelve rows; listing those would bury the one fact that matters.
  */
+/** "Fri 26 Mar 2027" from a YYYY-MM-DD key, read as a calendar date. */
+function formatDayKey(key: string): string {
+  return new Date(`${key}T00:00:00Z`).toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
 function BlockoutControls() {
   /**
    * The salon's today, not UTC's.
@@ -709,6 +714,33 @@ function BlockoutControls() {
   const [closeFrom, setCloseFrom] = useState("");
   const [closeTo, setCloseTo] = useState("");
   const [closeReason, setCloseReason] = useState("Salon closed");
+  /*
+   * Days with dogs on them: the list, and the day they would move to,
+   * shown before anything changes (fix desk 0171, shared/closureMoves.ts).
+   */
+  type ClosurePending = {
+    startDate: string; endDate: string; reason: string;
+    bookings: Array<{ id: number; petName: string | null; clientName: string; startLocal: string; staffName: string | null; workflowState: string }>;
+    target: string | null; alreadyOnTarget: number;
+  };
+  const [closurePending, setClosurePending] = useState<ClosurePending | null>(null);
+  const [planBusy, setPlanBusy] = useState(false);
+  const blockoutUtils = trpc.useUtils();
+  const startClose = async (startDate: string, endDate: string, reason: string) => {
+    setPlanBusy(true);
+    try {
+      const plan = await blockoutUtils.staff.closurePlan.fetch({ startDate, endDate });
+      if (plan.bookings.length === 0) {
+        closeSalon.mutate({ startDate, endDate, reason });
+        return;
+      }
+      setClosurePending({ startDate, endDate, reason, ...plan });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not check the diary");
+    } finally {
+      setPlanBusy(false);
+    }
+  };
   // Queensland public holidays on open days (Lauren, 27/11/2026, ticket 0096).
   const holidays = trpc.staff.publicHolidays.useQuery(undefined, { enabled: closeOpen });
   const [holidayBusy, setHolidayBusy] = useState(false);
@@ -728,10 +760,14 @@ function BlockoutControls() {
   };
   const closeSalon = trpc.staff.closeSalon.useMutation({
     onSuccess: (r) => {
+      const movedNote = r.moved && r.movedTo
+        ? ` · ${r.moved} dog${r.moved === 1 ? "" : "s"} moved to ${formatDayKey(r.movedTo)}, clients not texted`
+        : "";
       toast.success(
         `Salon closed for ${r.days} day${r.days === 1 ? "" : "s"}`,
-        { description: `${r.created} blockouts across ${r.staff} staff${r.alreadyBlocked ? ` · ${r.alreadyBlocked} already blocked` : ""}` },
+        { description: `${r.created} blockouts across ${r.staff} staff${r.alreadyBlocked ? ` · ${r.alreadyBlocked} already blocked` : ""}${movedNote}` },
       );
+      setClosurePending(null);
       setCloseFrom(""); setCloseTo("");
       void refetch();
       void holidays.refetch();
@@ -822,8 +858,46 @@ function BlockoutControls() {
           <p className="text-sm font-semibold">Close the salon</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
             Blocks every active groomer for these days — Christmas, a public holiday, a shutdown.
-            It is refused if any dog is still booked in, so move those first.
+            If dogs are booked on those days you&rsquo;ll see them first, and can move them to the next open day.
           </p>
+          {closurePending && (
+            <div className="mt-3 rounded-md border border-amber-300 bg-background p-3" data-testid="closure-move-plan">
+              <p className="text-sm font-semibold">
+                {closurePending.bookings.length} dog{closurePending.bookings.length === 1 ? " is" : "s are"} booked on {closurePending.startDate === closurePending.endDate ? formatDayKey(closurePending.startDate) : `${formatDayKey(closurePending.startDate)} to ${formatDayKey(closurePending.endDate)}`}
+              </p>
+              <ul className="mt-2 max-h-56 divide-y overflow-auto rounded border text-sm">
+                {closurePending.bookings.map(b => (
+                  <li key={b.id} className="flex flex-wrap justify-between gap-2 px-2 py-1.5">
+                    <span><span className="font-medium">{b.petName ?? "Dog"}</span><span className="text-muted-foreground"> · {b.clientName}</span></span>
+                    <span className="text-muted-foreground">{formatDayKey(b.startLocal.slice(0, 10))} {b.startLocal.slice(11, 16)}{b.staffName ? ` · ${b.staffName}` : ""}</span>
+                  </li>
+                ))}
+              </ul>
+              {closurePending.bookings.some(b => b.workflowState !== "scheduled") ? (
+                <p className="mt-2 text-xs text-destructive">A dog is already at the salon on one of these days, so they can&rsquo;t be closed.</p>
+              ) : closurePending.target ? (
+                <>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    They&rsquo;ll move to <span className="font-medium text-foreground">{formatDayKey(closurePending.target)}</span>, the next open day, at the same time with the same groomer
+                    {closurePending.alreadyOnTarget > 0 ? `. ${closurePending.alreadyOnTarget} dog${closurePending.alreadyOnTarget === 1 ? " is" : "s are"} already booked that day` : ""}.
+                    Clients are not texted, so let them know.
+                  </p>
+                  <div className="mt-2 flex gap-2">
+                    <Button size="sm" disabled={closeSalon.isPending}
+                      onClick={() => closeSalon.mutate({
+                        startDate: closurePending.startDate, endDate: closurePending.endDate,
+                        reason: closurePending.reason, moveBookedTo: closurePending.target ?? undefined,
+                      })}>
+                      {closeSalon.isPending ? "Moving…" : `Move ${closurePending.bookings.length === 1 ? "it" : "them"} and close`}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setClosurePending(null)}>Cancel</Button>
+                  </div>
+                </>
+              ) : (
+                <p className="mt-2 text-xs text-destructive">No open day found in the two months after, so move these by hand.</p>
+              )}
+            </div>
+          )}
           <div className="mt-2 flex flex-wrap items-end gap-2">
             <div>
               <Label htmlFor="close-from" className="text-xs">From</Label>
@@ -843,11 +917,9 @@ function BlockoutControls() {
                 <option>Public holiday</option>
               </select>
             </div>
-            <Button size="sm" disabled={!closeFrom || closeSalon.isPending}
-              onClick={() => closeSalon.mutate({
-                startDate: closeFrom, endDate: closeTo || closeFrom, reason: closeReason,
-              })}>
-              {closeSalon.isPending ? "Closing…" : "Close these days"}
+            <Button size="sm" disabled={!closeFrom || closeSalon.isPending || planBusy}
+              onClick={() => void startClose(closeFrom, closeTo || closeFrom, closeReason)}>
+              {closeSalon.isPending ? "Closing…" : planBusy ? "Checking…" : "Close these days"}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setCloseOpen(false)}>Cancel</Button>
           </div>
@@ -882,7 +954,12 @@ function BlockoutControls() {
                     {h.closed ? (
                       <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">Closed</span>
                     ) : h.dogsBooked > 0 ? (
-                      <span className="text-xs text-amber-700 dark:text-amber-400">{h.dogsBooked} dog{h.dogsBooked === 1 ? "" : "s"} booked, move them first</span>
+                      <span className="flex items-center gap-2">
+                        <span className="text-xs text-amber-700 dark:text-amber-400">{h.dogsBooked} dog{h.dogsBooked === 1 ? "" : "s"} booked</span>
+                        <Button size="sm" variant="outline" className="h-7" disabled={holidayBusy || planBusy || closeSalon.isPending} onClick={() => void startClose(h.date, h.date, "Public holiday")}>
+                          Close…
+                        </Button>
+                      </span>
                     ) : (
                       <Button size="sm" variant="outline" className="h-7" disabled={holidayBusy || closeSalon.isPending} onClick={() => void closeHolidays([h.date])}>
                         Close

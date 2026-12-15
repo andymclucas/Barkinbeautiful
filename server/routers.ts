@@ -5,6 +5,8 @@ import { planFamilyLink, strandedAfterUnlink } from "@shared/familyLink";
 import { dateTimeFormat } from "@shared/intlCache";
 import { petPhotoDeletionVerdict } from "@shared/petPhotoDeletion";
 import { REPEAT_SHIFT_STATES, shiftedVisit } from "@shared/repeatShift";
+import { movedLocalStart } from "@shared/closureMoves";
+import { closurePlan } from "./closureMoves";
 import { declineHistoryByMembership, NO_DECLINES, type DeclineHistory } from "@shared/declineHistory";
 import { lapsedPetsByClient } from "@shared/lapsedPets";
 import { duplicateBookingMessage } from "@shared/duplicateBooking";
@@ -9569,6 +9571,8 @@ const staffRouter = router({
       startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
       endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       reason: z.string().min(1).max(120).default("Salon closed"),
+      /** The day staff were shown in staff.closurePlan; the booked dogs move there first. */
+      moveBookedTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
@@ -9583,34 +9587,40 @@ const staffRouter = router({
       }
       const days = expandDateRange(input.startDate, endDate);
 
-      /* Refuse rather than close over the top of booked dogs. Shutting
-         a day that has clients coming is a decision about those
-         clients, not about the diary, and it is not this button's to
-         make. */
-      /* Grouped by the select ALIAS, not by a repeat of the expression.
-         Drizzle renders a column inside a sql`` template WITHOUT the
-         table prefix in the select list and WITH it everywhere else, so
-         the two texts differ and ONLY_FULL_GROUP_BY — which this TiDB
-         has on — rejects the pair outright. Verified against the live
-         database: alias passes, repeated expression passes, and the
-         mismatched pair drizzle actually emits fails with
-         ER_WRONG_FIELD_WITH_GROUP. The hermetic suite cannot see this. */
-      const booked = await db.select({
-        day: sql<string>`DATE_FORMAT(CONVERT_TZ(${appointments.scheduledStart}, '+00:00', '+10:00'), '%Y-%m-%d')`.as("day"),
-        dogs: sql<number>`COUNT(*)`.as("dogs"),
-      }).from(appointments, appointmentsByDate).where(and(
-        eq(appointments.tenantId, tenantId),
-        notInArray(appointments.status, ["cancelled", "no_show"]),
-        notInArray(appointments.workflowState, ["cancelled", "no_show"]),
-        gte(appointments.scheduledStart, parseBrisbaneLocalDateTime(`${days[0]}T00:00:00`)),
-        lt(appointments.scheduledStart, parseBrisbaneLocalDateTime(`${days[days.length - 1]}T23:59:59`)),
-      )).groupBy(sql`day`);
-      if (booked.length > 0) {
-        const detail = booked.map((b) => `${b.day} (${b.dogs})`).join(", ");
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: `There are dogs booked on ${detail}. Move or cancel them before closing those days.`,
-        });
+      /* Never close over the top of booked dogs. Shutting a day that has
+         clients coming is a decision about those clients, so it only
+         happens when staff have seen the list (staff.closurePlan) and
+         chosen to move them, by sending back the day they were shown
+         (fix desk 0171, shared/closureMoves.ts). closurePlan groups
+         nothing, so the ONLY_FULL_GROUP_BY trap that broke this on
+         30/10/2026 does not apply. */
+      const plan = await closurePlan(db, tenantId, days);
+      let moved = 0;
+      if (plan.bookings.length > 0) {
+        const detail = Array.from(new Set(plan.bookings.map((b) => b.startLocal.slice(0, 10)))).join(", ");
+        if (!input.moveBookedTo) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: `There are ${plan.bookings.length} dogs booked on ${detail}. Move them before closing those days.`,
+          });
+        }
+        const arrived = plan.bookings.filter((b) => b.workflowState !== "scheduled");
+        if (arrived.length > 0) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `${arrived.length} dog${arrived.length === 1 ? " is" : "s are"} already at the salon on ${detail}, so those days cannot be closed.` });
+        }
+        if (plan.target !== input.moveBookedTo) {
+          throw new TRPCError({ code: "CONFLICT", message: "The diary has changed since the list was shown. Check it again before closing." });
+        }
+        for (const b of plan.bookings) {
+          const newStart = parseBrisbaneLocalDateTime(movedLocalStart(b.startLocal, plan.target));
+          const length = b.scheduledEnd.getTime() - b.scheduledStart.getTime();
+          await db.update(appointments).set(buildRescheduleUpdate({
+            scheduledStart: newStart,
+            scheduledEnd: new Date(newStart.getTime() + length),
+            staffId: undefined,
+          })).where(and(eq(appointments.id, b.id), eq(appointments.tenantId, tenantId), eq(appointments.workflowState, "scheduled")));
+          moved += 1;
+        }
       }
 
       const roster = await db.select({ id: staff.id }).from(staff)
@@ -9647,6 +9657,33 @@ const staffRouter = router({
         days: days.length, staff: roster.length,
         created: rows.length,
         alreadyBlocked: days.length * roster.length - rows.length,
+        moved,
+        movedTo: moved > 0 ? plan.target : null,
+      };
+    }),
+
+  /**
+   * The dogs booked on days about to be closed, and the open day they
+   * would move to (fix desk 0171). Read-only; closeSalon does the move.
+   * Admin-only like closeSalon: it names clients across the whole diary.
+   */
+  closurePlan: adminProcedure
+    .input(z.object({
+      tenantId: z.number().default(1),
+      startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    }))
+    .query(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new Error("DB unavailable");
+      const tenantId = tenantOf(ctx, input);
+      const endDate = input.endDate ?? input.startDate;
+      const span = rangeLengthInDays(input.startDate, endDate);
+      if (span === 0 || span > MAX_BLOCKOUT_DAYS) return { bookings: [], target: null, alreadyOnTarget: 0 };
+      const plan = await closurePlan(db, tenantId, expandDateRange(input.startDate, endDate));
+      return {
+        ...plan,
+        bookings: plan.bookings.map(({ scheduledStart: _s, scheduledEnd: _e, ...rest }) => rest),
       };
     }),
 
