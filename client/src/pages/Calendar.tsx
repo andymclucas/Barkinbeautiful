@@ -123,6 +123,7 @@ import { SessionDogCounts } from "@/components/SessionDogCounts";
 import { skippedOccurrenceMessages } from "@shared/recurringSkipped";
 import { moveAsksAboutText } from "@shared/moveTextQuestion";
 import { repeatShiftHint, repeatShiftMs } from "@shared/repeatShift";
+import { repeatSummaryLine } from "@shared/repeatSummary";
 import { MoveTextQuestion } from "@/components/MoveTextQuestion";
 import { liveSiblings, sameColumnSiblings, columnCardMembers, strayedSessionMembers } from "@shared/bookingSiblings";
 import { splitAppointmentsByTime } from "@shared/appointmentHistorySplit";
@@ -1719,6 +1720,12 @@ export default function Calendar() {
   const [moveWholeBooking, setMoveWholeBooking] = useState(true);
   // Off until ticked: moving the rest of a repeat is never assumed (fix desk 0169).
   const [moveLaterVisits, setMoveLaterVisits] = useState(false);
+  // "Part of a repeat" in place of an unticked Recurring appt (fix desk 0170).
+  const editInSeriesId = editAppt && (editAppt as { recurringGroupId?: string | null }).recurringGroupId ? editAppt.id : null;
+  const editRepeatSummary = trpc.calendar.repeatSummary.useQuery(
+    { appointmentId: editInSeriesId ?? 0 },
+    { enabled: editInSeriesId !== null },
+  );
   // Per-pet price overrides for multi-pet sessions: { [appointmentId]: price string }
   const [siblingPrices, setSiblingPrices] = useState<Record<number, string>>({});
   // Per-pet service overrides for multi-pet sessions: { [appointmentId]: serviceType }
@@ -6840,6 +6847,23 @@ export default function Calendar() {
                   */}
                 {!preservesCancelledSchedule && !isCancelledAppointment(editAppt) && (
                   <div className="space-y-3 rounded-lg border bg-muted/20 p-3">
+                    {editInSeriesId !== null && !editRepeat.enabled ? (
+                      <div className="flex flex-wrap items-start justify-between gap-2" data-testid="part-of-a-repeat">
+                        <div className="flex items-start gap-2">
+                          <input type="checkbox" checked readOnly disabled aria-label="Part of a repeat" className="mt-0.5 h-4 w-4 accent-primary" />
+                          <span>
+                            <span className="block text-sm font-medium">Part of a repeat</span>
+                            {editRepeatSummary.data && (
+                              <span className="block text-xs text-muted-foreground">{repeatSummaryLine(editRepeatSummary.data)}</span>
+                            )}
+                          </span>
+                        </div>
+                        <Button type="button" variant="outline" size="sm" className="h-7"
+                          onClick={() => setEditRepeat(f => ({ ...f, enabled: true }))}>
+                          Add more visits
+                        </Button>
+                      </div>
+                    ) : (
                     <label className="flex cursor-pointer items-center gap-2">
                       <input
                         type="checkbox"
@@ -6849,6 +6873,7 @@ export default function Calendar() {
                       />
                       <span className="text-sm font-medium">Recurring appt</span>
                     </label>
+                    )}
                     {editRepeat.enabled && (
                       <div className="space-y-3">
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

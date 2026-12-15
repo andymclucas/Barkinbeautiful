@@ -6,6 +6,7 @@ import { dateTimeFormat } from "@shared/intlCache";
 import { petPhotoDeletionVerdict } from "@shared/petPhotoDeletion";
 import { REPEAT_SHIFT_STATES, shiftedVisit } from "@shared/repeatShift";
 import { movedLocalStart } from "@shared/closureMoves";
+import { summariseRepeat } from "@shared/repeatSummary";
 import { closurePlan } from "./closureMoves";
 import { declineHistoryByMembership, NO_DECLINES, type DeclineHistory } from "@shared/declineHistory";
 import { lapsedPetsByClient } from "@shared/lapsedPets";
@@ -4199,6 +4200,34 @@ const calendarRouter = router({
           ? await sendRescheduleNotice(db, input.appointmentId, before.scheduledStart)
           : { sent: false as const, reason: "appointment not found" };
       return { success: true, notice, movedWith: companions.length, movedLater: laterInSeries.length };
+    }),
+
+  /**
+   * How often this visit's repeat runs and how many visits are left, for
+   * "Part of a repeat" in Edit appointment (fix desk 0170,
+   * shared/repeatSummary.ts). Only this dog's visits; null when the
+   * booking is not in a repeat. operationalProcedure: the edit dialog is
+   * the salon floor's, and access is checked on the booking itself.
+   */
+  repeatSummary: operationalProcedure
+    .input(z.object({ appointmentId: z.number() }))
+    .query(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new Error("DB unavailable");
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
+      const [anchor] = await db.select({
+        tenantId: appointments.tenantId, recurringGroupId: appointments.recurringGroupId,
+        petId: appointments.petId, scheduledStart: appointments.scheduledStart,
+      }).from(appointments).where(eq(appointments.id, input.appointmentId)).limit(1);
+      if (!anchor?.recurringGroupId) return null;
+      const rows = await db.select({ scheduledStart: appointments.scheduledStart }).from(appointments).where(and(
+        eq(appointments.tenantId, anchor.tenantId),
+        eq(appointments.recurringGroupId, anchor.recurringGroupId),
+        eq(appointments.petId, anchor.petId),
+        notInArray(appointments.status, ["cancelled", "no_show"]),
+        notInArray(appointments.workflowState, ["cancelled", "no_show"]),
+      ));
+      return summariseRepeat(rows.map((r: { scheduledStart: Date }) => r.scheduledStart), anchor.scheduledStart);
     }),
 
   updateDetails: operationalProcedure
