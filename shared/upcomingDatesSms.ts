@@ -1,3 +1,4 @@
+import { dateTimeFormat } from "./intlCache";
 import { describePets } from "./pickupGroup";
 import { DEFAULT_SALON } from "./appointmentChangeSms";
 
@@ -129,7 +130,7 @@ export function upcomingDateLabels(
   starts: ReadonlyArray<Date | string>,
   timeZone: string,
 ): string[] {
-  const parts = new Intl.DateTimeFormat("en-AU", {
+  const parts = dateTimeFormat("en-AU", {
     timeZone, weekday: "short", day: "numeric", month: "short",
     hour: "numeric", minute: "2-digit", hour12: true,
   });
