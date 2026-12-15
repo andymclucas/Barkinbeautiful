@@ -161,7 +161,7 @@ import { clientNameUpdate } from "../shared/clientName";
 import { brisbaneDayBounds, brisbaneExplicitRange, brisbaneLocalInputValue, parseBrisbaneLocalDateTime, yearOptions } from "../shared/localDateTime";
 import { bookingsCancelledByPassing } from "../shared/petPassingBookings";
 import { nextVisitAfter } from "@shared/nextVisit";
-import { buildUpcomingDatesSms, upcomingDatesShown } from "@shared/upcomingDatesSms";
+import { buildUpcomingDatesSms, upcomingDateLabels, upcomingDatesShown } from "@shared/upcomingDatesSms";
 import { calculateSmsCost } from "@shared/smsSegments";
 import { dogDayTiming, byArrival } from "../shared/dayTimingReport";
 import { dayCapacity, capacityState, describeCapacity } from "../shared/dayCapacity";
@@ -549,15 +549,11 @@ async function buildUpcomingDatesForClient(db: any, tenantId: number, clientId: 
     ))
     .orderBy(asc(appointments.scheduledStart));
 
-  const formatter = dateTimeFormat("en-AU", {
-    timeZone: SALON_TIME_ZONE, weekday: "short", day: "numeric", month: "short",
-  });
-  const seen = new Set<string>();
-  const dates: string[] = [];
+  // One entry per day with its start time (fix desk 0172).
+  const typedRows = rows as Array<{ scheduledStart: Date; petName: string | null }>;
+  const dates = upcomingDateLabels(typedRows.map(r => r.scheduledStart), SALON_TIME_ZONE);
   const petNames: string[] = [];
-  for (const row of rows as Array<{ scheduledStart: Date; petName: string | null }>) {
-    const label = formatter.format(new Date(row.scheduledStart));
-    if (!seen.has(label)) { seen.add(label); dates.push(label); }
+  for (const row of typedRows) {
     const name = row.petName?.trim();
     if (name && !petNames.includes(name)) petNames.push(name);
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAX_DATES_IN_SMS, buildUpcomingDatesSms, upcomingDatesShown, upcomingDatesSmsIsGsm7,
+  MAX_DATES_IN_SMS, buildUpcomingDatesSms, upcomingDateLabels, upcomingDatesShown, upcomingDatesSmsIsGsm7,
 } from "../shared/upcomingDatesSms";
 import { calculateSmsCost } from "../shared/smsSegments";
 
@@ -114,5 +114,30 @@ describe("it must stay in GSM-7, because this is the longest text sent", () => {
     expect(upcomingDatesSmsIsGsm7("Hi Bronwyn \u{1F43E}")).toBe(false);
     expect(upcomingDatesSmsIsGsm7("Fri 12 Feb — Fri 12 Mar")).toBe(false);
     expect(upcomingDatesSmsIsGsm7("Gizmo’s appointments")).toBe(false);
+  });
+});
+
+describe("upcomingDateLabels (fix desk 0172)", () => {
+  it("gives each day its start time, without Intl's comma", () => {
+    expect(upcomingDateLabels([
+      "2027-01-20T23:00:00.000Z", // Thu 21 Jan 9:00 Brisbane
+      "2027-02-22T23:30:00.000Z", // Tue 23 Feb 9:30
+      "2027-03-31T03:00:00.000Z", // Wed 31 Mar 1:00pm
+    ], "Australia/Brisbane")).toEqual(["Thu 21 Jan 9am", "Tue 23 Feb 9:30am", "Wed 31 Mar 1pm"]);
+  });
+
+  it("lists a family day once, at the earliest time", () => {
+    expect(upcomingDateLabels([
+      "2027-01-20T21:30:00.000Z", // 7:30am
+      "2027-01-20T21:30:00.000Z",
+      "2027-01-21T00:00:00.000Z", // 10am same day
+    ], "Australia/Brisbane")).toEqual(["Thu 21 Jan 7:30am"]);
+  });
+
+  it("keeps the text in GSM-7", () => {
+    const dates = upcomingDateLabels(["2027-01-20T23:00:00.000Z", "2027-02-22T23:30:00.000Z"], "Australia/Brisbane");
+    const body = buildUpcomingDatesSms({ clientFirstName: "Pat", petNames: ["Sasha"], dates });
+    expect(body).toContain("Thu 21 Jan 9am, Tue 23 Feb 9:30am.");
+    expect(upcomingDatesSmsIsGsm7(body)).toBe(true);
   });
 });
