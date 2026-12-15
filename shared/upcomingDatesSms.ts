@@ -1,3 +1,4 @@
+import { dateTimeFormat } from "./intlCache";
 import { describePets } from "./pickupGroup";
 import { DEFAULT_SALON } from "./appointmentChangeSms";
 
@@ -109,4 +110,41 @@ export function buildUpcomingDatesSms(input: UpcomingDatesInput): string {
 
   return `Hi ${who}! Here are ${subject}'s grooming ${appointment} at ${salon}: ${list}.${more}`
     + ` Let us know if any need changing.`;
+}
+
+/**
+ * The list's entries, one per DAY, each with its start time:
+ * "Thu 21 Jan 9am", "Tue 23 Feb 9:30am".
+ *
+ * Lauren, 15/12/2026 (fix desk 0172): "Can the date text have the times
+ * too?" A client with a year of dates has no other record of when to
+ * come. Built by hand rather than with Intl's en-AU output, which puts a
+ * comma after the weekday ("Thu, 21 Jan") and made the comma-separated
+ * list hard to read.
+ *
+ * A family booked at different times on one day gets the EARLIEST time,
+ * the one they need to arrive for. Starts must be sorted ascending, as
+ * the caller's query orders them. GSM-7 only, like the body.
+ */
+export function upcomingDateLabels(
+  starts: ReadonlyArray<Date | string>,
+  timeZone: string,
+): string[] {
+  const parts = dateTimeFormat("en-AU", {
+    timeZone, weekday: "short", day: "numeric", month: "short",
+    hour: "numeric", minute: "2-digit", hour12: true,
+  });
+  const seen = new Set<string>();
+  const labels: string[] = [];
+  for (const start of starts) {
+    const p: Record<string, string> = {};
+    for (const part of parts.formatToParts(new Date(start))) p[part.type] = part.value;
+    const day = `${p.weekday} ${p.day} ${p.month}`;
+    if (seen.has(day)) continue;
+    seen.add(day);
+    const minute = p.minute === "00" ? "" : `:${p.minute}`;
+    const meridiem = (p.dayPeriod ?? "").toLowerCase().replace(/[^apm]/g, "");
+    labels.push(`${day} ${Number(p.hour)}${minute}${meridiem}`);
+  }
+  return labels;
 }
