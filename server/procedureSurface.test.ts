@@ -279,6 +279,9 @@ const OPERATIONAL = [
      details, no money, nothing the owner surface guards. */
   "calendarRouter.rebookFreeTimes",
   "calendarRouter.rebookSuggestion",
+  // "Part of a repeat" in Edit appointment (fix desk 0170), behind the
+  // per-appointment gate; dates only, this dog's own visits.
+  "calendarRouter.repeatSummary",
   "calendarRouter.reschedule",
   "calendarRouter.searchAppointments",
   "calendarRouter.setAppointmentDiscount",
@@ -762,7 +765,9 @@ describe("tRPC procedure surface", () => {
     // 527 since 15/12/2026: staff.closurePlan, the dogs on days being
     // closed and where they would move (fix desk 0171). adminProcedure,
     // like closeSalon.
-    expect(surface).toHaveLength(527);
+    // 528 since 15/12/2026: calendar.repeatSummary, "Part of a repeat"
+    // in Edit appointment (fix desk 0170), in OPERATIONAL.
+    expect(surface).toHaveLength(528);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 
@@ -857,7 +862,8 @@ describe("tRPC procedure surface", () => {
     // whether the caller is a Groomigo operator.
     // 172 since 08/12/2026: waitlist.joinNewClient (ticket 0148).
     // 177 since 14/12/2026: the five xero procedures.
-    expect(OPERATIONAL).toHaveLength(177);
+    // 178 since 15/12/2026: calendar.repeatSummary (fix desk 0170).
+    expect(OPERATIONAL).toHaveLength(178);
   });
 
   it("keeps the client list and pet creation reachable by staff", () => {
