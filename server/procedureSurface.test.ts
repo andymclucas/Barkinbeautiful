@@ -352,6 +352,7 @@ const OPERATIONAL = [
   "groomStyleNotesRouter.getLastCompletedStyle",
   "groomStyleNotesRouter.getLastStyle",
   "groomStyleNotesRouter.listByPet",
+  "groomStyleNotesRouter.update",
   // Whether to show the Groomigo admin link; answers about the caller only.
   "groomigoAdminRouter.amOperator",
   "groomingReportsRouter.attachStaffPhoto",
@@ -767,7 +768,7 @@ describe("tRPC procedure surface", () => {
     // like closeSalon.
     // 528 since 15/12/2026: calendar.repeatSummary, "Part of a repeat"
     // in Edit appointment (fix desk 0170), in OPERATIONAL.
-    expect(surface).toHaveLength(528);
+    expect(surface).toHaveLength(529);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 
@@ -863,7 +864,7 @@ describe("tRPC procedure surface", () => {
     // 172 since 08/12/2026: waitlist.joinNewClient (ticket 0148).
     // 177 since 14/12/2026: the five xero procedures.
     // 178 since 15/12/2026: calendar.repeatSummary (fix desk 0170).
-    expect(OPERATIONAL).toHaveLength(178);
+    expect(OPERATIONAL).toHaveLength(179);
   });
 
   it("keeps the client list and pet creation reachable by staff", () => {

@@ -84,3 +84,58 @@ export function isStyleDraftEmpty(draft: StyleNoteDraft): boolean {
   return (Object.keys(EMPTY_STYLE_NOTE_DRAFT) as Array<keyof StyleNoteDraft>)
     .every((key) => (draft[key] ?? "") === "");
 }
+
+/**
+ * What "Save changes" writes when a saved style card is corrected.
+ *
+ * Lauren, 16/12/2026: "I need an edit button on the groom styles.. I
+ * accidently put Poodle feet when there is in fact NOT Poodle feet." A saved
+ * card could only be deleted or copied into a new one, so a wrong tag stayed
+ * in the dog's history for the next groomer to follow.
+ *
+ * An emptied box clears that field (null), it does not leave the old value.
+ *
+ * The photo follows the rule in `styleDraftFromNote`: an edited draft never
+ * carries the card's own photoKey, so
+ *   - no photo in the draft  -> the card loses its photo (url and key null);
+ *   - a newly uploaded photo -> the new url AND its key are written;
+ *   - the same photo as before -> the url is written and the key is left
+ *     alone (`photoKey` undefined), so the card keeps owning its picture.
+ */
+export type StyleNoteEdit = {
+  note: string;
+  serviceType: string | null;
+  bladeSize: string | null;
+  combSize: string | null;
+  bodyLength: string | null;
+  headStyle: string | null;
+  faceStyle: string | null;
+  earStyle: string | null;
+  legStyle: string | null;
+  tailStyle: string | null;
+  warnings: string | null;
+  alertLevel: string | null;
+  photoUrl: string | null;
+  photoKey: string | null | undefined;
+};
+
+export function styleNoteEditFromDraft(draft: StyleNoteDraft): StyleNoteEdit {
+  const orNull = (value: string) => (value.trim() === "" ? null : value);
+  const photoUrl = orNull(draft.photoUrl);
+  return {
+    note: draft.note,
+    serviceType: orNull(draft.serviceType),
+    bladeSize: orNull(draft.bladeSize),
+    combSize: orNull(draft.combSize),
+    bodyLength: orNull(draft.bodyLength),
+    headStyle: orNull(draft.headStyle),
+    faceStyle: orNull(draft.faceStyle),
+    earStyle: orNull(draft.earStyle),
+    legStyle: orNull(draft.legStyle),
+    tailStyle: orNull(draft.tailStyle),
+    warnings: orNull(draft.warnings),
+    alertLevel: orNull(draft.alertLevel),
+    photoUrl,
+    photoKey: photoUrl === null ? null : draft.photoKey !== "" ? draft.photoKey : undefined,
+  };
+}
