@@ -12744,6 +12744,45 @@ const groomStyleNotesRouter = router({
       return { success: true };
     }),
 
+  /**
+   * Correct a saved style card in place (0173: a wrong "Poodle feet" tag
+   * could only be deleted, not fixed). Same access as delete: anyone who may
+   * see the dog's style cards. Who wrote it, when, and which visit it belongs
+   * to are left as they were. The photo rule is styleNoteEditFromDraft's:
+   * photoKey undefined means the picture is unchanged and keeps its key.
+   */
+  update: operationalProcedure
+    .input(z.object({
+      id: z.number(),
+      note: z.string(),
+      serviceType: z.string().nullable(),
+      bladeSize: z.string().nullable(),
+      combSize: z.string().nullable(),
+      bodyLength: z.string().nullable(),
+      headStyle: z.string().nullable(),
+      faceStyle: z.string().nullable(),
+      earStyle: z.string().nullable(),
+      legStyle: z.string().nullable(),
+      tailStyle: z.string().nullable(),
+      warnings: z.string().nullable(),
+      alertLevel: z.string().nullable(),
+      photoUrl: z.string().nullable(),
+      photoKey: z.string().nullable().optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new Error("DB unavailable");
+      const [note] = await db.select({ petId: groomStyleNotes.petId }).from(groomStyleNotes).where(eq(groomStyleNotes.id, input.id)).limit(1);
+      if (!note) throw new Error("Grooming note not found");
+      await requireApprovedStaffPetAccess(db, ctx, note.petId);
+      const { id, photoKey, ...fields } = input;
+      await db
+        .update(groomStyleNotes)
+        .set({ ...fields, ...(photoKey !== undefined ? { photoKey } : {}) })
+        .where(and(eq(groomStyleNotes.id, id), eq(groomStyleNotes.petId, note.petId)));
+      return { success: true };
+    }),
+
   getLastStyle: operationalProcedure
     .input(z.object({ petId: z.number() }))
     .query(async ({ input, ctx }) => {

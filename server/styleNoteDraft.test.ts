@@ -5,6 +5,7 @@ import {
   activeStylePetId,
   isStyleDraftEmpty,
   styleDraftFromNote,
+  styleNoteEditFromDraft,
   type StyleNoteDraft,
 } from "@shared/styleNoteDraft";
 
@@ -153,5 +154,43 @@ describe("Calendar delegates to the shared draft rules", () => {
     // why an unsaved draft outlived the dog it was for.
     const resets = source.match(/EMPTY_STYLE_NOTE_DRAFT/g) ?? [];
     expect(resets.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("styleNoteEditFromDraft — correcting a saved style card", () => {
+  const saved = {
+    note: "Short all over",
+    faceStyle: "Poodle feet",
+    legStyle: "Scissored",
+    photoUrl: "https://cdn.example/style/1.jpg",
+    photoKey: "style/1.jpg",
+  };
+
+  it("clears a tag that was emptied instead of keeping the wrong one", () => {
+    const draft = { ...styleDraftFromNote(saved), faceStyle: "" };
+    const edit = styleNoteEditFromDraft(draft);
+    expect(edit.faceStyle).toBeNull();
+    expect(edit.legStyle).toBe("Scissored");
+    expect(edit.note).toBe("Short all over");
+  });
+
+  it("keeps the card's own photo key when the photo is unchanged", () => {
+    const edit = styleNoteEditFromDraft(styleDraftFromNote(saved));
+    expect(edit.photoUrl).toBe(saved.photoUrl);
+    expect(edit.photoKey).toBeUndefined();
+  });
+
+  it("writes the new key when a new photo was uploaded", () => {
+    const draft = { ...styleDraftFromNote(saved), photoUrl: "https://cdn.example/style/2.jpg", photoKey: "style/2.jpg" };
+    const edit = styleNoteEditFromDraft(draft);
+    expect(edit.photoUrl).toBe("https://cdn.example/style/2.jpg");
+    expect(edit.photoKey).toBe("style/2.jpg");
+  });
+
+  it("drops url and key together when the photo was removed", () => {
+    const draft = { ...styleDraftFromNote(saved), photoUrl: "", photoKey: "" };
+    const edit = styleNoteEditFromDraft(draft);
+    expect(edit.photoUrl).toBeNull();
+    expect(edit.photoKey).toBeNull();
   });
 });

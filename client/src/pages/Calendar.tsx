@@ -75,6 +75,7 @@ import {
   EMPTY_STYLE_NOTE_DRAFT,
   activeStylePetId,
   styleDraftFromNote,
+  styleNoteEditFromDraft,
   type StyleNoteDraft,
 } from "@shared/styleNoteDraft";
 import { formatAestDate, formatAestDateTime, formatAestTime } from "@shared/auditTimestamp";
@@ -1736,6 +1737,8 @@ export default function Calendar() {
   const [photoUploading, setPhotoUploading] = useState(false);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [selectedStylePetId, setSelectedStylePetId] = useState<number | null>(null);
+  /** The saved style card being corrected, if the form is editing one (0173). */
+  const [editingStyleNote, setEditingStyleNote] = useState<{ id: number; label: string } | null>(null);
   /**
    * The dog the style draft is for. A draft belongs to exactly one dog, so
    * it is dropped the moment this changes — closing the dialog, or switching
@@ -1750,6 +1753,7 @@ export default function Calendar() {
   useEffect(() => {
     setStyleNoteForm({ ...EMPTY_STYLE_NOTE_DRAFT });
     setPhotoPreview(null);
+    setEditingStyleNote(null);
   }, [styleTargetPetId]);
   const [additionalFamilyPetIds, setAdditionalFamilyPetIds] = useState<number[]>([]);
 
@@ -1891,12 +1895,37 @@ export default function Calendar() {
     onError: (e) => toast.error(e.message),
   });
   const deleteStyleNote = trpc.groomNotes.delete.useMutation({
-    onSuccess: () => { styleNotes.refetch(); },
+    onSuccess: (_data, vars) => {
+      if (editingStyleNote?.id === vars.id) {
+        setEditingStyleNote(null);
+        setStyleNoteForm({ ...EMPTY_STYLE_NOTE_DRAFT });
+        setPhotoPreview(null);
+      }
+      styleNotes.refetch();
+      lastCompletedStyle.refetch();
+    },
     onError: (e) => toast.error(e.message),
   });
+  const updateStyleNote = trpc.groomNotes.update.useMutation({
+    onSuccess: () => {
+      toast.success("Style card updated");
+      setEditingStyleNote(null);
+      setStyleNoteForm({ ...EMPTY_STYLE_NOTE_DRAFT });
+      setPhotoPreview(null);
+      styleNotes.refetch();
+      lastCompletedStyle.refetch();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const cancelStyleNoteEdit = () => {
+    setEditingStyleNote(null);
+    setStyleNoteForm({ ...EMPTY_STYLE_NOTE_DRAFT });
+    setPhotoPreview(null);
+  };
   const loadLastCompletedStyle = () => {
     const last = lastCompletedStyle.data;
     if (!last) { toast.error("No completed groom style found"); return; }
+    setEditingStyleNote(null);
     setStyleNoteForm(styleDraftFromNote(last));
     setPhotoPreview(last.photoUrl ?? null);
     toast.success("Last completed style loaded. Review and save as a new style when ready.");
@@ -7298,7 +7327,8 @@ export default function Calendar() {
                           {(n as any).alertLevel === "caution" && <span className="bg-amber-100 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 rounded px-1.5 py-0.5 font-semibold">⚠ Caution</span>}
                         </div>
                         <div className="flex items-center gap-1">
-                          <button className="text-xs text-primary hover:underline" onClick={() => { setStyleNoteForm(styleDraftFromNote(n)); setPhotoPreview(n.photoUrl ?? null); toast.success("Style loaded — edit and save as new"); }}>↩ Use</button>
+                          <button className="text-xs text-primary hover:underline" onClick={() => { setEditingStyleNote(null); setStyleNoteForm(styleDraftFromNote(n)); setPhotoPreview(n.photoUrl ?? null); toast.success("Style loaded — edit and save as new"); }}>↩ Use</button>
+                          <button className="text-xs text-primary hover:underline ml-1" data-testid="edit-style-card" onClick={() => { setEditingStyleNote({ id: n.id, label: new Date(n.createdAt).toLocaleDateString("en-AU", { timeZone: getActiveTimeZone(), day: "numeric", month: "short", year: "numeric" }) }); setStyleNoteForm(styleDraftFromNote(n)); setPhotoPreview(n.photoUrl ?? null); }}><Pencil className="inline h-3 w-3 mr-0.5" />Edit</button>
                           <button className="text-muted-foreground hover:text-red-500 ml-1" onClick={() => setConfirmDelete({ type: "styleNote", id: n.id, label: new Date(n.createdAt).toLocaleDateString("en-AU", { timeZone: getActiveTimeZone(), day: "numeric", month: "short", year: "numeric" }) })}><Trash2 className="h-3.5 w-3.5" /></button>
                         </div>
                       </div>
@@ -7337,8 +7367,15 @@ export default function Calendar() {
                   </div>
                 )}
                 </div>
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide pt-3">New style card</p>
-                <div className="rounded-lg border p-3 space-y-3 bg-muted/30">
+                {editingStyleNote ? (
+                  <div className="flex items-center justify-between pt-3">
+                    <p className="text-xs font-semibold text-primary uppercase tracking-wide">Editing the card from {editingStyleNote.label}</p>
+                    <Button type="button" variant="ghost" size="sm" className="h-7 text-xs" onClick={cancelStyleNoteEdit}>Cancel</Button>
+                  </div>
+                ) : (
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide pt-3">New style card</p>
+                )}
+                <div className={`rounded-lg border p-3 space-y-3 ${editingStyleNote ? "border-primary/40 bg-primary/5" : "bg-muted/30"}`}>
                   <div className="space-y-1">
                     <Label className="text-xs">Service Type</Label>
                     <Select value={styleNoteForm.serviceType || ""} onValueChange={v => setStyleNoteForm(f => ({ ...f, serviceType: v }))}>
@@ -7414,6 +7451,12 @@ export default function Calendar() {
                       </label>
                     )}
                   </div>
+                  {editingStyleNote ? (
+                  <Button size="sm" className="w-full" disabled={updateStyleNote.isPending || photoUploading}
+                    onClick={() => updateStyleNote.mutate({ id: editingStyleNote.id, ...styleNoteEditFromDraft(styleNoteForm) })}>
+                    {updateStyleNote.isPending ? "Saving..." : "Save changes"}
+                  </Button>
+                  ) : (
                   <Button size="sm" className="w-full" disabled={createStyleNote.isPending || photoUploading}
                     onClick={() => createStyleNote.mutate({
                       petId: styleTargetPetId ?? editAppt.petId,
@@ -7435,6 +7478,7 @@ export default function Calendar() {
                     })}>
                     {createStyleNote.isPending ? "Saving..." : "Save Style Card"}
                   </Button>
+                  )}
                 </div>
               </TabsContent>
 
