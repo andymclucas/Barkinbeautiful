@@ -8255,7 +8255,7 @@ const petsRouter = router({
    * reading them as evidence about a real customer.
    */
   /**
-   * Correct a dog's details — the name, the breed, the sex.
+   * Correct a dog's details — the name, the breed, the sex, the colour.
    *
    * `operationalProcedure`: a misspelled name is noticed by the groomer
    * holding the dog, and protectedProcedure would reject exactly those
@@ -8270,6 +8270,8 @@ const petsRouter = router({
       breed: z.string().trim().max(100).nullable().optional(),
       gender: z.enum(["male", "female", "unknown"]).optional(),
       desexed: z.boolean().optional(),
+      /** Coat colour, to tell a household's dogs apart (fix desk 0177). */
+      colour: z.string().trim().max(100).nullable().optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
@@ -8286,6 +8288,7 @@ const petsRouter = router({
       if (input.breed !== undefined) updates.breed = input.breed || null;
       if (input.gender !== undefined) updates.gender = input.gender;
       if (input.desexed !== undefined) updates.desexed = input.desexed;
+      if (input.colour !== undefined) updates.colour = input.colour || null;
       if (Object.keys(updates).length === 0) return { success: true, changed: false };
       await db.update(pets).set(updates)
         .where(and(eq(pets.id, input.petId), eq(pets.tenantId, tenantOf(ctx, input))));
