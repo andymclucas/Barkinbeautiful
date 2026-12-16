@@ -203,6 +203,7 @@ const OFFERABLE_SLOT_STARTS = salonBookingStarts();
 import { getPricingAmountValidationError, normalisePricingCode } from "../shared/pricingCatalogue";
 import { getAppBaseUrl, getPortalBaseUrl } from "./appUrl";
 import { memberDiscountForNewLine } from "./memberLineDiscount";
+import { nextVisitStatus } from "./rebookPrompt";
 import { loadSalonName } from "./salonName";
 import { clientSalonName } from "@shared/salonBrand";
 import { escapeHtml } from "@shared/escapeHtml";
@@ -920,6 +921,25 @@ const calendarRouter = router({
             (new Date(s.scheduledEnd).getTime() - new Date(s.scheduledStart).getTime()) / 60000)),
         })),
       };
+    }),
+
+  /**
+   * Has this client got a next visit? Asked by the board's "Mark as Out?"
+   * dialog, which offers the rebook when they are not a member and have
+   * nothing in the diary (fix desk 0176, Lauren 17/12/2026: "we won't
+   * have people fall off the radar"). Operational for the same reason
+   * rebookSuggestion is: it is the counter, and a groomer hands dogs back.
+   * It says only yes or no and a date, nothing about money or contacts.
+   */
+  nextVisitStatus: operationalProcedure
+    .input(z.object({ tenantId: z.number().default(1), appointmentId: z.number() }))
+    .query(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new Error("DB unavailable");
+      await requireApprovedStaffAppointmentAccess(db, ctx, input.appointmentId);
+      const status = await nextVisitStatus(db, tenantOf(ctx, input), input.appointmentId);
+      if (!status) throw new TRPCError({ code: "NOT_FOUND", message: "Appointment not found" });
+      return status;
     }),
 
   /**

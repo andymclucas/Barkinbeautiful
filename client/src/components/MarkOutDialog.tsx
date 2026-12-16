@@ -1,6 +1,7 @@
 import { AlertTriangle } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { SplitPaymentPanel } from "@/components/SplitPaymentPanel";
+import { NextVisitPrompt } from "@/components/NextVisitPrompt";
 import { markOutButton } from "@shared/markOutButton";
 import { toast } from "sonner";
 import { getActiveTimeZone } from "@/lib/timezone";
@@ -86,6 +87,10 @@ export function MarkOutDialog({ appointmentId, petName, onCancel, onConfirm }: {
         )}
 
         <SplitPaymentPanel appointmentId={appointmentId} />
+
+        {/* Fix desk 0176: a client with no membership and no next booking
+            is offered one before the dog goes home. */}
+        <NextVisitPrompt appointmentId={appointmentId} />
 
         <div className="flex gap-2">
           <button
