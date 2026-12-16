@@ -1,4 +1,5 @@
 import { dateTimeFormat } from "@shared/intlCache";
+import { clipCapacityOn } from "../shared/weekdayClipCapacity";
 import { and, eq, gte, inArray, lt, ne, notInArray, sql } from "drizzle-orm";
 import { appointments, pets, staff, staffBlockouts } from "../drizzle/schema";
 import { tradingWeekdays, type DayAvailability } from "../shared/nextAvailableSlot";
@@ -60,6 +61,7 @@ export async function buildDayAvailability(
   const roster = await db.select({
     id: staff.id, name: staff.name,
     dailyClipCapacity: staff.dailyClipCapacity, isActive: staff.isActive,
+    clipCapacityByWeekday: staff.clipCapacityByWeekday,
   }).from(staff).where(eq(staff.tenantId, tenantId));
   /* No groomer chosen yet: anyone who clips will do, so the search
      asks whether the SALON has room rather than one person. */
@@ -157,7 +159,8 @@ export async function buildDayAvailability(
     const loads = searchStaff
       .filter((r) => !awayByDayStaff.has(`${dateKey}:${r.id}`))
       .map((r) => ({
-        capacity: typeof r.dailyClipCapacity === "number" ? r.dailyClipCapacity : null,
+        // That weekday's own limit where one is set (fix desk 0179).
+        capacity: clipCapacityOn(r, dateKey),
         booked: bookedByDayStaff.get(`${dateKey}:${r.id}`) ?? 0,
       }));
     const withRoom = loads.filter((l) => l.capacity === null || l.booked < l.capacity);

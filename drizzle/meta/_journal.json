@@ -1324,6 +1324,13 @@
       "when": 1797224959240,
       "tag": "0188_xero_connections",
       "breakpoints": true
+    },
+    {
+      "idx": 189,
+      "version": "5",
+      "when": 1797465239783,
+      "tag": "0189_staff_clip_capacity_by_weekday",
+      "breakpoints": true
     }
   ]
 }

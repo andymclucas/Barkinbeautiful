@@ -205,6 +205,7 @@ import { getAppBaseUrl, getPortalBaseUrl } from "./appUrl";
 import { memberDiscountForNewLine } from "./memberLineDiscount";
 import { nextVisitStatus } from "./rebookPrompt";
 import { brisbaneMonthRange } from "@shared/brisbaneMonth";
+import { clipCapacityOn, withClipCapacityOn, serializeWeekdayCapacity, WEEKDAYS } from "@shared/weekdayClipCapacity";
 import { loadSalonName } from "./salonName";
 import { clientSalonName } from "@shared/salonBrand";
 import { escapeHtml } from "@shared/escapeHtml";
@@ -1721,6 +1722,7 @@ const calendarRouter = router({
         db.select({
           id: staff.id, name: staff.name,
           dailyClipCapacity: staff.dailyClipCapacity, isActive: staff.isActive,
+          clipCapacityByWeekday: staff.clipCapacityByWeekday,
         }).from(staff).where(eq(staff.tenantId, tenant)),
         db.select({
           staffId: staffBlockouts.staffId,
@@ -1750,7 +1752,10 @@ const calendarRouter = router({
          trading day is exactly the day Lauren is looking for. */
       const days: any[] = [];
       for (const key of dayKeys) {
-        const capacity = dayCapacity(byDay.get(key) ?? [], roster, awayByDay.get(key) ?? []);
+        // That weekday's own limit where one is set (fix desk 0179).
+        const capacity = dayCapacity(
+          byDay.get(key) ?? [], roster.map((r) => withClipCapacityOn(r, key)), awayByDay.get(key) ?? [],
+        );
         days.push({
           date: key,
           state: capacityState(capacity),
@@ -8624,6 +8629,8 @@ const staffRouter = router({
         // So the calendar column can show clips booked against what this
         // groomer said they can do.
         dailyClipCapacity: staff.dailyClipCapacity,
+        // Days with a different limit, e.g. {"thu":6} (fix desk 0179).
+        clipCapacityByWeekday: staff.clipCapacityByWeekday,
         // The same for the bath queue, which is what the floor actually
         // waits on.
         dailyBathCapacity: staff.dailyBathCapacity,
@@ -8911,6 +8918,8 @@ const staffRouter = router({
        * without a developer.
        */
       dailyClipCapacity: z.number().int().min(0).max(50).nullable().optional(),
+      /** Weekdays with a different clip limit (fix desk 0179); null clears them all. */
+      clipCapacityByWeekday: z.partialRecord(z.enum(WEEKDAYS), z.number().int().min(1).max(50)).nullable().optional(),
       dailyBathCapacity: z.number().int().min(0).max(50).nullable().optional(),
     }))
     .mutation(async ({ input, ctx }) => {
@@ -8987,6 +8996,9 @@ const staffRouter = router({
          the same thing said another way, so both must reach the column
          rather than being treated as "field absent". */
       if (fields.dailyClipCapacity !== undefined) updateData.dailyClipCapacity = fields.dailyClipCapacity;
+      if (fields.clipCapacityByWeekday !== undefined) {
+        updateData.clipCapacityByWeekday = fields.clipCapacityByWeekday ? serializeWeekdayCapacity(fields.clipCapacityByWeekday) : null;
+      }
       if (fields.dailyBathCapacity !== undefined) updateData.dailyBathCapacity = fields.dailyBathCapacity;
 
       // The role is the one field here the person themselves should hear
@@ -13787,7 +13799,7 @@ async function checkOnlineCapacity(input: { tenantId: number; staffId: number; s
   if (!gateOpen && !options.preview) {
     return { available: false, reason: options.forMembershipSignup ? "Membership sign-up is not enabled yet" : "Online booking is not enabled yet" } as const;
   }
-  const [groomer] = await db.select({ onlineBookable: staff.onlineBookable, isActive: staff.isActive, slotLimit: staff.onlineMaxDogsPerSlot, dailyLimit: staff.onlineMaxDogsPerDay, dailyClipCapacity: staff.dailyClipCapacity, services: staff.onlineServices, startTimes: staff.onlineStartTimes, maxWeightKg: staff.onlineMaxWeightKg })
+  const [groomer] = await db.select({ onlineBookable: staff.onlineBookable, isActive: staff.isActive, slotLimit: staff.onlineMaxDogsPerSlot, dailyLimit: staff.onlineMaxDogsPerDay, dailyClipCapacity: staff.dailyClipCapacity, clipCapacityByWeekday: staff.clipCapacityByWeekday, services: staff.onlineServices, startTimes: staff.onlineStartTimes, maxWeightKg: staff.onlineMaxWeightKg })
     .from(staff).where(and(eq(staff.id, input.staffId), eq(staff.tenantId, input.tenantId))).limit(1);
   if (!groomer?.isActive || !groomer.onlineBookable) return { available: false, reason: "This groomer is not available for online booking" } as const;
   if (groomer.services) {
@@ -13869,7 +13881,8 @@ async function checkOnlineCapacity(input: { tenantId: number; staffId: number; s
     // A sign-up is a weekly paying client the salon has agreed to take, so
     // it is not held to the clip count either; a staff member approves it
     // against the real diary before anything is booked.
-    dailyClipCapacity: options.forMembershipSignup ? null : groomer.dailyClipCapacity,
+    // That weekday's own limit where one is set (fix desk 0179).
+    dailyClipCapacity: options.forMembershipSignup ? null : clipCapacityOn(groomer, brisbaneDateKey(input.scheduledStart)),
   });
   if (!dailyVerdict.available) return { available: false, reason: dailyVerdict.reason } as const;
   if (input.petWeightKg !== undefined && isLargeDogFullGroom(input.serviceType, input.petWeightKg)) {

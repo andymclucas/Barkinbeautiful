@@ -228,6 +228,13 @@ export const staff = mysqlTable("staff", {
    * NULL means nobody has said, which is not the same as zero.
    */
   dailyClipCapacity: int("daily_clip_capacity"),
+  /**
+   * A different clip limit on some weekdays, as JSON like {"thu":6}.
+   * NULL, or a weekday not named, means dailyClipCapacity. Fix desk 0179,
+   * Lauren 17/12/2026: "Thursdays to 6 dogs max? she works 9-3".
+   * Read only through shared/weekdayClipCapacity.ts. Migration 0189.
+   */
+  clipCapacityByWeekday: text("clip_capacity_by_weekday"),
   /* Dogs this person can bath in a day. Null means they do not bath —
      the same shape dailyClipCapacity uses for "does not clip". Added
      30/10/2026: the bath queue is what the floor waits on and nothing
