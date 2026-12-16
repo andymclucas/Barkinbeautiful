@@ -2882,7 +2882,7 @@ export default function ClientDetail() {
                     <th className="text-left p-3 font-medium text-muted-foreground">Status</th>
                     <th className="text-left p-3 font-medium text-muted-foreground hidden sm:table-cell">Payment</th>
                     <th className="text-right p-3 font-medium text-muted-foreground">Price</th>
-                    <th className="w-10 p-3"><span className="sr-only">Delete</span></th>
+                    <th className="w-10 p-3 hidden sm:table-cell"><span className="sr-only">Delete</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2895,6 +2895,26 @@ export default function ClientDetail() {
                   )}
                   {pagedBookings.map((a) => {
                     const isFuture = new Date(a.scheduledStart) > new Date();
+                    const openEdit = () => setEditAppt({
+                      id: a.id,
+                      petName: a.petName,
+                      label: `${a.petName} — ${SERVICE_LABELS[a.serviceType] ?? a.serviceType}`,
+                      scheduledStart: brisbaneLocalInputValue(new Date(a.scheduledStart)),
+                      scheduledEnd: brisbaneLocalInputValue(new Date(a.scheduledEnd)),
+                      originalStart: new Date(a.scheduledStart).toISOString(),
+                      // Only dogs at the SAME time move with it; one
+                      // already put on another day is left there.
+                      companions: joinNames(companionsOf(a, appointments)
+                        .filter(o => new Date(o.scheduledStart).getTime() === new Date(a.scheduledStart).getTime())
+                        .map(o => o.petName)),
+                      moveTogether: true,
+                    });
+                    const openDelete = () => setConfirmDeleteAppt({
+                      id: a.id,
+                      petName: a.petName,
+                      companions: joinNames(companionsOf(a, appointments).map(o => o.petName)),
+                      label: `${a.petName}'s booking on ${new Date(a.scheduledStart).toLocaleDateString("en-AU", { timeZone: getActiveTimeZone(), day: "numeric", month: "short", year: "numeric" })}`,
+                    });
                     return (
                       <tr key={a.id} className={`border-b last:border-0 hover:bg-muted/20 ${isFuture ? "bg-primary/3" : ""}`}>
                         <td className="p-3">
@@ -2984,6 +3004,29 @@ export default function ClientDetail() {
                               Cancel
                             </button>
                           )}
+                          {/* Fix desk 0175, Lauren 16/12/2026: on a phone the
+                              last column is off the edge of the card, so a
+                              booking made by mistake could only be cancelled,
+                              and cancelling texts the client. Delete texts
+                              nobody. Here, beside Cancel, on phones only. */}
+                          <span className="ml-1 inline-flex align-middle sm:hidden">
+                            <button
+                              type="button"
+                              className="rounded p-1 text-muted-foreground hover:bg-primary/10 hover:text-primary"
+                              aria-label={`Edit ${a.petName}'s booking`}
+                              onClick={openEdit}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              className="rounded p-1 text-muted-foreground hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40 dark:hover:text-red-400"
+                              aria-label={`Delete ${a.petName}'s booking`}
+                              onClick={openDelete}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </span>
                         </td>
                         <td className="p-3 hidden sm:table-cell">
                           {a.paymentStatus
@@ -2997,25 +3040,12 @@ export default function ClientDetail() {
                             : <span className="text-xs text-muted-foreground">—</span>}
                         </td>
                         <td className="p-3 text-right font-medium">{a.price ? `$${parseFloat(a.price).toFixed(2)}` : "—"}</td>
-                        <td className="p-3 text-right whitespace-nowrap">
+                        <td className="p-3 text-right whitespace-nowrap hidden sm:table-cell">
                           <button
                             className="rounded p-1 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
                             title="Edit this booking"
                             aria-label={`Edit ${a.petName}'s booking`}
-                            onClick={() => setEditAppt({
-                              id: a.id,
-                              petName: a.petName,
-                              label: `${a.petName} — ${SERVICE_LABELS[a.serviceType] ?? a.serviceType}`,
-                              scheduledStart: brisbaneLocalInputValue(new Date(a.scheduledStart)),
-                              scheduledEnd: brisbaneLocalInputValue(new Date(a.scheduledEnd)),
-                              originalStart: new Date(a.scheduledStart).toISOString(),
-                              // Only dogs at the SAME time move with it; one
-                              // already put on another day is left there.
-                              companions: joinNames(companionsOf(a, appointments)
-                                .filter(o => new Date(o.scheduledStart).getTime() === new Date(a.scheduledStart).getTime())
-                                .map(o => o.petName)),
-                              moveTogether: true,
-                            })}
+                            onClick={() => openEdit()}
                           >
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
@@ -3023,12 +3053,7 @@ export default function ClientDetail() {
                             className="rounded p-1 text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40 dark:hover:text-red-400"
                             title="Delete this booking"
                             aria-label={`Delete ${a.petName}'s booking`}
-                            onClick={() => setConfirmDeleteAppt({
-                              id: a.id,
-                              petName: a.petName,
-                              companions: joinNames(companionsOf(a, appointments).map(o => o.petName)),
-                              label: `${a.petName}'s booking on ${new Date(a.scheduledStart).toLocaleDateString("en-AU", { timeZone: getActiveTimeZone(), day: "numeric", month: "short", year: "numeric" })}`,
-                            })}
+                            onClick={() => openDelete()}
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
