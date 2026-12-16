@@ -202,6 +202,7 @@ import { minutesToTimeValue, salonBookingStarts } from "../shared/bookingTimeSlo
 const OFFERABLE_SLOT_STARTS = salonBookingStarts();
 import { getPricingAmountValidationError, normalisePricingCode } from "../shared/pricingCatalogue";
 import { getAppBaseUrl, getPortalBaseUrl } from "./appUrl";
+import { memberDiscountForNewLine } from "./memberLineDiscount";
 import { loadSalonName } from "./salonName";
 import { clientSalonName } from "@shared/salonBrand";
 import { escapeHtml } from "@shared/escapeHtml";
@@ -3374,6 +3375,9 @@ const calendarRouter = router({
           const service = addOnCatalogue.get(addOn.pricingServiceId)!;
           // Already validated above, before any row was written.
           if (!appointmentId) continue;
+          const addOnUnitPrice = addOn.unitPrice !== undefined ? addOn.unitPrice.toFixed(2) : (service.priceAud ?? "0.00");
+          // Members: 10% off a daycare extra (shared/memberLineDiscount).
+          const memberDiscount = await memberDiscountForNewLine(db, tenantOf(ctx, input), appointmentId, { name: service.name, unitPrice: addOnUnitPrice });
           await db.insert(appointmentAddOns).values({
             tenantId: tenantOf(ctx, input),
             appointmentId,
@@ -3381,9 +3385,10 @@ const calendarRouter = router({
             // Snapshots, so a later rename or price rise never changes
             // what this client was quoted today.
             name: service.name,
-            unitPrice: addOn.unitPrice !== undefined ? addOn.unitPrice.toFixed(2) : (service.priceAud ?? "0.00"),
+            unitPrice: addOnUnitPrice,
             quantity: addOn.quantity,
             createdByUserId: ctx.user?.id ?? null,
+            ...memberDiscount,
           });
         }
         created.push(petId);
@@ -19460,7 +19465,8 @@ const clientPortalRouter = router({
       const extrasNotAdded: string[] = [];
       for (const addOn of extras) {
         try {
-          await db.insert(appointmentAddOns).values({ tenantId, appointmentId: made[0].appointmentId, pricingServiceId: addOn!.id, name: addOn!.name, unitPrice: addOn!.price, quantity: 1, createdByUserId: null });
+          const memberDiscount = await memberDiscountForNewLine(db, tenantId, made[0].appointmentId, { name: addOn!.name, unitPrice: addOn!.price });
+          await db.insert(appointmentAddOns).values({ tenantId, appointmentId: made[0].appointmentId, pricingServiceId: addOn!.id, name: addOn!.name, unitPrice: addOn!.price, quantity: 1, createdByUserId: null, ...memberDiscount });
         } catch (err) {
           console.error("[portal-booking] could not add an extra", err);
           extrasNotAdded.push(addOn!.name);
@@ -19516,7 +19522,8 @@ const clientPortalRouter = router({
       const already = new Set(existing.map((r: { pricingServiceId: number | null }) => r.pricingServiceId));
       const adding = extras.filter((a) => !already.has(a!.id));
       for (const addOn of adding) {
-        await db.insert(appointmentAddOns).values({ tenantId, appointmentId: appt.id, pricingServiceId: addOn!.id, name: addOn!.name, unitPrice: addOn!.price, quantity: 1, createdByUserId: null });
+        const memberDiscount = await memberDiscountForNewLine(db, tenantId, appt.id, { name: addOn!.name, unitPrice: addOn!.price });
+        await db.insert(appointmentAddOns).values({ tenantId, appointmentId: appt.id, pricingServiceId: addOn!.id, name: addOn!.name, unitPrice: addOn!.price, quantity: 1, createdByUserId: null, ...memberDiscount });
       }
       return { success: true, added: adding.map((a) => a!.name) };
     }),

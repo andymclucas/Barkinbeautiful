@@ -18,6 +18,7 @@ import { router, operationalProcedure, protectedProcedure, tenantOf } from "../_
 import { getDb } from "../db";
 import { appointmentAddOns, appointments, pricingServices, retailProducts, staff } from "../../drizzle/schema";
 import { requireApprovedStaffAppointmentAccess } from "../staffAccess";
+import { memberDiscountForNewLine } from "../memberLineDiscount";
 import { validateLineDiscount, MAX_DISCOUNT_REASON } from "../../shared/lineDiscount";
 import { describeStockWarning, isRetailLine, stockAfterSale } from "../../shared/retailSale";
 import { addOnRequiresManualPrice, addOnsTotal } from "../../shared/appointmentAddOns";
@@ -168,6 +169,8 @@ export const appointmentAddOnsRouter = router({
         ? input.unitPrice.toFixed(2)
         : (service.priceAud ?? "0.00");
 
+      // Members: 10% off a daycare extra (shared/memberLineDiscount).
+      const memberDiscount = await memberDiscountForNewLine(db, tenantOf(ctx, input), input.appointmentId, { name: service.name, unitPrice });
       await db.insert(appointmentAddOns).values({
         tenantId: tenantOf(ctx, input),
         appointmentId: input.appointmentId,
@@ -177,6 +180,7 @@ export const appointmentAddOnsRouter = router({
         unitPrice,
         quantity: input.quantity,
         createdByUserId: ctx.user?.id ?? null,
+        ...memberDiscount,
       });
 
       return { success: true, name: service.name, unitPrice };
@@ -229,10 +233,13 @@ export const appointmentAddOnsRouter = router({
         eq(appointmentAddOns.appointmentId, input.appointmentId), eq(appointmentAddOns.pricingServiceId, service.id),
       )).limit(1);
       if (existing) throw new TRPCError({ code: "CONFLICT", message: "Daycare is already on this booking." });
+      const overstayName = `${service.name}: ${overstay.hours} hour${overstay.hours === 1 ? "" : "s"} after the 4-hour session`.slice(0, 255);
+      const memberDiscount = await memberDiscountForNewLine(db, tenantId, input.appointmentId, { name: overstayName, unitPrice: overstay.amount });
       await db.insert(appointmentAddOns).values({
         tenantId, appointmentId: input.appointmentId, pricingServiceId: service.id,
-        name: `${service.name}: ${overstay.hours} hour${overstay.hours === 1 ? "" : "s"} after the 4-hour session`.slice(0, 255),
+        name: overstayName,
         unitPrice: overstay.amount, quantity: 1, createdByUserId: ctx.user?.id ?? null,
+        ...memberDiscount,
       });
       return { success: true, ...overstay };
     }),
@@ -287,6 +294,8 @@ export const appointmentAddOnsRouter = router({
        * costs money.
        */
       const sale = stockAfterSale(Number(product.stockQty ?? 0), input.quantity);
+      // Members: 10% off retail (shared/memberLineDiscount).
+      const memberDiscount = await memberDiscountForNewLine(db, tenantId, input.appointmentId, { retailProductId: product.id, name: product.name, unitPrice });
       await db.transaction(async (tx: any) => {
         await tx.insert(appointmentAddOns).values({
           tenantId,
@@ -298,6 +307,7 @@ export const appointmentAddOnsRouter = router({
           unitPrice,
           quantity: input.quantity,
           createdByUserId: ctx.user?.id ?? null,
+          ...memberDiscount,
         });
         await tx.update(retailProducts)
           .set({ stockQty: sale.remaining })
