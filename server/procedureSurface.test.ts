@@ -271,6 +271,9 @@ const OPERATIONAL = [
   "calendarRouter.groomerDay",
   "calendarRouter.monthCapacity",
   "calendarRouter.nextAvailable",
+  // "No next booking" in Mark as Out (fix desk 0176): yes or no and a
+  // date, behind the per-appointment gate, like rebookSuggestion.
+  "calendarRouter.nextVisitStatus",
   "calendarRouter.rebook",
   /* Added 05/11/2026 beside the two above, and reachable by restricted
      staff for the same reason they are: rebooking happens at the
@@ -768,7 +771,9 @@ describe("tRPC procedure surface", () => {
     // like closeSalon.
     // 528 since 15/12/2026: calendar.repeatSummary, "Part of a repeat"
     // in Edit appointment (fix desk 0170), in OPERATIONAL.
-    expect(surface).toHaveLength(529);
+    // 530 since 17/12/2026: calendar.nextVisitStatus, the "No next
+    // booking" prompt in Mark as Out (fix desk 0176), in OPERATIONAL.
+    expect(surface).toHaveLength(530);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 
@@ -864,7 +869,7 @@ describe("tRPC procedure surface", () => {
     // 172 since 08/12/2026: waitlist.joinNewClient (ticket 0148).
     // 177 since 14/12/2026: the five xero procedures.
     // 178 since 15/12/2026: calendar.repeatSummary (fix desk 0170).
-    expect(OPERATIONAL).toHaveLength(179);
+    expect(OPERATIONAL).toHaveLength(180);
   });
 
   it("keeps the client list and pet creation reachable by staff", () => {

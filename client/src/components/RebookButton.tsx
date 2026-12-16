@@ -62,9 +62,11 @@ function fromLocalInput(local: string): string {
   return new Date(`${local}:00+10:00`).toISOString();
 }
 
-export function RebookButton({ appointmentId, onRebooked }: {
+export function RebookButton({ appointmentId, onRebooked, label = "Rebook" }: {
   appointmentId: number;
   onRebooked?: () => void;
+  /** The button's words; "Other times" beside Mark as Out's own Book it. */
+  label?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [when, setWhen] = useState("");
@@ -191,7 +193,7 @@ export function RebookButton({ appointmentId, onRebooked }: {
   return (
     <>
       <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => setOpen(true)}>
-        <CalendarPlus className="h-3.5 w-3.5" /> Rebook
+        <CalendarPlus className="h-3.5 w-3.5" /> {label}
       </Button>
 
       <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) reset(); }}>
