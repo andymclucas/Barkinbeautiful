@@ -32,6 +32,7 @@ import { PetNoteArchive } from "@/components/PetNoteArchive";
 import { MoegoBadge } from "@/components/MoegoBadge";
 import { PetCodePicker } from "@/components/PetCodePicker";
 import { PassingReviewDialog } from "@/components/PassingReviewDialog";
+import { dogColourLabel } from "@shared/dogColour";
 import { PetEditorDialog, type EditablePet } from "@/components/PetEditorDialog";
 import type { PassingReview } from "@shared/petPassingReview";
 import { describeCancelledBookings } from "@shared/petPassingBookings";
@@ -2354,7 +2355,7 @@ export default function ClientDetail() {
                             type="button"
                             className="ml-auto shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
                             aria-label={`Edit ${pet.name}`}
-                            onClick={() => setPetEditor({ pet: { id: pet.id, name: pet.name, breed: pet.breed, sizeBand: pet.sizeBand, gender: pet.gender, desexed: pet.desexed } })}
+                            onClick={() => setPetEditor({ pet: { id: pet.id, name: pet.name, breed: pet.breed, sizeBand: pet.sizeBand, gender: pet.gender, desexed: pet.desexed, colour: pet.colour } })}
                           >
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
@@ -2433,6 +2434,9 @@ export default function ClientDetail() {
                         </label>
                       </div>
                       {pet.breed && <p><span className="text-muted-foreground">Breed:</span> <span className="font-medium">{pet.breed}</span></p>}
+                      {/* Fix desk 0177: a household's same-breed dogs looked
+                          identical here. Set from the pencil, under Colour. */}
+                      {dogColourLabel(pet.colour) && <p><span className="text-muted-foreground">Colour:</span> <span className="font-medium">{dogColourLabel(pet.colour)}</span></p>}
                       <div className="flex flex-wrap items-center gap-4">
                         {editingWeightPetId === pet.id ? (
                           <div className="flex flex-wrap items-center gap-2 rounded-md bg-primary/5 px-2 py-1.5">

@@ -9,6 +9,7 @@ import { BreedInput } from "@/components/BreedInput";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SIZE_BAND_IDS, sizeBandLabel, type DogSizeBand } from "@shared/dogSizeBand";
+import { dogColourChoices, dogColourLabel } from "@shared/dogColour";
 
 /**
  * Add a dog, or correct one that is already there.
@@ -32,6 +33,7 @@ export type EditablePet = {
   sizeBand?: string | null;
   gender?: string | null;
   desexed?: boolean | null;
+  colour?: string | null;
 };
 
 /**
@@ -67,6 +69,8 @@ export function PetEditorDialog({
   const [sizeBand, setSizeBand] = useState("");
   const [gender, setGender] = useState<Gender>("unknown");
   const [desexed, setDesexed] = useState(false);
+  /** "" for none. Fix desk 0177: tell a household's same-breed dogs apart. */
+  const [colour, setColour] = useState("");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [blocker, setBlocker] = useState<string | null>(null);
 
@@ -77,6 +81,7 @@ export function PetEditorDialog({
     setSizeBand(pet?.sizeBand ?? "");
     setGender(asGender(pet?.gender));
     setDesexed(Boolean(pet?.desexed));
+    setColour(dogColourLabel(pet?.colour) ?? "");
     setConfirmingDelete(false);
     setBlocker(null);
   }, [open, pet]);
@@ -115,7 +120,12 @@ export function PetEditorDialog({
       if ((pet.sizeBand ?? "") !== sizeBand) {
         await updateBand.mutateAsync({ petId: pet.id, sizeBand: sizeBand || null });
       }
-      update.mutate({ petId: pet.id, name: name.trim(), breed: breed.trim() || null, gender, desexed });
+      update.mutate({
+        petId: pet.id, name: name.trim(), breed: breed.trim() || null, gender, desexed,
+        // Only when it changed, so saving a name never rewrites a colour
+        // stored in another spelling.
+        ...(colour !== (dogColourLabel(pet.colour) ?? "") ? { colour: colour || null } : {}),
+      });
     } else {
       create.mutate({
         clientId,
@@ -124,6 +134,7 @@ export function PetEditorDialog({
         ...(sizeBand ? { sizeBand } : {}),
         gender,
         desexed,
+        ...(colour ? { colour } : {}),
       });
     }
   };
@@ -154,6 +165,19 @@ export function PetEditorDialog({
               <SelectContent>
                 {SIZE_BAND_IDS.map((band) => (
                   <SelectItem key={band} value={band}>{sizeBandLabel(band as DogSizeBand)}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>Colour</Label>
+            <Select value={colour || "none"} onValueChange={(v) => setColour(v === "none" ? "" : v)}>
+              <SelectTrigger aria-label="Colour"><SelectValue placeholder="Not set" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Not set</SelectItem>
+                {dogColourChoices(pet?.colour).map((c) => (
+                  <SelectItem key={c} value={c}>{c}</SelectItem>
                 ))}
               </SelectContent>
             </Select>

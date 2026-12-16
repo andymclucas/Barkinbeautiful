@@ -73,3 +73,58 @@ describe("PetEditorDialog gender", () => {
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ clientId: 3, name: "Rex", gender: "unknown", desexed: false }));
   });
 });
+
+/*
+ * Fix desk 0177, Lauren 17/12/2026: "can we add colour selection box? to
+ * tell them apart".
+ */
+describe("PetEditorDialog colour", () => {
+  beforeEach(() => {
+    updateDetails.mockClear();
+    create.mockClear();
+    // Radix Select reaches for these, which jsdom does not have.
+    Element.prototype.hasPointerCapture ??= () => false;
+    Element.prototype.releasePointerCapture ??= () => {};
+    Element.prototype.scrollIntoView ??= () => {};
+  });
+
+  it("shows the stored colour as the list spells it", () => {
+    render(
+      <PetEditorDialog
+        open clientId={1}
+        pet={{ id: 9, name: "Bo", breed: null, sizeBand: null, colour: "white" }}
+        onClose={() => {}} onSaved={() => {}}
+      />,
+    );
+    expect(screen.getByRole("combobox", { name: "Colour" })).toHaveTextContent("White");
+  });
+
+  it("leaves the colour alone when only the name changes", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(
+      <PetEditorDialog
+        open clientId={1}
+        pet={{ id: 9, name: "Bo", breed: null, sizeBand: null, colour: "white" }}
+        onClose={() => {}} onSaved={() => {}}
+      />,
+    );
+    await user.type(screen.getByLabelText("Name *"), "b");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(updateDetails).toHaveBeenCalledWith(expect.not.objectContaining({ colour: expect.anything() }));
+  });
+
+  it("saves a colour picked from the list", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(
+      <PetEditorDialog
+        open clientId={1}
+        pet={{ id: 10, name: "Max", breed: "Border Collie", sizeBand: null }}
+        onClose={() => {}} onSaved={() => {}}
+      />,
+    );
+    await user.click(screen.getByRole("combobox", { name: "Colour" }));
+    await user.click(screen.getByRole("option", { name: "Black and white" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(updateDetails).toHaveBeenCalledWith(expect.objectContaining({ petId: 10, colour: "Black and white" }));
+  });
+});
