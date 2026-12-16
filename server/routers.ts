@@ -204,6 +204,7 @@ import { getPricingAmountValidationError, normalisePricingCode } from "../shared
 import { getAppBaseUrl, getPortalBaseUrl } from "./appUrl";
 import { memberDiscountForNewLine } from "./memberLineDiscount";
 import { nextVisitStatus } from "./rebookPrompt";
+import { brisbaneMonthRange } from "@shared/brisbaneMonth";
 import { loadSalonName } from "./salonName";
 import { clientSalonName } from "@shared/salonBrand";
 import { escapeHtml } from "@shared/escapeHtml";
@@ -1698,8 +1699,9 @@ const calendarRouter = router({
       if (!db) return { days: [] as any[] };
       const tenant = tenantOf(ctx, input);
 
-      const from = parseBrisbaneLocalDateTime(`${input.month}-01T00:00:00`);
-      const to = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + 1, 1));
+      // Brisbane midnight to Brisbane midnight (fix desk 0178: the end used
+      // to come out as the 1st at UTC midnight, so only the 1st had a dot).
+      const { from, to, dayKeys } = brisbaneMonthRange(input.month);
 
       const [bookings, roster, away] = await Promise.all([
         db.select({
@@ -1747,8 +1749,7 @@ const calendarRouter = router({
       /* Every day of the month, not only the booked ones: an empty
          trading day is exactly the day Lauren is looking for. */
       const days: any[] = [];
-      for (let d = new Date(from); d < to; d = new Date(d.getTime() + 86_400_000)) {
-        const key = new Date(d.getTime() + 10 * 3_600_000).toISOString().slice(0, 10);
+      for (const key of dayKeys) {
         const capacity = dayCapacity(byDay.get(key) ?? [], roster, awayByDay.get(key) ?? []);
         days.push({
           date: key,
