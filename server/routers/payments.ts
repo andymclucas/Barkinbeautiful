@@ -30,7 +30,8 @@ import { dateTimeFormat } from "@shared/intlCache";
 import { clientMoneyAccountFor } from "../clientStripe";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, or, sql } from "drizzle-orm";
+import { futureBookingsToReprice, groomPriceFromHandSetTotal } from "@shared/futurePriceCarry";
 import { router, operationalProcedure, protectedProcedure, tenantOf } from "../_core/trpc";
 import { getDb } from "../db";
 import {
@@ -262,6 +263,49 @@ async function loadBillingBreakdown(db: any, appointmentIds: number[]) {
   return breakdown;
 }
 
+
+/**
+ * Fix desk 0181: which of this dog's future bookings a hand-set price would
+ * change, and the groom price it stands for. Null when there is nothing to
+ * carry (no dog, or the extras swallow the whole figure).
+ */
+async function futurePriceCarryFor(db: any, tenantId: number, appointmentId: number, handSetTotal: number) {
+  const [source] = await db
+    .select({ petId: appointments.petId, serviceType: appointments.serviceType, scheduledStart: appointments.scheduledStart, membershipId: appointments.membershipId })
+    .from(appointments)
+    .where(and(eq(appointments.id, appointmentId), eq(appointments.tenantId, tenantId)))
+    .limit(1);
+  // A member's visit is not a price: its groom is covered.
+  if (!source?.petId || !source.serviceType || source.membershipId !== null) return null;
+  const extras = (await loadBillingBreakdown(db, [appointmentId])).get(appointmentId);
+  const price = groomPriceFromHandSetTotal({
+    handSetTotal,
+    addOnsTotal: extras?.addOnsTotal ?? 0,
+    approvedExtrasTotal: extras?.approvedExtrasTotal ?? 0,
+  });
+  if (price === null) return null;
+  const later = await db
+    .select({
+      id: appointments.id, petId: appointments.petId, serviceType: appointments.serviceType,
+      scheduledStart: appointments.scheduledStart, workflowState: appointments.workflowState,
+      status: appointments.status, membershipId: appointments.membershipId, price: appointments.price,
+      billedTotalOverride: appointments.billedTotalOverride,
+    })
+    .from(appointments)
+    .where(and(
+      eq(appointments.tenantId, tenantId),
+      eq(appointments.petId, source.petId),
+      gt(appointments.scheduledStart, source.scheduledStart),
+    ));
+  const rows = futureBookingsToReprice(later, {
+    appointmentId, petId: source.petId, serviceType: source.serviceType, scheduledStart: source.scheduledStart,
+  }, price);
+  const dates = rows
+    .map((r: { scheduledStart: Date | string }) => new Date(r.scheduledStart))
+    .sort((a: Date, b: Date) => a.getTime() - b.getTime())
+    .map((d: Date) => dateTimeFormat("en-AU", { timeZone: "Australia/Brisbane", day: "numeric", month: "short" }).format(d));
+  return { price, ids: rows.map((r: { id: number }) => r.id), dates, serviceType: source.serviceType as string };
+}
 
 /* ── Emailing the invoice ─────────────────────────────────────────────
  *
@@ -510,7 +554,45 @@ export const paymentsRouter = router({
       // Paid-in-full may have just become partial, or the reverse, so the
       // badge on the booking has to be recomputed from the new figure.
       await refreshPaymentStatus(db, appointment.tenantId, appointment.id);
-      return { success: true, cleared: clearing };
+
+      // Fix desk 0181: say how many of this dog's future bookings are still
+      // on another price, so the panel can offer to carry this one forward.
+      // Only offered, never applied here — a hand-set price is usually a
+      // one-off.
+      // Offered only to those who may act on it: applying it is
+      // protectedProcedure, so a restricted staff account would see a
+      // button that can only fail.
+      const mayCarry = !clearing && ctx.user?.role !== "staff";
+      const carry = mayCarry ? await futurePriceCarryFor(db, appointment.tenantId, appointment.id, Number(input.amount)) : null;
+      return { success: true, cleared: clearing, carry };
+    }),
+
+  /**
+   * Fix desk 0181: put the price just set by hand on this dog's future
+   * bookings of the same service. protectedProcedure: it changes the price
+   * of bookings that may be another groomer's, which is a front-desk call,
+   * not something a restricted account should be able to do from its own
+   * dog. The groom price is worked out again here rather than trusted from
+   * the client.
+   */
+  applyPriceToFutureBookings: protectedProcedure
+    .input(z.object({ appointmentId: z.number().int().positive() }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new Error("DB unavailable");
+      const [source] = await db
+        .select({ tenantId: appointments.tenantId, override: appointments.billedTotalOverride })
+        .from(appointments)
+        .where(and(eq(appointments.id, input.appointmentId), eq(appointments.tenantId, tenantOf(ctx, {}))))
+        .limit(1);
+      if (!source) throw new Error("Appointment not found");
+      if (source.override === null) throw new Error("This visit has no price set by hand to carry forward");
+      const carry = await futurePriceCarryFor(db, source.tenantId, input.appointmentId, Number(source.override));
+      if (!carry || carry.ids.length === 0) return { updated: 0, price: carry?.price ?? null };
+      await db.update(appointments)
+        .set({ price: carry.price.toFixed(2) })
+        .where(and(eq(appointments.tenantId, source.tenantId), inArray(appointments.id, carry.ids)));
+      return { updated: carry.ids.length, price: carry.price };
     }),
 
   record: operationalProcedure

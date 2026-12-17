@@ -899,6 +899,9 @@ function BilledOverrideRow({
     current !== null ? current.toFixed(2) : ""
   );
   const [reason, setReason] = useState(currentReason ?? "");
+  /* Fix desk 0181: after a price is set by hand, offer to put it on this
+     dog's future bookings too. Null when there is nothing to offer. */
+  const [carry, setCarry] = useState<{ price: number; count: number; dates: string[] } | null>(null);
 
   const save = trpc.payments.setBilledOverride.useMutation({
     onSuccess: result => {
@@ -908,6 +911,22 @@ function BilledOverrideRow({
           : `${petName} set to $${Number(amount).toFixed(2)}`
       );
       setOpen(false);
+      setCarry(
+        result.carry && result.carry.ids.length > 0
+          ? { price: result.carry.price, count: result.carry.ids.length, dates: result.carry.dates }
+          : null
+      );
+      onSaved();
+    },
+    onError: error => toast.error(error.message),
+  });
+
+  const carryForward = trpc.payments.applyPriceToFutureBookings.useMutation({
+    onSuccess: result => {
+      toast.success(
+        `${petName}'s ${result.updated} future booking${result.updated === 1 ? "" : "s"} now $${Number(result.price ?? 0).toFixed(2)}`
+      );
+      setCarry(null);
       onSaved();
     },
     onError: error => toast.error(error.message),
@@ -925,6 +944,18 @@ function BilledOverrideRow({
   // turns a two-dog panel into a wall of text.
   if (!open) {
     return (
+      <>
+      {carry && (
+        <FuturePriceCarryPrompt
+          petName={petName}
+          price={carry.price}
+          count={carry.count}
+          dates={carry.dates}
+          busy={carryForward.isPending}
+          onYes={() => carryForward.mutate({ appointmentId })}
+          onNo={() => setCarry(null)}
+        />
+      )}
       <div className="mt-1 flex gap-2">
         <button
           type="button"
@@ -956,6 +987,7 @@ function BilledOverrideRow({
           </button>
         )}
       </div>
+      </>
     );
   }
 
@@ -1255,6 +1287,48 @@ function CardOnFileRow({
         onOpenChange={setEntering}
         onSaved={() => utils.payments.cardOnFile.invalidate()}
       />
+    </div>
+  );
+}
+
+/**
+ * Fix desk 0181, Lauren 17/12/2026: a price set by hand at checkout stayed
+ * on that one visit, and "future bookings still have $145". Offered, never
+ * assumed: a hand-set price is often a one-off.
+ */
+export function FuturePriceCarryPrompt({
+  petName,
+  price,
+  count,
+  dates = [],
+  busy,
+  onYes,
+  onNo,
+}: {
+  petName: string;
+  price: number;
+  count: number;
+  /** Which bookings, e.g. "5 Jan", so nobody reprices one by surprise. */
+  dates?: string[];
+  busy: boolean;
+  onYes: () => void;
+  onNo: () => void;
+}) {
+  return (
+    <div className="mt-1.5 space-y-1.5 rounded-md border border-primary/30 bg-primary/5 px-2 py-2">
+      <p className="text-[11px]">
+        {petName} has {count} future booking{count === 1 ? "" : "s"} for this
+        service at a different price{dates.length > 0 ? ` (${dates.join(", ")})` : ""}.
+        Use ${price.toFixed(2)} for {count === 1 ? "it" : "them"} too?
+      </p>
+      <div className="flex justify-end gap-1.5">
+        <Button size="sm" variant="ghost" className="h-7 text-[11px]" onClick={onNo}>
+          Just this visit
+        </Button>
+        <Button size="sm" className="h-7 text-[11px]" disabled={busy} onClick={onYes}>
+          {busy ? "Saving..." : `Use $${price.toFixed(2)} from now on`}
+        </Button>
+      </div>
     </div>
   );
 }
