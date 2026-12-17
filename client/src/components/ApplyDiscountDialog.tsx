@@ -51,8 +51,15 @@ export function ApplyDiscountDialog({
     setApplyToSession(false);
   }, [open, currentPercent, currentReason]);
 
+  const utils = trpc.useUtils();
   const save = trpc.calendar.setAppointmentDiscount.useMutation({
     onSuccess: (result) => {
+      /* Fix desk 0182, Lauren 17/12/2026: "I discounted 15% saved but the
+         discount didn't take it off the total." The price was saved; the
+         panel footer kept the total it had fetched before. Every total on
+         screen comes from payments.forBooking, so it is refreshed here,
+         whichever screen opened this dialog. */
+      void utils.payments.forBooking.invalidate();
       toast.success(
         result.percent === null
           ? "Discount removed"

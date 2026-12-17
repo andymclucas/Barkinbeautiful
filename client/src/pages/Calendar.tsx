@@ -3638,6 +3638,9 @@ export default function Calendar() {
       }
       closeEditDialog();
       refetch();
+      // A changed price changes the total the panel footer shows
+      // (fix desk 0182); it reads payments.forBooking, not the calendar.
+      void utils.payments.forBooking.invalidate();
     } catch { /* individual errors already toasted */ }
   };
 
