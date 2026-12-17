@@ -111,6 +111,7 @@ import { SplitPaymentPanel } from "@/components/SplitPaymentPanel";
 import { ApptPanelFooter } from "@/components/ApptPanelFooter";
 import { describeWeeks, visitRhythm } from "@shared/visitRhythm";
 import { PetCodesPanel } from "@/components/PetCodesPanel";
+import { clipCapacityOn, type ClipCapacityStaff } from "@shared/weekdayClipCapacity";
 import { RebookButton } from "@/components/RebookButton";
 import { TextBookingButton } from "@/components/TextBookingButton";
 import { ApplyDiscountDialog } from "@/components/ApplyDiscountDialog";
@@ -2376,7 +2377,8 @@ export default function Calendar() {
       // The groomer's DAY is the real limit, not the clock. Counted from
       // the rows already on screen, excluding the dog being dragged.
       const groomer = staffList?.find(member => member.id === targetStaffId);
-      const capacity = (groomer as { dailyClipCapacity?: number | null } | undefined)?.dailyClipCapacity ?? null;
+      // That weekday's own limit where one is set (fix desk 0179).
+      const capacity = groomer ? clipCapacityOn(groomer as ClipCapacityStaff, dayKey) : null;
       const adding = clipLoadFor(appt.serviceType);
       const booked = clipLoadOf((weekAppts ?? [])
         .filter(other => other.staffId === targetStaffId
@@ -2959,7 +2961,7 @@ export default function Calendar() {
   const editMoveCapacityWarning = useMemo(() => {
     if (!editAppt || !editStaffId) return null;
     const groomer = activeStaff.find(member => member.id === editStaffId);
-    const capacity = (groomer as { dailyClipCapacity?: number | null } | undefined)?.dailyClipCapacity ?? null;
+    const capacity = groomer && editDateKey ? clipCapacityOn(groomer as ClipCapacityStaff, editDateKey) : null;
     if (!groomer || !capacity) return null;
     const adding = clipLoadFor(editForm.serviceType ?? editAppt.serviceType);
     if (adding <= 0) return null;
@@ -3281,7 +3283,9 @@ export default function Calendar() {
     // system that refused would simply be worked around — but nobody should
     // go over a groomer's day without noticing they have.
     const bookingGroomer = activeStaff.find(member => String(member.id) === newAppt.staffId);
-    const capacity = (bookingGroomer as { dailyClipCapacity?: number | null } | undefined)?.dailyClipCapacity ?? null;
+    const capacity = bookingGroomer && newAppt.scheduledStart
+      ? clipCapacityOn(bookingGroomer as ClipCapacityStaff, newAppt.scheduledStart.slice(0, 10))
+      : null;
     // clipLoadFor, not isClip: a tidy is half a clip (Lauren, 08/10/2026),
     // so booking one can tip a groomer over and a day of them adds up.
     // Each dog's own service: a bath beside two clips adds two clips, not three.
@@ -3980,7 +3984,7 @@ export default function Calendar() {
                         // had a way to see it.
                         const load = groomerDayLoad(
                           clipLoadOf(mine.map(a => a.serviceType)),
-                          (s as { dailyClipCapacity?: number | null }).dailyClipCapacity ?? null,
+                          clipCapacityOn(s as ClipCapacityStaff, dayDateKey(dayDate)),
                         );
                         const tone =
                           load.state === "over" ? "bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300"

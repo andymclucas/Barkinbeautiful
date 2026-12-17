@@ -1,4 +1,6 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { WEEKDAYS, WEEKDAY_LABELS } from "@shared/weekdayClipCapacity";
+import { weekdayCapacityFromForm, weekdayCapacityToForm, weekdayFormKey } from "@/lib/staffWeekdayCapacityForm";
 import { NewClientClosedDatesCard } from "@/components/NewClientClosedDatesCard";
 import DashboardLayout from "@/components/DashboardLayout";
 import { trpc } from "@/lib/trpc";
@@ -341,6 +343,8 @@ function StaffProfilePanel({ staffId, onClose, initialTimingRange }: { staffId: 
       // would read as "can clip none" rather than "does not clip".
       dailyClipCapacity: (data as any).dailyClipCapacity == null ? "" : String((data as any).dailyClipCapacity),
       dailyBathCapacity: (data as any).dailyBathCapacity == null ? "" : String((data as any).dailyBathCapacity),
+      // One box per weekday; blank means "the usual number" (fix desk 0179).
+      ...weekdayCapacityToForm((data as any).clipCapacityByWeekday),
     });
     setEditing(true);
   };
@@ -367,6 +371,7 @@ function StaffProfilePanel({ staffId, onClose, initialTimingRange }: { staffId: 
       // form is Record<string, string>, so TypeScript cannot see a
       // missing key and .trim() on undefined would throw.
       dailyClipCapacity: (form.dailyClipCapacity ?? "").trim() === "" ? null : Math.max(0, Number(form.dailyClipCapacity) || 0),
+      clipCapacityByWeekday: weekdayCapacityFromForm(form),
       dailyBathCapacity: (form.dailyBathCapacity ?? "").trim() === "" ? null : Math.max(0, Number(form.dailyBathCapacity) || 0),
       onlineMaxDogsPerDay: Math.max(0, Number(form.onlineMaxDogsPerDay) || 0),
       onlineStartTimes: (form.onlineStartTimes ?? "").split(",").map(s => s.trim()).filter(Boolean),
@@ -570,6 +575,23 @@ function StaffProfilePanel({ staffId, onClose, initialTimingRange }: { staffId: 
               <Input id="daily-clip" className="mt-1" type="number" min="0" max="50" placeholder="Does not clip"
                 value={form.dailyClipCapacity ?? ""}
                 onChange={e => setForm(p => ({ ...p, dailyClipCapacity: e.target.value }))} />
+            </div>
+            {/* Fix desk 0179: a short day ("Thursdays 6 max, she works 9-3").
+                Blank = the usual number above. */}
+            <div className="sm:col-span-2">
+              <Label>Clips on particular days</Label>
+              <div className="mt-1 grid grid-cols-7 gap-1">
+                {WEEKDAYS.map(day => (
+                  <div key={day} className="text-center">
+                    <Label htmlFor={`clip-${day}`} className="text-[11px] text-muted-foreground">{WEEKDAY_LABELS[day]}</Label>
+                    <Input id={`clip-${day}`} className="mt-0.5 h-8 px-1 text-center" type="number" min="1" max="50"
+                      placeholder={form.dailyClipCapacity ?? ""}
+                      value={form[weekdayFormKey(day)] ?? ""}
+                      onChange={e => setForm(p => ({ ...p, [weekdayFormKey(day)]: e.target.value }))} />
+                  </div>
+                ))}
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">Only fill in a day that's different, e.g. a short Thursday. Blank uses the clips a day above.</p>
             </div>
             <div>
               <Label htmlFor="daily-bath">Baths a day</Label>

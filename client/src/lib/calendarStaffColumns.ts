@@ -6,6 +6,8 @@ export type CalendarStaffColumn = {
   role?: string | null;
   /** Clips a day, for the column header. Null when nobody has said. */
   dailyClipCapacity?: number | null;
+  /** Weekdays with a different limit, e.g. {"thu":6} (fix desk 0179). */
+  clipCapacityByWeekday?: string | null;
 };
 
 export type AssignedCalendarAppointment = {
@@ -46,6 +48,7 @@ export function resolveCalendarStaffColumns(
       isActive: member.isActive,
       role: member.role,
       dailyClipCapacity: member.dailyClipCapacity ?? null,
+      clipCapacityByWeekday: member.clipCapacityByWeekday ?? null,
     });
   }
 
