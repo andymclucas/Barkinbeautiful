@@ -773,7 +773,11 @@ describe("tRPC procedure surface", () => {
     // in Edit appointment (fix desk 0170), in OPERATIONAL.
     // 530 since 17/12/2026: calendar.nextVisitStatus, the "No next
     // booking" prompt in Mark as Out (fix desk 0176), in OPERATIONAL.
-    expect(surface).toHaveLength(530);
+    // 531 since 17/12/2026: payments.applyPriceToFutureBookings, carrying
+    // a hand-set price onto the dog's future bookings (fix desk 0181).
+    // protectedProcedure: it reprices bookings that may be another
+    // groomer's, so restricted staff cannot, and are not offered it.
+    expect(surface).toHaveLength(531);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 
