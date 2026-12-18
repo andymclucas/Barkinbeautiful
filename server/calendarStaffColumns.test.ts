@@ -197,3 +197,21 @@ describe("the daycare column", () => {
     expect(total).toBe(3);
   });
 });
+
+describe("taking someone off the calendar (fix desk 0183)", () => {
+  // listOperational leaves out anyone unticked from "On the calendar", so
+  // they arrive here only through their own bookings.
+  it("gives them no column on a day with none of their bookings", () => {
+    const columns = resolveCalendarStaffColumns([
+      { id: 2, name: "Megs", colourHex: "#059669", isActive: true },
+    ], [{ staffId: 2, staffName: "Megs", staffColour: "#059669" }]);
+    expect(columns.map((c) => c.id)).toEqual([2]);
+  });
+
+  it("keeps their column while bookings in their name remain, so none disappears", () => {
+    const columns = resolveCalendarStaffColumns([
+      { id: 2, name: "Megs", colourHex: "#059669", isActive: true },
+    ], [{ staffId: 11, staffName: "Greg", staffColour: "#111111" }]);
+    expect(columns.map((c) => c.id).sort()).toEqual([11, 2].sort());
+  });
+});

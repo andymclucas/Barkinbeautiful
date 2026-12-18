@@ -8898,6 +8898,10 @@ const staffRouter = router({
       role: z.enum(["owner", "groomer", "bather", "receptionist", "manager"]).optional(),
       colourHex: z.string().optional(),
       isActive: z.boolean().optional(),
+      // On the calendar or not (fix desk 0183, Lauren 18/12/2026: "How do
+      // I take Greg off the calendar?"). Until now only the database could
+      // change it.
+      rostered: z.boolean().optional(),
       xeroEmployeeId: z.string().optional().nullable(),
       onlineBookable: z.boolean().optional(),
       onlineProfilePhotoUrl: z.string().optional().nullable(),
@@ -8981,6 +8985,7 @@ const staffRouter = router({
       }
       if (fields.colourHex !== undefined) updateData.colourHex = fields.colourHex;
       if (fields.isActive !== undefined) updateData.isActive = fields.isActive;
+      if (fields.rostered !== undefined) updateData.rostered = fields.rostered;
       if (fields.xeroEmployeeId !== undefined) updateData.xeroEmployeeId = fields.xeroEmployeeId;
       if (fields.onlineBookable !== undefined) updateData.onlineBookable = fields.onlineBookable;
       if (fields.onlineProfilePhotoUrl !== undefined) updateData.onlineProfilePhotoUrl = fields.onlineProfilePhotoUrl;

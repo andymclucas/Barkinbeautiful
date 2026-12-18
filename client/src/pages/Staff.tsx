@@ -332,6 +332,7 @@ function StaffProfilePanel({ staffId, onClose, initialTimingRange }: { staffId: 
       colourHex: data.colourHex ?? "#6366f1",
       xeroEmployeeId: data.xeroEmployeeId ?? "",
       onlineBookable: String((data as any).onlineBookable ?? false),
+      rostered: String((data as any).rostered ?? true),
       onlineProfilePhotoUrl: (data as any).onlineProfilePhotoUrl ?? "",
       onlineBio: (data as any).onlineBio ?? "",
       onlineServices: (() => { try { return ((data as any).onlineServices ? JSON.parse((data as any).onlineServices) : []).join(", "); } catch { return ""; } })(),
@@ -364,6 +365,7 @@ function StaffProfilePanel({ staffId, onClose, initialTimingRange }: { staffId: 
       colourHex: form.colourHex || undefined,
       xeroEmployeeId: form.xeroEmployeeId || null,
       onlineBookable: form.onlineBookable === "true",
+      rostered: form.rostered !== "false",
       onlineProfilePhotoUrl: form.onlineProfilePhotoUrl || null,
       onlineBio: form.onlineBio || null,
       onlineServices: JSON.stringify(form.onlineServices.split(",").map(s => s.trim()).filter(Boolean)),
@@ -534,6 +536,14 @@ function StaffProfilePanel({ staffId, onClose, initialTimingRange }: { staffId: 
             <div><Label>Emergency Phone</Label><Input className="mt-1" value={form.emergencyPhone} onChange={e => setForm(p => ({ ...p, emergencyPhone: e.target.value }))} /></div>
             <div><Label>Xero Employee ID</Label><Input className="mt-1" value={form.xeroEmployeeId} onChange={e => setForm(p => ({ ...p, xeroEmployeeId: e.target.value }))} /></div>
             <div><Label>Colour</Label><div className="flex items-center gap-2 mt-1"><input type="color" value={form.colourHex} onChange={e => setForm(p => ({ ...p, colourHex: e.target.value }))} className="h-9 w-16 rounded border cursor-pointer" /></div></div>
+            {/* Fix desk 0183: "How do I take Greg off the calendar?" Unticked,
+                they get no column and cannot be picked for a booking. A day
+                that still has bookings in their name keeps the column, so
+                no booking ever disappears; move those to someone else. */}
+            <label className="sm:col-span-2 flex items-start gap-2 rounded-lg border px-3 py-2 text-sm cursor-pointer">
+              <input type="checkbox" data-testid="staff-on-calendar" checked={form.rostered !== "false"} onChange={e => setForm(p => ({ ...p, rostered: String(e.target.checked) }))} className="mt-0.5 h-4 w-4" />
+              <span><span className="font-medium">On the calendar</span><span className="block text-xs text-muted-foreground">Untick to take them off the calendar and the booking lists. They keep their login. A day that still has bookings in their name keeps their column until those are moved.</span></span>
+            </label>
             <div className="sm:col-span-2 mt-2 border-t pt-3"><p className="text-sm font-semibold text-violet-800 dark:text-violet-300">Online booking profile</p><p className="text-xs text-muted-foreground mt-0.5">Keep this disabled until this groomer is approved for customer-selected online bookings.</p></div>
             <label className="sm:col-span-2 flex items-center gap-2 rounded-lg border bg-violet-50/50 dark:bg-violet-950/50 px-3 py-2 text-sm cursor-pointer"><input type="checkbox" checked={form.onlineBookable === "true"} onChange={e => setForm(p => ({ ...p, onlineBookable: String(e.target.checked) }))} className="h-4 w-4 accent-violet-600" /><span className="font-medium">Available for online booking</span></label>
             <div className="sm:col-span-2"><Label>Customer-facing bio</Label><textarea className="mt-1 w-full rounded-md border px-3 py-2 text-sm resize-none h-16 focus:outline-none focus:ring-2 focus:ring-ring" value={form.onlineBio} onChange={e => setForm(p => ({ ...p, onlineBio: e.target.value }))} placeholder="A short introduction that customers can read when choosing a groomer." /></div>
