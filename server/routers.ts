@@ -50,6 +50,7 @@ import { authRouter } from "./routers/auth";
 import { agreementsRouter, clientReviewsRouter, packagesRouter, petPaperworkRouter, clientNotesRouter } from "./routers/clientRecord";
 import { getDb } from "./db"
 import { z } from "zod";
+import { groupPortalAddOns } from "../shared/portalAddOns";
 import { eq, and, or, ne, gte, lte, gt, lt, desc, asc, like, sql, inArray, notInArray, isNull, isNotNull } from "drizzle-orm";
 import { decidePasswordSignIn, inSalonOrder } from "@shared/portalSignInSalon";
 import { workflowBoardDayBounds } from "../shared/workflowBoardVersion";
@@ -17255,7 +17256,18 @@ async function loadPortalAppointments(db: any, access: { clientId: number; tenan
     ]).orderBy(asc(appointments.scheduledStart)).limit(PORTAL_UPCOMING_LIMIT),
     select([]).orderBy(desc(appointments.scheduledStart)).limit(PORTAL_RECENT_LIMIT),
   ]);
-  return mergePortalAppointments(upcoming, recent);
+  const merged = mergePortalAppointments(upcoming, recent);
+  // The extras on each booking (fix desk 0185): added through the portal or
+  // by the salon, the client now sees them on the card.
+  const ids = merged.map((a: { id: number }) => a.id);
+  const addOnRows = ids.length
+    ? await db.select({ appointmentId: appointmentAddOns.appointmentId, name: appointmentAddOns.name, quantity: appointmentAddOns.quantity })
+      .from(appointmentAddOns)
+      .where(and(eq(appointmentAddOns.tenantId, access.tenantId), inArray(appointmentAddOns.appointmentId, ids)))
+      .orderBy(asc(appointmentAddOns.id))
+    : [];
+  const addOnsByAppointment = groupPortalAddOns(addOnRows);
+  return merged.map((a: { id: number }) => ({ ...a, addOns: addOnsByAppointment.get(a.id) ?? [] }));
 }
 
 /**

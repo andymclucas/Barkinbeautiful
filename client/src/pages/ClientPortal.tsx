@@ -38,8 +38,9 @@ import { clientSalonName } from "@shared/salonBrand";
 import { AgreementGate, type GateAgreement } from "@/components/portal/AgreementGate";
 import { PortalContactsCard } from "@/components/portal/PortalContactsCard";
 import { PortalHeaderActions } from "@/components/portal/PortalHeaderActions";
+import { portalAddOnsLabel, type PortalAddOn } from "@shared/portalAddOns";
 type PortalPet = { id: number; name: string; breed: string | null; species: string; status: string };
-type PortalAppointment = { id: number; scheduledStart: Date | string; scheduledEnd: Date | string; serviceType: string; status: string; workflowState: string; petId: number; petName: string; petWeightKg: string | number | null; staffId: number | null; staffName: string | null };
+type PortalAppointment = { id: number; scheduledStart: Date | string; scheduledEnd: Date | string; serviceType: string; status: string; workflowState: string; petId: number; petName: string; petWeightKg: string | number | null; staffId: number | null; staffName: string | null; addOns?: PortalAddOn[] };
 type PortalMembership = { id: number; petId: number | null; name: string; tier: string; status: string; nextBillingDate: Date | string | null };
 type PortalGroomingCard = { id: number; petId: number; petName: string; appointmentDate: Date | string; overallRating: string | null; mood: string | null; additionalNote: string | null; beforePhotoUrl: string | null; afterPhotoUrl: string | null; extraPhotos?: { url: string; caption: string }[]; recommendedFrequencyWeeks: number | null; coatCondition: string | null; skinCondition: string | null; eyeCondition: string | null; earCondition: string | null; nailCondition: string | null; teethCondition: string | null; serviceType: string | null; groomerName: string | null; sentAt: Date | string | null; shareToken?: string | null };
 type PortalInvoiceRow = { id: number; invoiceNumber: string | null; total: string | null; status: string | null; paymentMethod: string | null; paidAt: string | Date | null; dueAt: string | Date | null; createdAt: string | Date | null; amountOwing?: number | null; payable?: boolean };
@@ -1232,6 +1233,9 @@ export default function ClientPortal() {
             <div>
               <p className="font-semibold">{appointment.petName} · {SERVICE_LABELS[appointment.serviceType] ?? appointment.serviceType}</p>
               <p className="text-sm text-muted-foreground">{portalDateTime(appointment.scheduledStart)}{appointment.staffName ? ` with ${appointment.staffName}` : ""}</p>
+              {portalAddOnsLabel(appointment.addOns) && (
+                <p className="text-sm text-muted-foreground" data-testid="portal-appointment-extras">Extras: {portalAddOnsLabel(appointment.addOns)}</p>
+              )}
             </div>
             <div className="flex items-center gap-2">
               <Badge className="capitalize">{appointment.status}</Badge>

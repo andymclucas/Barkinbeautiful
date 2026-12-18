@@ -371,10 +371,13 @@ function ExtrasPicker({ addOns, selected, onChange }: {
 /** Extras onto a booking already made. A member's too, since ticket 0128. */
 export function PortalAddExtrasDialog({ token, appointment, onClose, onAdded }: {
   token?: string;
-  appointment: { id: number; petId: number; petName: string } | null;
+  appointment: { id: number; petId: number; petName: string; addOns?: { name: string; quantity: number }[] } | null;
   onClose: () => void;
   onAdded: () => void;
 }) {
+  // What is already on the booking, so adding the same extra again does
+  // not read as "it wouldn't add it" (fix desk 0185).
+  const alreadyOn = (appointment?.addOns ?? []).map((a) => a.name).join(", ");
   const options = trpc.clientPortal.bookingOptions.useQuery({ token }, { enabled: !!appointment });
   const [selected, setSelected] = useState<number[]>([]);
   useEffect(() => { setSelected([]); }, [appointment?.id]);
@@ -398,6 +401,7 @@ export function PortalAddExtrasDialog({ token, appointment, onClose, onAdded }: 
           <p className="text-sm text-muted-foreground">There are no extras to add online. Please contact the salon.</p>
         ) : (
           <>
+            {alreadyOn && <p className="text-sm text-muted-foreground" data-testid="portal-extras-already-on">Already on this booking: {alreadyOn}</p>}
             {pet?.planState === "covered" && <p className="text-sm text-muted-foreground">{memberExtrasNote(pet.membershipTier)}</p>}
             <ExtrasPicker addOns={pricedAddOns} selected={selected} onChange={setSelected} />
           </>
