@@ -30,6 +30,8 @@ import { AddKnownClientToWaitlist, EditWaitlistEntry } from "@/components/Waitli
 import { PresenceIndicator } from "@/components/PresenceIndicator";
 import { PetNoteArchive } from "@/components/PetNoteArchive";
 import { MoegoBadge } from "@/components/MoegoBadge";
+import { BookingRequestActions } from "@/components/BookingRequestActions";
+import { isOpenBookingRequest } from "@shared/bookingRequests";
 import { PetCodePicker } from "@/components/PetCodePicker";
 import { PassingReviewDialog } from "@/components/PassingReviewDialog";
 import { dogColourLabel } from "@shared/dogColour";
@@ -2982,7 +2984,20 @@ export default function ClientDetail() {
                           } variant="outline">
                             {isFuture ? "Upcoming" : a.workflowState === "complete" ? "Complete" : a.status}
                           </Badge>
-                          {canCancelFromClientPage({ scheduledStart: a.scheduledStart, status: a.status, workflowState: a.workflowState }, new Date()) && (
+                          {/* Fix desk 0186, Andy 19/12/2026: an online request
+                              is approved or declined here too, not only on
+                              Booking requests. Declining replaces Cancel,
+                              which would send the cancellation text. */}
+                          {isOpenBookingRequest({ bookedOnline: a.bookedOnline ?? null, status: a.status, workflowState: a.workflowState, scheduledStart: a.scheduledStart }) ? (
+                            <BookingRequestActions
+                              appointmentId={a.id}
+                              scheduledStart={a.scheduledStart}
+                              clientFirstName={client.firstName ?? null}
+                              petNames={[a.petName, ...companionsOf(a, appointments)
+                                .filter(o => isOpenBookingRequest({ bookedOnline: o.bookedOnline ?? null, status: o.status, workflowState: o.workflowState, scheduledStart: o.scheduledStart }))
+                                .map(o => o.petName)].filter((n): n is string => !!n)}
+                            />
+                          ) : canCancelFromClientPage({ scheduledStart: a.scheduledStart, status: a.status, workflowState: a.workflowState }, new Date()) && (
                             <button
                               type="button"
                               className="ml-2 rounded border border-red-200 px-1.5 py-0.5 text-[11px] font-medium text-red-700 transition-colors hover:bg-red-50 dark:border-red-900/50 dark:text-red-300 dark:hover:bg-red-950/40"

@@ -7468,6 +7468,8 @@ const clientsRouter = router({
           petId: appointments.petId,
           // Which rows are the same booking (shared/familyBookingRows.ts).
           sessionId: appointments.sessionId,
+          // Fix desk 0186: so an online request can be approved from here.
+          bookedOnline: appointments.bookedOnline,
           petName: pets.name,
           petBreed: pets.breed,
           staffName: staff.name,
