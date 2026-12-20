@@ -136,7 +136,7 @@ function OnlineBookingControls() {
   </section>;
 }
 
-function StaffProfilePanel({ staffId, onClose, initialTimingRange }: { staffId: number; onClose: () => void; initialTimingRange?: { start: string; end: string } }) {
+function StaffProfilePanel({ staffId, onClose, initialTimingRange, showClose = true }: { staffId: number; onClose: () => void; initialTimingRange?: { start: string; end: string }; showClose?: boolean }) {
   const utils = trpc.useUtils();
   const [, navigate] = useLocation();
   const [timingRange, setTimingRange] = useState(() => initialTimingRange ?? makeTimingRange(7));
@@ -431,7 +431,9 @@ function StaffProfilePanel({ staffId, onClose, initialTimingRange }: { staffId: 
         </div>
         <div className="flex gap-2">
           {!editing && <Button size="sm" variant="outline" onClick={startEdit} className="gap-1.5"><Pencil className="h-3.5 w-3.5" /> Edit</Button>}
-          <Button size="sm" variant="ghost" onClick={onClose} className="h-8 w-8 p-0"><X className="h-4 w-4" /></Button>
+          {/* In the dialog the dialog's own sticky X closes the card, so a
+              second X here drew two crosses side by side (Andy, 21/12/2026). */}
+          {showClose && <Button size="sm" variant="ghost" onClick={onClose} className="h-8 w-8 p-0" aria-label="Close"><X className="h-4 w-4" /></Button>}
         </div>
       </div>
 
@@ -1355,8 +1357,8 @@ export default function Staff() {
         </Tabs>
 
         <Dialog open={selectedId !== null} onOpenChange={open => { if (!open) closeStaffProfile(); }}>
-          <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto [&>[data-slot=dialog-close]]:hidden">
-            {selectedId !== null && <StaffProfilePanel staffId={selectedId} onClose={closeStaffProfile} />}
+          <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+            {selectedId !== null && <StaffProfilePanel staffId={selectedId} onClose={closeStaffProfile} showClose={false} />}
           </DialogContent>
         </Dialog>
 
