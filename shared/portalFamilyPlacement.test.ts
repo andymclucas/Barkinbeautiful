@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { collidesWithFamily, followOnFitsSalonDay, planFamilyPlacement, portalBookingDogs, portalBookingTotal, type FamilyPlacement, type PlacementCheck } from "./portalFamilyPlacement";
+import { alignToDropOff, collidesWithFamily, followOnFitsSalonDay, planFamilyPlacement, portalBookingDogs, portalBookingTotal, type FamilyPlacement, type PlacementCheck } from "./portalFamilyPlacement";
 
 const dropOff = new Date("2026-12-18T22:00:00.000Z"); // 8am Brisbane
 const dog = (petId: number, minutes = 120) => ({ petId, serviceType: "classic_groom", durationMinutes: minutes });
@@ -119,5 +119,26 @@ describe("followOnFitsSalonDay", () => {
   });
   it("refuses one that runs into the next day", () => {
     expect(followOnFitsSalonDay(new Date("2026-12-18T03:00:00Z"), new Date("2026-12-18T15:00:00Z"), close)).toBe(false);
+  });
+});
+
+describe("alignToDropOff (Andy, 21/12/2026: make the times the same)", () => {
+  const at = (h: number, m = 0) => new Date(Date.UTC(2027, 1, 17, h - 10, m));
+  const dropOff = at(8, 30);
+  const plan: FamilyPlacement[] = [
+    { petId: 1, serviceType: "classic", staffId: 5, scheduledStart: at(8, 30), scheduledEnd: at(10, 30) },
+    { petId: 2, serviceType: "classic", staffId: 5, scheduledStart: at(10, 30), scheduledEnd: at(12, 30) },
+  ];
+
+  it("starts every dog at the drop-off time", () => {
+    const aligned = alignToDropOff(plan, dropOff);
+    expect(aligned.map((p) => p.scheduledStart.getTime())).toEqual([dropOff.getTime(), dropOff.getTime()]);
+  });
+
+  it("keeps each dog's groomer and the follow-on's end, so that time stays held", () => {
+    const aligned = alignToDropOff(plan, dropOff);
+    expect(aligned.map((p) => p.staffId)).toEqual([5, 5]);
+    expect(aligned[1].scheduledEnd.getTime()).toBe(at(12, 30).getTime());
+    expect(aligned[0]).toBe(plan[0]);
   });
 });
