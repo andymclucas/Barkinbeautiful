@@ -4,7 +4,8 @@
  * both dogs").
  *
  * Andy, 01/12/2026, chose "whichever fits": every dog is dropped off at
- * the chosen time. The first dog takes the first groomer with room. Each
+ * the chosen time, and since 21/12/2026 every dog's booking starts then
+ * too (alignToDropOff below). The first dog takes the first groomer with room. Each
  * later dog takes another groomer free at that same time if there is one,
  * otherwise it follows straight on after a dog already placed, with that
  * dog's groomer.
@@ -95,6 +96,21 @@ export async function planFamilyPlacement(input: {
     placed.push(placement);
   }
   return placed;
+}
+
+/**
+ * Every dog's booking starts at the drop-off time (Andy, 21/12/2026: "We
+ * will assume that drop off time will be the same, so just make the times
+ * the same and the salon can adjust these themselves in-house").
+ *
+ * The plan above still decides who grooms which dog and checks the room,
+ * so a follow-on dog is only offered where its groomer genuinely has the
+ * time. Its booking keeps the END the plan gave it: the groomer stays held
+ * until the follow-on would have finished, so no other client is booked
+ * into that gap online. Staff shorten it on the day.
+ */
+export function alignToDropOff(plan: readonly FamilyPlacement[], dropOff: Date): FamilyPlacement[] {
+  return plan.map((p) => (p.scheduledStart.getTime() === dropOff.getTime() ? p : { ...p, scheduledStart: new Date(dropOff.getTime()) }));
 }
 
 /**

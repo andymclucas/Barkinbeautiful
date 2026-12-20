@@ -218,7 +218,7 @@ import { forgetNumberTenant } from "./tenantByNumber";
 import { SIZE_BAND_IDS } from "@shared/dogSizeBand";
 import { petWeightUpdate } from "@shared/petWeight";
 import { onlineBookingNewPetWeight } from "@shared/onlineBookingPetDetails";
-import { collidesWithFamily, followOnFitsSalonDay, planFamilyPlacement, portalBookingDogs, type FamilyPlacement } from "@shared/portalFamilyPlacement";
+import { alignToDropOff, collidesWithFamily, followOnFitsSalonDay, planFamilyPlacement, portalBookingDogs, type FamilyPlacement } from "@shared/portalFamilyPlacement";
 import { ONLINE_BOOKING_CLOSE_MINUTES } from "@shared/onlineBookingSlots";
 import { quoteWithLastPrice } from "@shared/regularLastPrice";
 import { planCreditCorrection } from "@shared/storeCreditCorrection";
@@ -19436,8 +19436,11 @@ const clientPortalRouter = router({
       // Re-checked here, not trusted from the slot list: the list is a
       // minute old and another client may have taken the time since.
       const groomerIds = portalGroomerIds(options, input.staffId);
-      const plan = await planPortalFamily({ tenantId, groomerIds, family: family.dogs, dropOff: input.scheduledStart });
-      if (!plan) throw new TRPCError({ code: "BAD_REQUEST", message: "That time has just been taken. Please choose another." });
+      const placed = await planPortalFamily({ tenantId, groomerIds, family: family.dogs, dropOff: input.scheduledStart });
+      if (!placed) throw new TRPCError({ code: "BAD_REQUEST", message: "That time has just been taken. Please choose another." });
+      // Every dog booked at the drop-off time (Andy, 21/12/2026); the plan
+      // still chose the groomers and holds the follow-on time.
+      const plan = alignToDropOff(placed, input.scheduledStart);
 
       // Only active dogs are offered, but the shared rule is asked anyway,
       // as on every other booking path (departedBookingCoverage.test.ts).
