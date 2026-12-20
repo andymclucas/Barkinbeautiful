@@ -186,6 +186,8 @@ function StaffProfilePanel({ staffId, onClose, initialTimingRange, showClose = t
   // staff member with months of history pushed the rest of the profile off
   // the page and there was no way to shorten it.
   const [activityExpanded, setActivityExpanded] = useState(false);
+  // Closed by default: the audit trail is long and rarely needed (Andy, 21/12/2026).
+  const [activityOpen, setActivityOpen] = useState(false);
   const ACTIVITY_PREVIEW_COUNT = 5;
   const { data: invitations = [] } = trpc.staff.listPortalInvitations.useQuery({});
   const { data: accessHistory = [] } = trpc.staff.getAccessHistory.useQuery({ staffId });
@@ -655,14 +657,22 @@ function StaffProfilePanel({ staffId, onClose, initialTimingRange, showClose = t
             </div>
           )}
           <section className="rounded-xl border border-border bg-muted/70 p-3">
-            <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Staff access activity</p><p className="mt-0.5 text-[11px] text-muted-foreground">Exact timestamped audit trail. Amber entries correspond to an active timing review in the selected dates.</p></div><Button type="button" size="sm" variant="outline" className="h-8 gap-1 border-border bg-card text-foreground hover:bg-muted" onClick={exportActivityCsv} disabled={filteredActivity.length === 0} title="Download the visible staff activity audit as CSV"><Download className="h-3.5 w-3.5" /> Export CSV</Button></div>
-            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <button type="button" data-testid="staff-activity-toggle" aria-expanded={activityOpen} onClick={() => setActivityOpen(v => !v)} className="flex w-full items-center justify-between gap-3 text-left">
+              <span><span className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Staff access activity</span><span className="mt-0.5 block text-[11px] text-muted-foreground">{accessHistory.length} recorded event{accessHistory.length === 1 ? "" : "s"}</span></span>
+              <ChevronDown className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${activityOpen ? "rotate-180" : ""}`} />
+            </button>
+            {activityOpen && <>
+            <div className="mt-3 flex flex-wrap items-start justify-between gap-3"><p className="text-[11px] text-muted-foreground">Exact timestamped audit trail. Amber entries correspond to an active timing review in the selected dates.</p><Button type="button" size="sm" variant="outline" className="h-8 gap-1 border-border bg-card text-foreground hover:bg-muted" onClick={exportActivityCsv} disabled={filteredActivity.length === 0} title="Download the visible staff activity audit as CSV"><Download className="h-3.5 w-3.5" /> Export CSV</Button></div>
+            {/* Two columns, not lg:grid-cols-4: lg is the WINDOW width, and this
+                card is a narrow dialog, so four columns squeezed the dropdowns
+                over each other. w-full on each trigger so it fills its cell. */}
+            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
               <div><Label htmlFor={`activity-search-${staffId}`} className="text-[11px] text-muted-foreground">Search actions</Label><Input id={`activity-search-${staffId}`} className="mt-1 h-8 bg-card text-xs" value={activitySearch} onChange={event => setActivitySearch(event.target.value)} placeholder="Action, appointment or user" /></div>
-              <div><Label className="text-[11px] text-muted-foreground">Action type</Label><Select value={activityType} onValueChange={setActivityType}><SelectTrigger className="mt-1 h-8 bg-card text-xs"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All actions</SelectItem>{Object.entries(ACTIVITY_EVENT_LABELS).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent></Select></div>
-              <div><Label className="text-[11px] text-muted-foreground">Timeframe</Label><Select value={activityScope} onValueChange={(value: "selected_dates" | "all_time") => setActivityScope(value)}><SelectTrigger className="mt-1 h-8 bg-card text-xs"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="selected_dates">Selected dates above</SelectItem><SelectItem value="all_time">All recorded activity</SelectItem></SelectContent></Select></div>
-              <div><Label className="text-[11px] text-muted-foreground">Sort</Label><Select value={activitySort} onValueChange={(value: "newest" | "oldest") => setActivitySort(value)}><SelectTrigger className="mt-1 h-8 bg-card text-xs"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="newest">Newest first</SelectItem><SelectItem value="oldest">Oldest first</SelectItem></SelectContent></Select></div>
+              <div><Label className="text-[11px] text-muted-foreground">Action type</Label><Select value={activityType} onValueChange={setActivityType}><SelectTrigger className="mt-1 h-8 w-full bg-card text-xs"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All actions</SelectItem>{Object.entries(ACTIVITY_EVENT_LABELS).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent></Select></div>
+              <div><Label className="text-[11px] text-muted-foreground">Timeframe</Label><Select value={activityScope} onValueChange={(value: "selected_dates" | "all_time") => setActivityScope(value)}><SelectTrigger className="mt-1 h-8 w-full bg-card text-xs"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="selected_dates">Selected dates above</SelectItem><SelectItem value="all_time">All recorded activity</SelectItem></SelectContent></Select></div>
+              <div><Label className="text-[11px] text-muted-foreground">Sort</Label><Select value={activitySort} onValueChange={(value: "newest" | "oldest") => setActivitySort(value)}><SelectTrigger className="mt-1 h-8 w-full bg-card text-xs"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="newest">Newest first</SelectItem><SelectItem value="oldest">Oldest first</SelectItem></SelectContent></Select></div>
             </div>
-            <div className="mt-3 flex items-center justify-between gap-3"><p className="text-[11px] text-muted-foreground">Showing {filteredActivity.length} of {accessHistory.length} recorded event{accessHistory.length === 1 ? "" : "s"}.{!activityExpanded && filteredActivity.length > ACTIVITY_PREVIEW_COUNT && <> Showing the latest {ACTIVITY_PREVIEW_COUNT}.</>}</p>{filteredActivity.length > ACTIVITY_PREVIEW_COUNT && <button type="button" onClick={() => setActivityExpanded(v => !v)} className="text-[11px] font-semibold text-primary underline-offset-2 hover:underline">{activityExpanded ? "Show fewer" : `See all ${filteredActivity.length}`}</button>}{activityScope === "selected_dates" && <p className="text-[11px] text-muted-foreground">Using {timingRange.start} to {timingRange.end}</p>}</div>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1"><p className="text-[11px] text-muted-foreground">Showing {filteredActivity.length} of {accessHistory.length} recorded event{accessHistory.length === 1 ? "" : "s"}.{!activityExpanded && filteredActivity.length > ACTIVITY_PREVIEW_COUNT && <> Showing the latest {ACTIVITY_PREVIEW_COUNT}.</>}</p>{filteredActivity.length > ACTIVITY_PREVIEW_COUNT && <button type="button" onClick={() => setActivityExpanded(v => !v)} className="text-[11px] font-semibold text-primary underline-offset-2 hover:underline">{activityExpanded ? "Show fewer" : `See all ${filteredActivity.length}`}</button>}{activityScope === "selected_dates" && <p className="text-[11px] text-muted-foreground">Using {timingRange.start} to {timingRange.end}</p>}</div>
             {filteredActivity.length > 0 ? <div className="mt-2 space-y-2">
               {(activityExpanded ? filteredActivity : filteredActivity.slice(0, ACTIVITY_PREVIEW_COUNT)).map((event: any) => {
                 const timestamp = eventTimestamp(event);
@@ -671,6 +681,7 @@ function StaffProfilePanel({ staffId, onClose, initialTimingRange, showClose = t
                 </div>;
               })}
             </div> : <p className="mt-3 rounded-lg border border-dashed border-border bg-card/70 px-3 py-5 text-center text-sm text-muted-foreground">No staff activity matches these filters.</p>}
+            </>}
           </section>
           {(data as any).notes && <div className="p-3 bg-muted/40 rounded-lg text-sm text-muted-foreground"><p className="text-xs font-semibold uppercase tracking-wide mb-1">Notes</p>{(data as any).notes}</div>}
           {!data.phone && !data.email && !(data as any).address && <p className="text-sm text-muted-foreground text-center py-4">No contact details on file. Click Edit to add them.</p>}
