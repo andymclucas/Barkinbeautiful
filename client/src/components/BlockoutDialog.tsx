@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Ban, CalendarOff, Trash2 } from "lucide-react";
+import { Ban, CalendarOff, Store, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -8,6 +8,7 @@ import { DateField } from "@/components/DateField";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import StaffAvatar from "@/components/StaffAvatar";
+import { ClosureMovePlan, type ClosurePending } from "@/components/ClosureMovePlan";
 import { trpc } from "@/lib/trpc";
 import { BLOCKOUT_REASONS, MAX_BLOCKOUT_DAYS, rangeLengthInDays } from "@shared/staffBlockouts";
 
@@ -38,10 +39,20 @@ export type BlockoutEditing = {
   groupId: string | null;
 };
 
+/**
+ * The groomer picker's "whole salon" choice (Andy, 21/12/2026: "Give a
+ * quick option when clicking 'Block Out' on the calendar view to 'Close
+ * Salon' as well as choosing a singular groomer"). It goes through
+ * staff.closeSalon, the same path as the Staff page's "Close the salon",
+ * so booked dogs are listed and moved before anything closes.
+ */
+const WHOLE_SALON = "__salon__";
+const SALON_REASONS = ["Salon closed", "Public holiday"] as const;
+
 type StaffOption = { id: number; name: string; colourHex?: string | null; photoUrl?: string | null };
 
 export function BlockoutDialog({
-  open, onOpenChange, staff, lockedStaffId, editing, defaultStartDate, onSaved,
+  open, onOpenChange, staff, lockedStaffId, editing, defaultStartDate, onSaved, allowCloseSalon = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -52,6 +63,8 @@ export function BlockoutDialog({
   editing?: BlockoutEditing | null;
   defaultStartDate?: string;
   onSaved?: () => void;
+  /** Offer "Close the salon" in the groomer picker. Admins only: closeSalon is adminProcedure. */
+  allowCloseSalon?: boolean;
 }) {
   const isEditing = Boolean(editing);
   const [staffId, setStaffId] = useState("");
@@ -62,6 +75,9 @@ export function BlockoutDialog({
   const [endTime, setEndTime] = useState("17:00");
   const [reasonChoice, setReasonChoice] = useState<string>(BLOCKOUT_REASONS[0]);
   const [otherReason, setOtherReason] = useState("");
+  const [salonReason, setSalonReason] = useState<string>(SALON_REASONS[0]);
+  const [closurePending, setClosurePending] = useState<ClosurePending | null>(null);
+  const [planBusy, setPlanBusy] = useState(false);
 
   // Reset to whatever is being opened, every time it opens. Without this
   // the form keeps the last thing edited, and someone cancelling out of
@@ -88,6 +104,8 @@ export function BlockoutDialog({
       setReasonChoice(BLOCKOUT_REASONS[0]);
       setOtherReason("");
     }
+    setSalonReason(SALON_REASONS[0]);
+    setClosurePending(null);
   }, [open, editing, lockedStaffId, defaultStartDate]);
 
   // Moving the start past the end is a slip, not an instruction. Carrying
@@ -121,18 +139,52 @@ export function BlockoutDialog({
     onSuccess: (r) => done(`Updated — ${r.days} day${r.days === 1 ? "" : "s"} blocked out`),
     onError: failed,
   });
+  const closeSalonMutation = trpc.staff.closeSalon.useMutation({
+    onSuccess: (r) => {
+      const moved = r.moved && r.movedTo ? ` · ${r.moved} dog${r.moved === 1 ? "" : "s"} moved, clients not texted` : "";
+      done(`Salon closed for ${r.days} day${r.days === 1 ? "" : "s"}${moved}`);
+      void utils.staff.publicHolidays.invalidate();
+      void utils.calendar.getAppointments.invalidate();
+    },
+    onError: failed,
+  });
   const deleteMutation = trpc.staff.deleteBlockout.useMutation({
     onSuccess: (r) => done(r.removed === 1 ? "Blocked-out time removed" : `Removed ${r.removed} days`),
     onError: failed,
   });
 
-  const saving = createMutation.isPending || updateMutation.isPending || deleteMutation.isPending;
+  const wholeSalon = staffId === WHOLE_SALON;
+  // A picker change clears a plan shown for the other choice.
+  useEffect(() => { setClosurePending(null); }, [staffId, startDate, endDate]);
+
+  const saving = createMutation.isPending || updateMutation.isPending || deleteMutation.isPending
+    || closeSalonMutation.isPending || planBusy;
   const canSave = Boolean(staffId && startDate && endDate && !tooLong
-    && (reasonChoice !== "Other" || otherReason.trim().length > 0));
+    && (wholeSalon || reasonChoice !== "Other" || otherReason.trim().length > 0));
 
   const chosenStaff = useMemo(() => staff.find(s => String(s.id) === staffId), [staff, staffId]);
 
+  const closeWholeSalon = async () => {
+    setPlanBusy(true);
+    try {
+      const plan = await utils.staff.closurePlan.fetch({ startDate, endDate });
+      if (plan.bookings.length === 0) {
+        closeSalonMutation.mutate({ startDate, endDate, reason: salonReason });
+        return;
+      }
+      setClosurePending({ startDate, endDate, reason: salonReason, ...plan });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not check the diary");
+    } finally {
+      setPlanBusy(false);
+    }
+  };
+
   const save = () => {
+    if (wholeSalon) {
+      void closeWholeSalon();
+      return;
+    }
     if (isEditing && editing) {
       updateMutation.mutate({
         id: editing.id, startDate, endDate, isFullDay,
@@ -167,6 +219,13 @@ export function BlockoutDialog({
               <Select value={staffId} onValueChange={setStaffId} disabled={isEditing}>
                 <SelectTrigger><SelectValue placeholder="Select groomer..." /></SelectTrigger>
                 <SelectContent>
+                  {allowCloseSalon && !isEditing && (
+                    <SelectItem value={WHOLE_SALON} data-testid="blockout-whole-salon">
+                      <span className="flex items-center gap-1.5 font-medium">
+                        <Store className="h-4 w-4 text-red-500" /> Close the salon (everyone)
+                      </span>
+                    </SelectItem>
+                  )}
                   {staff.map(s => (
                     <SelectItem key={s.id} value={String(s.id)}>
                       <span className="flex items-center gap-1.5">
@@ -200,10 +259,23 @@ export function BlockoutDialog({
             <p className={`text-xs ${tooLong ? "text-destructive" : "text-muted-foreground"}`}>
               {tooLong
                 ? `That is ${days} days — the most that can be blocked out at once is ${MAX_BLOCKOUT_DAYS}.`
-                : `${days} day${days === 1 ? "" : "s"} will be blocked out${chosenStaff ? ` for ${chosenStaff.name}` : ""}. Both dates are included.`}
+                : wholeSalon
+                  ? `The salon will be closed for ${days} day${days === 1 ? "" : "s"}, for every groomer. Both dates are included.`
+                  : `${days} day${days === 1 ? "" : "s"} will be blocked out${chosenStaff ? ` for ${chosenStaff.name}` : ""}. Both dates are included.`}
             </p>
           )}
 
+          {wholeSalon ? (
+            <div className="space-y-1.5">
+              <Label>Reason</Label>
+              <Select value={salonReason} onValueChange={setSalonReason}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {SALON_REASONS.map(r => <SelectItem key={r} value={r}>{r}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : (<>
           <div className="flex items-center gap-3">
             <input
               type="checkbox" id="blockout-full-day" className="h-4 w-4 rounded border-input"
@@ -248,11 +320,26 @@ export function BlockoutDialog({
             )}
           </div>
 
+          </>)}
+
+          {closurePending && (
+            <ClosureMovePlan
+              pending={closurePending}
+              busy={closeSalonMutation.isPending}
+              onConfirm={() => closeSalonMutation.mutate({
+                startDate: closurePending.startDate, endDate: closurePending.endDate,
+                reason: closurePending.reason, moveBookedTo: closurePending.target ?? undefined,
+              })}
+              onCancel={() => setClosurePending(null)}
+            />
+          )}
+
           <p className="flex gap-2 rounded-lg border border-dashed p-2.5 text-xs text-muted-foreground">
             <CalendarOff className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>
-              Blocked-out days stop online bookings and client reschedules for that groomer. Staff can
-              still book over them from the calendar when they need to.
+              {wholeSalon
+                ? "Full days for every active groomer. If dogs are booked on those days you'll see them first, and can move them to the next open day."
+                : "Blocked-out days stop online bookings and client reschedules for that groomer. Staff can still book over them from the calendar when they need to."}
             </span>
           </p>
         </div>
@@ -270,8 +357,8 @@ export function BlockoutDialog({
           ) : <span />}
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button className="bg-red-600 text-white hover:bg-red-700" disabled={!canSave || saving} onClick={save}>
-              {saving ? "Saving…" : isEditing ? "Save changes" : "Block out"}
+            <Button className="bg-red-600 text-white hover:bg-red-700" disabled={!canSave || saving || Boolean(closurePending)} onClick={save}>
+              {planBusy ? "Checking…" : saving ? "Saving…" : isEditing ? "Save changes" : wholeSalon ? "Close the salon" : "Block out"}
             </Button>
           </div>
         </DialogFooter>

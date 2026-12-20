@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { StaffAvatar } from "@/components/StaffAvatar";
 import { StaffOnlineBookingCards } from "@/components/StaffOnlineBookingCards";
 import { BlockoutDialog, type BlockoutEditing } from "@/components/BlockoutDialog";
+import { ClosureMovePlan, formatDayKey, type ClosurePending } from "@/components/ClosureMovePlan";
 import { blockoutDateKey, todayDateKey, addDaysToDateKey, blockoutIsPast } from "@shared/staffBlockouts";
 import { StaffAdminRightsDialog, type StaffRightsTarget } from "@/components/StaffAdminRightsDialog";
 import { canAdministerStaff } from "@shared/staffAdministrators";
@@ -729,10 +730,6 @@ export function StaffReviewProfile() {
  * Runs are shown as runs. The table stores a row per day, so a fortnight
  * off is twelve rows; listing those would bury the one fact that matters.
  */
-/** "Fri 26 Mar 2027" from a YYYY-MM-DD key, read as a calendar date. */
-function formatDayKey(key: string): string {
-  return new Date(`${key}T00:00:00Z`).toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-}
 
 function BlockoutControls() {
   /**
@@ -765,11 +762,6 @@ function BlockoutControls() {
    * Days with dogs on them: the list, and the day they would move to,
    * shown before anything changes (fix desk 0171, shared/closureMoves.ts).
    */
-  type ClosurePending = {
-    startDate: string; endDate: string; reason: string;
-    bookings: Array<{ id: number; petName: string | null; clientName: string; startLocal: string; staffName: string | null; workflowState: string }>;
-    target: string | null; alreadyOnTarget: number;
-  };
   const [closurePending, setClosurePending] = useState<ClosurePending | null>(null);
   const [planBusy, setPlanBusy] = useState(false);
   const blockoutUtils = trpc.useUtils();
@@ -908,42 +900,15 @@ function BlockoutControls() {
             If dogs are booked on those days you&rsquo;ll see them first, and can move them to the next open day.
           </p>
           {closurePending && (
-            <div className="mt-3 rounded-md border border-amber-300 bg-background p-3" data-testid="closure-move-plan">
-              <p className="text-sm font-semibold">
-                {closurePending.bookings.length} dog{closurePending.bookings.length === 1 ? " is" : "s are"} booked on {closurePending.startDate === closurePending.endDate ? formatDayKey(closurePending.startDate) : `${formatDayKey(closurePending.startDate)} to ${formatDayKey(closurePending.endDate)}`}
-              </p>
-              <ul className="mt-2 max-h-56 divide-y overflow-auto rounded border text-sm">
-                {closurePending.bookings.map(b => (
-                  <li key={b.id} className="flex flex-wrap justify-between gap-2 px-2 py-1.5">
-                    <span><span className="font-medium">{b.petName ?? "Dog"}</span><span className="text-muted-foreground"> · {b.clientName}</span></span>
-                    <span className="text-muted-foreground">{formatDayKey(b.startLocal.slice(0, 10))} {b.startLocal.slice(11, 16)}{b.staffName ? ` · ${b.staffName}` : ""}</span>
-                  </li>
-                ))}
-              </ul>
-              {closurePending.bookings.some(b => b.workflowState !== "scheduled") ? (
-                <p className="mt-2 text-xs text-destructive">A dog is already at the salon on one of these days, so they can&rsquo;t be closed.</p>
-              ) : closurePending.target ? (
-                <>
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    They&rsquo;ll move to <span className="font-medium text-foreground">{formatDayKey(closurePending.target)}</span>, the next open day, at the same time with the same groomer
-                    {closurePending.alreadyOnTarget > 0 ? `. ${closurePending.alreadyOnTarget} dog${closurePending.alreadyOnTarget === 1 ? " is" : "s are"} already booked that day` : ""}.
-                    Clients are not texted, so let them know.
-                  </p>
-                  <div className="mt-2 flex gap-2">
-                    <Button size="sm" disabled={closeSalon.isPending}
-                      onClick={() => closeSalon.mutate({
-                        startDate: closurePending.startDate, endDate: closurePending.endDate,
-                        reason: closurePending.reason, moveBookedTo: closurePending.target ?? undefined,
-                      })}>
-                      {closeSalon.isPending ? "Moving…" : `Move ${closurePending.bookings.length === 1 ? "it" : "them"} and close`}
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setClosurePending(null)}>Cancel</Button>
-                  </div>
-                </>
-              ) : (
-                <p className="mt-2 text-xs text-destructive">No open day found in the two months after, so move these by hand.</p>
-              )}
-            </div>
+            <ClosureMovePlan
+              pending={closurePending}
+              busy={closeSalon.isPending}
+              onConfirm={() => closeSalon.mutate({
+                startDate: closurePending.startDate, endDate: closurePending.endDate,
+                reason: closurePending.reason, moveBookedTo: closurePending.target ?? undefined,
+              })}
+              onCancel={() => setClosurePending(null)}
+            />
           )}
           <div className="mt-2 flex flex-wrap items-end gap-2">
             <div>

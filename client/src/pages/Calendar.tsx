@@ -7589,6 +7589,7 @@ export default function Calendar() {
         editing={blockoutEditing}
         defaultStartDate={blockoutDefaultDate}
         onSaved={() => { void refetchBlockouts(); }}
+        allowCloseSalon={user?.role === "admin"}
       />
       {/* ── Confirm Delete Dialog ── */}
       <Dialog open={!!confirmDelete} onOpenChange={open => { if (!open) setConfirmDelete(null); }}>
