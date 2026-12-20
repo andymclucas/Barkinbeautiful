@@ -429,7 +429,9 @@ function StaffProfilePanel({ staffId, onClose, initialTimingRange, showClose = t
             </div>
           </div>
         </div>
-        <div className="flex gap-2">
+        {/* pr-8 keeps Edit clear of the dialog's sticky X, which floats over
+            this corner of the header when the card opens as a dialog. */}
+        <div className={`flex gap-2 ${showClose ? "" : "pr-8"}`}>
           {!editing && <Button size="sm" variant="outline" onClick={startEdit} className="gap-1.5"><Pencil className="h-3.5 w-3.5" /> Edit</Button>}
           {/* In the dialog the dialog's own sticky X closes the card, so a
               second X here drew two crosses side by side (Andy, 21/12/2026). */}
