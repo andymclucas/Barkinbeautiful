@@ -25,7 +25,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/components/StaffAvatar", () => ({ default: () => null }));
 vi.mock("@/components/DateField", () => ({
   DateField: ({ value, onChange }: { value: string; onChange: (v: string) => void }) => (
-    <input type="date" value={value} onChange={e => onChange(e.target.value)} />
+    <input type="text" value={value} onChange={e => onChange(e.target.value)} />
   ),
 }));
 // Radix Select needs pointer APIs jsdom lacks; a plain stand-in that
