@@ -41,6 +41,7 @@ import { getDb } from "./db";
 import { tenants } from "../drizzle/schema";
 import { isPlatformBillingOpen, priceIdForPlan, requirePlatformStripeClient, type SalonPlan } from "./platformStripe";
 import { forgetTrialState } from "./trialState";
+import { subscriptionPeriodEnd } from "../shared/stripeSubscriptionPeriod";
 import {
   planForPriceId, platformSubscriptionMetadata, salonStatusFromStripe,
   type SalonSubscriptionStatus,
@@ -182,7 +183,7 @@ export async function syncPlatformSubscription(
   if (!db) throw new Error("DB unavailable");
 
   const status = salonStatusFromStripe(subscription.status);
-  const periodEnd = (subscription as unknown as { current_period_end?: number }).current_period_end;
+  const periodEnd = subscriptionPeriodEnd(subscription);
 
   /*
    * What they are paying for, read off the price Stripe is charging.
@@ -214,7 +215,7 @@ export async function syncPlatformSubscription(
     // mistaken for one that simply has no billing yet — the status says
     // cancelled and the id is gone, which is what Stripe now reports.
     platformStripeSubscriptionId: status === "cancelled" ? null : subscription.id,
-    subscriptionCurrentPeriodEnd: typeof periodEnd === "number" ? new Date(periodEnd * 1000) : null,
+    subscriptionCurrentPeriodEnd: periodEnd,
     /*
      * A paying salon is not on a trial any more.
      *

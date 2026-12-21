@@ -21,6 +21,7 @@
  * can be tested without a Stripe key.
  */
 import { getSalonClientBaseUrl } from "./salonLinks";
+import { subscriptionPeriodEnd } from "../shared/stripeSubscriptionPeriod";
 import type Stripe from "stripe";
 import { and, eq, inArray, isNotNull, isNull, ne, notInArray, or } from "drizzle-orm";
 import { clients, memberships } from "../drizzle/schema";
@@ -1098,21 +1099,6 @@ function firstChargeStamp(isoDate: string | null | undefined): number | undefine
   if (Number.isNaN(when.getTime())) return undefined;
   const seconds = Math.floor(when.getTime() / 1000);
   return seconds > Math.floor(Date.now() / 1000) ? seconds : undefined;
-}
-
-/**
- * When the subscription next bills.
- *
- * current_period_end sat on the subscription in older API versions and
- * moved onto the subscription items in newer ones; this account is on
- * 2026-08-26. Read both shapes rather than silently returning null and
- * leaving the Next Billing column blank for every Stripe membership.
- */
-function subscriptionPeriodEnd(subscription: Stripe.Subscription): Date | null {
-  const direct = (subscription as unknown as { current_period_end?: number }).current_period_end;
-  const fromItem = subscription.items?.data?.[0] as unknown as { current_period_end?: number } | undefined;
-  const seconds = direct ?? fromItem?.current_period_end;
-  return typeof seconds === "number" && Number.isFinite(seconds) ? new Date(seconds * 1000) : null;
 }
 
 export async function cancelMembershipSubscription(membershipId: number) {
