@@ -93,8 +93,11 @@ export default function NewClientFormStaff() {
             Put this link on the website or socials, or send it to someone who rang. It opens with your logo and colours.
           </p>
           <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-            <Input readOnly value={link} onFocus={(e) => e.currentTarget.select()} className="h-10 font-mono text-xs" aria-label="New Client Form link" />
-            <div className="flex gap-2">
+            <Input readOnly value={link} onFocus={(e) => e.currentTarget.select()} className="h-10 min-w-0 flex-1 font-mono text-xs" aria-label="New Client Form link" />
+            {/* min-w-0 flex-1 on the link and shrink-0 here: a w-full input
+                kept its full width beside the buttons and pushed Open past
+                the card's edge (Andy, 21/12/2026). */}
+            <div className="flex shrink-0 gap-2">
               <Button type="button" variant="outline" className="h-10 gap-1.5" onClick={copy} disabled={!link}>
                 <Copy className="h-4 w-4" /> Copy
               </Button>
