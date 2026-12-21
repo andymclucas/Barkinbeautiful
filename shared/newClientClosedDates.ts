@@ -40,3 +40,46 @@ export function refusedAsNewClient(input: {
 export function upcomingClosedDates(dates: readonly string[], todayKey: string): string[] {
   return [...new Set(dates.filter(d => isDateKey(d) && d >= todayKey))].sort();
 }
+
+/**
+ * Days closed to EVERYONE in online booking (Lauren, 22/12/2026: "I have
+ * a bather off so want to limit bookings ... basically stop the bookings
+ * for that first week"; Andy, the same day: "Build a way to stop online
+ * bookings for set dates").
+ *
+ * The same list as the days closed to new clients, with one more choice
+ * per day. Every online path refuses the day: the public /book page, its
+ * staff preview, the client portal and membership sign-up. Staff bookings
+ * are untouched, as they are by the new-client days.
+ */
+export const CLOSED_TO = ["new_clients", "everyone"] as const;
+export type ClosedTo = (typeof CLOSED_TO)[number];
+
+export type ClosedDay = { date: string; closedTo: ClosedTo };
+
+export const ONLINE_CLOSED_MESSAGE =
+  "Online bookings are closed on this day. Please choose another day.";
+
+/** A stored value read back: anything not "everyone" is the old new-client day. */
+export function asClosedTo(value: string | null | undefined): ClosedTo {
+  return value === "everyone" ? "everyone" : "new_clients";
+}
+
+/** Why an online booking on this day is refused, or null when it is not. */
+export function closedDayRefusal(input: {
+  dateKey: string;
+  days: readonly ClosedDay[];
+  completedGrooms: number | null | undefined;
+}): "everyone" | "new_client" | null {
+  const day = input.days.find((d) => d.date === input.dateKey);
+  if (!day) return null;
+  if (day.closedTo === "everyone") return "everyone";
+  return isNewClient(input.completedGrooms) ? "new_client" : null;
+}
+
+/** Closed days from today on, sorted, each with who it is closed to. */
+export function upcomingClosedDays(days: readonly ClosedDay[], todayKey: string): ClosedDay[] {
+  const byDate = new Map<string, ClosedDay>();
+  for (const d of days) if (isDateKey(d.date) && d.date >= todayKey) byDate.set(d.date, { date: d.date, closedTo: asClosedTo(d.closedTo) });
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+}

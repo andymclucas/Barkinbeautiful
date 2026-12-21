@@ -147,6 +147,8 @@ const PUBLIC = [
   "newClientFormRouter.submit",
   // Ticket 0166: the days closed to new clients, read by /book to show the
   // message. Dates only, nothing about any client.
+  // 22/12/2026: the days closed to everyone online, for the same message.
+  "onlineBookingClosedDatesRouter.closedForBookingPage",
   "onlineBookingClosedDatesRouter.forBookingPage",
   "onlineBookingRouter.createGuest",
   "onlineBookingRouter.listAvailableSlots",
@@ -777,7 +779,9 @@ describe("tRPC procedure surface", () => {
     // a hand-set price onto the dog's future bookings (fix desk 0181).
     // protectedProcedure: it reprices bookings that may be another
     // groomer's, so restricted staff cannot, and are not offered it.
-    expect(surface).toHaveLength(531);
+    // 532 since 22/12/2026: onlineBookingClosedDates.closedForBookingPage
+    // (public), the days closed to everyone online.
+    expect(surface).toHaveLength(532);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 
@@ -799,7 +803,8 @@ describe("tRPC procedure surface", () => {
     // 78 since 30/11/2026: the two portal phone sign-in procedures.
     // 79 since 06/12/2026: onlineBooking.noTimesHelp (ticket 0147).
     // 80 since 14/12/2026: onlineBookingClosedDates.forBookingPage (ticket 0166).
-    expect(PUBLIC).toHaveLength(80);
+    // 81 since 22/12/2026: onlineBookingClosedDates.closedForBookingPage.
+    expect(PUBLIC).toHaveLength(81);
   });
 
   it("exposes exactly these procedures to restricted staff", () => {
