@@ -2429,6 +2429,8 @@ export const onlineBookingClosedDates = mysqlTable("online_booking_closed_dates"
   id: int("id").autoincrement().primaryKey(),
   tenantId: int("tenant_id").notNull(),
   date: varchar("date", { length: 10 }).notNull(),
+  /** "new_clients" (0187) or "everyone" (0190): shared/newClientClosedDates.ts. */
+  closedTo: varchar("closed_to", { length: 16 }).notNull().default("new_clients"),
   createdByUserId: int("created_by_user_id"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (t) => [uniqueIndex("uniq_online_booking_closed_date").on(t.tenantId, t.date)]);

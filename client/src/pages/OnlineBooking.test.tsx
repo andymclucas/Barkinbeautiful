@@ -39,6 +39,7 @@ vi.mock("@/lib/trpc", () => {
       },
       onlineBookingClosedDates: {
         forBookingPage: { useQuery: () => ({ data: g.__closedDates ?? [] }) },
+        closedForBookingPage: { useQuery: () => ({ data: g.__closedToAll ?? [] }) },
       },
     },
   };
@@ -245,6 +246,24 @@ describe("Online booking: days closed to new clients (ticket 0166)", () => {
     await u.clear(date);
     await u.type(date, "2026-12-22");
     expect(screen.getByTestId("closed-to-new-clients")).toHaveTextContent("This day is for our regular clients. New clients, please choose another day.");
+    g.__closedDates = undefined;
+  });
+});
+
+describe("Online booking: days closed to everyone (22/12/2026)", () => {
+  it("says online bookings are closed that day", async () => {
+    g.__closedToAll = ["2027-01-05"];
+    g.__closedDates = ["2027-01-05"];
+    const u = userEvent.setup();
+    render(<OnlineBooking />);
+    const date = screen.getByRole("textbox", { name: "Date" });
+    await u.type(date, "2027-01-04");
+    expect(screen.queryByTestId("closed-to-everyone")).not.toBeInTheDocument();
+    await u.clear(date);
+    await u.type(date, "2027-01-05");
+    expect(screen.getByTestId("closed-to-everyone")).toHaveTextContent("Online bookings are closed on this day.");
+    expect(screen.queryByTestId("closed-to-new-clients")).not.toBeInTheDocument();
+    g.__closedToAll = undefined;
     g.__closedDates = undefined;
   });
 });

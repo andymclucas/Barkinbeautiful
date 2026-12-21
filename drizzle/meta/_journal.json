@@ -1331,6 +1331,13 @@
       "when": 1797465239783,
       "tag": "0189_staff_clip_capacity_by_weekday",
       "breakpoints": true
+    },
+    {
+      "idx": 190,
+      "version": "5",
+      "when": 1797892584578,
+      "tag": "0190_online_closed_dates_closed_to",
+      "breakpoints": true
     }
   ]
 }

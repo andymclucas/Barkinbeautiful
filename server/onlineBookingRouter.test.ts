@@ -31,6 +31,7 @@ describe("online booking shared bathing capacity", () => {
     getDb.mockResolvedValue(queuedDatabase([
       [{ enabled: true, bathLimit: 3, bathCapacity: 2, leadHours: 0 }],
       [{ onlineBookable: true, isActive: true, slotLimit: 1, dailyLimit: 0, services: null }],
+      [], // online_booking_closed_dates — the day is not closed to everyone
       [], // staff_blockouts — this groomer is not on leave that day
       [], // the groomer's own appointments
       [], // bath-only bookings against the daily limit
@@ -59,6 +60,7 @@ describe("online booking shared bathing capacity", () => {
     getDb.mockResolvedValue(queuedDatabase([
       [{ enabled: true, bathLimit: 3, bathCapacity: 2, leadHours: 0 }],
       [{ onlineBookable: true, isActive: true, slotLimit: 1, dailyLimit: 0, services: null }],
+      [], // online_booking_closed_dates — the day is not closed to everyone
       [{ staffId: 7, blockoutDate: new Date("2026-08-12T00:00:00.000Z"), isFullDay: true, startTime: null, endTime: null, reason: "Annual leave" }],
     ]));
     const caller = appRouter.createCaller({ user: { id: 1, role: "admin" } } as any);
@@ -77,6 +79,7 @@ describe("online booking shared bathing capacity", () => {
     getDb.mockResolvedValue(queuedDatabase([
       [{ enabled: true, bathLimit: 3, bathCapacity: 2, leadHours: 0 }],
       [{ onlineBookable: true, isActive: true, slotLimit: 1, dailyLimit: 0, services: null }],
+      [], // online_booking_closed_dates — the day is not closed to everyone
       [{ staffId: 7, blockoutDate: new Date("2026-08-12T00:00:00.000Z"), isFullDay: false, startTime: "09:00", endTime: "12:00", reason: "Personal leave" }],
       [], // no other appointments
     ]));
@@ -85,6 +88,19 @@ describe("online booking shared bathing capacity", () => {
       tenantId: 1, staffId: 7, serviceType: "classic_groom", petWeightKg: 8,
       scheduledStart: new Date("2026-08-12T02:30:00.000Z"),
     })).resolves.toMatchObject({ available: true });
+  });
+
+  it("offers no time on a day closed to everyone online (22/12/2026)", async () => {
+    getDb.mockResolvedValue(queuedDatabase([
+      [{ enabled: true, bathLimit: 3, bathCapacity: 2, leadHours: 0 }],
+      [{ onlineBookable: true, isActive: true, slotLimit: 1, dailyLimit: 0, services: null }],
+      [{ id: 1 }], // online_booking_closed_dates: closed to everyone
+    ]));
+    const caller = appRouter.createCaller({} as any);
+    await expect(caller.onlineBooking.validateSlot({
+      tenantId: 1, staffId: 7, serviceType: "classic_groom", petWeightKg: 8,
+      scheduledStart: new Date("2026-08-12T02:30:00.000Z"),
+    })).resolves.toMatchObject({ available: false, reason: "Online bookings are closed on this day. Please choose another day." });
   });
 
   it("keeps public booking unavailable when the database returns the disabled tenant flag as a string", async () => {

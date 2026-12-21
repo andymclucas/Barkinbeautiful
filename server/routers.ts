@@ -267,7 +267,8 @@ import { paymentsRouter } from "./routers/payments";
 import { bookingRequestsRouter } from "./routers/bookingRequests";
 import { onlineBookingClosedDatesRouter } from "./routers/onlineBookingClosedDates";
 import { xeroRouter } from "./routers/xero";
-import { assertOpenToClient } from "./newClientClosedDates";
+import { assertOpenToClient, isClosedToEveryone } from "./newClientClosedDates";
+import { ONLINE_CLOSED_MESSAGE } from "@shared/newClientClosedDates";
 import { randomUUID } from "node:crypto";
 import {
   expandDateRange, rangeLengthInDays, blockoutDateValue, blockoutDateKey,
@@ -13817,6 +13818,11 @@ async function checkOnlineCapacity(input: { tenantId: number; staffId: number; s
     } catch { /* Invalid legacy JSON has no service restriction. */ }
   }
   if (input.scheduledStart.getTime() < Date.now() + tenant.leadHours * 3600000) return { available: false, reason: `Bookings require at least ${tenant.leadHours} hours notice` } as const;
+  // A day the salon has closed to everyone online (22/12/2026). Here, so
+  // every list, "next available" and booking path offers no time that day.
+  if (await isClosedToEveryone(db, input.tenantId, brisbaneDateKey(input.scheduledStart))) {
+    return { available: false, reason: ONLINE_CLOSED_MESSAGE } as const;
+  }
   const durationMinutes = ONLINE_SERVICE_MINUTES[input.serviceType] ?? 60;
   // Only a time the slot list would have shown: open day, 8am to the 1pm
   // last drop-off, outside the 9:30-11 gap, on the half hour.
