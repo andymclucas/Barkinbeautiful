@@ -41,15 +41,25 @@ describe("completed Workflow pickup messaging", () => {
     // these kept demanding `complete`, so the dialog opened and the Send
     // button was dead every single time. This file even asserted BOTH at
     // once — see the `ready` test below — and stayed green for the lot.
-    expect(pickupSection.split("canSendPickupMessage(appointment.workflowState)").length - 1).toBe(2);
+    // Three since 22/12/2026: schedulePickupMessage (fix desk 0189) asks
+    // the same rule before holding a text.
+    expect(pickupSection.split("canSendPickupMessage(appointment.workflowState)").length - 1).toBe(3);
     expect(pickupSection).not.toContain('workflowState !== "complete"');
     // Anchored WITHOUT the closing bracket on purpose. The previous
     // version broke the moment sendSms gained a tenantId argument for SMS
     // metering, while the behaviour it guards — this section texts the
     // chosen recipient — was completely unchanged. That is exactly the
     // brittleness this file's own note warns about.
-    expect(pickupSection).toContain("await sendSms(recipient.phone, body");
-    expect(pickupSection).toContain('type: "ready_pickup"');
+    // Since 22/12/2026 (fix desk 0189) the send lives in one helper,
+    // sendPickupTextNow, shared by Send now and a held text, so the two
+    // cannot differ. The section delegates to it; the helper texts the
+    // chosen recipient and logs a ready_pickup row.
+    expect(pickupSection).toContain("await sendPickupTextNow(db, appointment, recipient)");
+    const helperStart = routerSource.indexOf("async function sendPickupTextNow(");
+    expect(helperStart, "sendPickupTextNow not found").toBeGreaterThan(-1);
+    const helper = routerSource.slice(helperStart, routerSource.indexOf("export async function sendDuePickupTexts", helperStart));
+    expect(helper).toContain("await sendSms(recipient.phone, body");
+    expect(helper).toContain('type: "ready_pickup"');
   });
 
   it("opens the reviewable recipient picker when a dog becomes READY, not on completion", () => {

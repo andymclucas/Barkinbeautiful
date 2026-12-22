@@ -2460,3 +2460,29 @@ export const xeroConnections = mysqlTable("xero_connections", {
   connectedAt: timestamp("connected_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
 }, (t) => [uniqueIndex("uniq_xero_connection_tenant").on(t.tenantId)]);
+
+// ─── Held ready-for-pickup texts (fix desk 0189) ────────────────────────────
+/**
+ * A ready-for-pickup text staff chose to send later: no earlier than 2.5
+ * hours after drop-off (shared/scheduledPickupText.ts). One row per text,
+ * for the whole family; the dog it was pressed on is `appointmentId`.
+ * Sent by server/scheduledPickupTexts.ts once `sendAt` passes.
+ * status: pending | sending | sent | failed | skipped | cancelled | dismissed.
+ */
+export const scheduledPickupTexts = mysqlTable("scheduled_pickup_texts", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenant_id").notNull(),
+  appointmentId: int("appointment_id").notNull(),
+  clientId: int("client_id").notNull(),
+  recipientType: varchar("recipient_type", { length: 16 }).notNull(),
+  contactId: int("contact_id"),
+  sendAt: timestamp("send_at").notNull(),
+  status: varchar("status", { length: 16 }).notNull().default("pending"),
+  createdByUserId: int("created_by_user_id"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  sentAt: timestamp("sent_at"),
+  note: varchar("note", { length: 255 }),
+}, (t) => [
+  index("idx_scheduled_pickup_texts_due").on(t.status, t.sendAt),
+  index("idx_scheduled_pickup_texts_client").on(t.tenantId, t.clientId, t.status),
+]);

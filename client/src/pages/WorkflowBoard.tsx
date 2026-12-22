@@ -496,9 +496,40 @@ export default function WorkflowBoard() {
 
   const sendPickupMessage = trpc.sms.sendPickupMessage.useMutation({
     onSuccess: result => {
+      if (!result.success) {
+        toast.error(`The pickup text to ${result.recipientName} did not send${result.error ? `: ${result.error}` : ""}`);
+        return;
+      }
+      void unsentHeldTexts.refetch();
       toast.success(`Pickup message sent to ${result.recipientName}`);
       setPickupMessageAppointment(null);
       setSelectedPickupRecipientId("");
+    },
+    onError: error => toast.error(error.message),
+  });
+  // Fix desk 0189: hold the text until a time staff pick, no earlier than
+  // 2.5 hours after drop-off (shared/scheduledPickupText.ts).
+  const [pickupSendAt, setPickupSendAt] = useState<string>("now");
+  const pickupUtils = trpc.useUtils();
+  const closePickupDialog = () => { setPickupMessageAppointment(null); setSelectedPickupRecipientId(""); setPickupSendAt("now"); };
+  const schedulePickupMessage = trpc.sms.schedulePickupMessage.useMutation({
+    onSuccess: result => {
+      toast.success(`Pickup text to ${result.recipientName} will go at ${result.sendAtLabel}`);
+      closePickupDialog();
+    },
+    onError: error => toast.error(error.message),
+  });
+  // Held texts that did not go, shown on the board so nobody is left
+  // thinking the client was told (review of 0189).
+  const unsentHeldTexts = trpc.sms.unsentHeldPickupTexts.useQuery(undefined, { refetchInterval: 60_000 });
+  const dismissHeldText = trpc.sms.dismissHeldPickupText.useMutation({
+    onSuccess: () => { void unsentHeldTexts.refetch(); },
+    onError: error => toast.error(error.message),
+  });
+  const cancelHeldPickupMessage = trpc.sms.cancelScheduledPickupMessage.useMutation({
+    onSuccess: () => {
+      toast.success("Held pickup text cancelled");
+      void pickupUtils.sms.getPickupRecipients.invalidate();
     },
     onError: error => toast.error(error.message),
   });
@@ -995,6 +1026,21 @@ export default function WorkflowBoard() {
           </section>
         )}
 
+        {(unsentHeldTexts.data?.length ?? 0) > 0 && (
+          <div data-testid="unsent-held-texts" className="mb-3 space-y-2 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-sm dark:border-rose-900/60 dark:bg-rose-950/40">
+            {unsentHeldTexts.data!.map((t) => (
+              <div key={t.id} className="flex flex-wrap items-center gap-2">
+                <span className="font-medium text-rose-900 dark:text-rose-200">{t.petName}: the pickup text held for {t.sendAtLabel} was not sent.</span>
+                <span className="text-rose-800/80 dark:text-rose-200/80">{t.note}</span>
+                <span className="ml-auto flex gap-2">
+                  <Button size="sm" variant="outline" onClick={() => { setPickupMessageAppointment({ id: t.appointmentId, petName: t.petName }); setSelectedPickupRecipientId(""); setPickupSendAt("now"); }}>Open text</Button>
+                  <Button size="sm" variant="ghost" disabled={dismissHeldText.isPending} onClick={() => dismissHeldText.mutate({ id: t.id })}>Dismiss</Button>
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
         {newBuildAvailable && (
           /* Not a reload: somebody may be part-way through typing a
              price or a cage number. It waits to be asked. */
@@ -1252,7 +1298,7 @@ export default function WorkflowBoard() {
         />
       )}
 
-      <Dialog open={Boolean(pickupMessageAppointment)} onOpenChange={open => { if (!open && !sendPickupMessage.isPending) { setPickupMessageAppointment(null); setSelectedPickupRecipientId(""); } }}>
+      <Dialog open={Boolean(pickupMessageAppointment)} onOpenChange={open => { if (!open && !sendPickupMessage.isPending && !schedulePickupMessage.isPending) closePickupDialog(); }}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader><DialogTitle>Send ready-for-pickup message</DialogTitle></DialogHeader>
           <div className="space-y-4">
@@ -1262,7 +1308,9 @@ export default function WorkflowBoard() {
             {!pickupRecipientsLoading && !pickupRecipientsError && pickupRecipients?.recipients.length === 0 && <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">No saved mobile contacts are available. Add a mobile number to the client profile before sending.</p>}
             {!pickupRecipientsLoading && (pickupRecipients?.recipients.length ?? 0) > 0 && <div className="space-y-2"><p className="text-sm font-semibold">Send to</p>{pickupRecipients!.recipients.map(recipient => <label key={`${recipient.type}-${recipient.id}`} className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors ${String(recipient.id) === selectedPickupRecipientId ? "border-primary bg-primary/5" : "hover:bg-muted/40"}`}><input type="radio" name="pickup-recipient" checked={String(recipient.id) === selectedPickupRecipientId} onChange={() => setSelectedPickupRecipientId(String(recipient.id))} className="h-4 w-4 accent-primary" /><span className="min-w-0"><span className="block text-sm font-medium">{recipient.name} {recipient.type === "primary" && <Badge variant="outline" className="ml-1">Primary</Badge>}</span><span className="block text-xs text-muted-foreground">{recipient.phone} · {recipient.relationship}</span></span></label>)}</div>}
             {pickupMessagePreview && <div className="rounded-lg border bg-muted/30 p-3"><p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">SMS preview</p><p className="text-sm leading-relaxed">{pickupMessagePreview}</p></div>}
-            <div className="flex justify-end gap-2 border-t pt-4"><Button variant="outline" disabled={sendPickupMessage.isPending} onClick={() => { setPickupMessageAppointment(null); setSelectedPickupRecipientId(""); }}>Not now</Button><Button disabled={!pickupMessageAppointment || !selectedPickupRecipient || sendPickupMessage.isPending} onClick={() => { if (!pickupMessageAppointment || !selectedPickupRecipient) return; sendPickupMessage.mutate({ appointmentId: pickupMessageAppointment.id, recipientType: selectedPickupRecipient.type, contactId: selectedPickupRecipient.type === "additional" ? selectedPickupRecipient.id : undefined }); }}>{sendPickupMessage.isPending ? "Sending…" : "Send SMS"}</Button></div>
+            {pickupRecipients?.held && <div data-testid="pickup-text-held" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900 dark:border-sky-900/50 dark:bg-sky-950/40 dark:text-sky-200"><span>This text is held until <strong>{pickupRecipients.held.sendAtLabel}</strong>. Sending now or picking a new time replaces it.</span><Button size="sm" variant="outline" disabled={cancelHeldPickupMessage.isPending || !pickupMessageAppointment} onClick={() => pickupMessageAppointment && cancelHeldPickupMessage.mutate({ appointmentId: pickupMessageAppointment.id })}>Cancel held text</Button></div>}
+            {(pickupRecipients?.sendTimes?.length ?? 0) > 0 && <div className="space-y-1.5"><p className="text-sm font-semibold">When</p><select aria-label="When to send the pickup text" className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={pickupSendAt} onChange={e => setPickupSendAt(e.target.value)}><option value="now">Send now</option>{pickupRecipients!.sendTimes.map(t => <option key={t.at} value={t.at}>Send at {t.label}</option>)}</select><p className="text-xs text-muted-foreground">Finished early? Hold the text. The earliest time is 2.5 hours after drop-off.</p></div>}
+            <div className="flex justify-end gap-2 border-t pt-4"><Button variant="outline" disabled={sendPickupMessage.isPending || schedulePickupMessage.isPending} onClick={closePickupDialog}>Not now</Button><Button disabled={!pickupMessageAppointment || !selectedPickupRecipient || sendPickupMessage.isPending || schedulePickupMessage.isPending} onClick={() => { if (!pickupMessageAppointment || !selectedPickupRecipient) return; const choice = { appointmentId: pickupMessageAppointment.id, recipientType: selectedPickupRecipient.type, contactId: selectedPickupRecipient.type === "additional" ? selectedPickupRecipient.id : undefined }; if (pickupSendAt === "now") sendPickupMessage.mutate(choice); else schedulePickupMessage.mutate({ ...choice, sendAt: new Date(pickupSendAt) }); }}>{sendPickupMessage.isPending ? "Sending…" : schedulePickupMessage.isPending ? "Holding…" : pickupSendAt === "now" ? "Send SMS" : `Send at ${pickupRecipients?.sendTimes.find(t => t.at === pickupSendAt)?.label ?? "the chosen time"}`}</Button></div>
           </div>
         </DialogContent>
       </Dialog>

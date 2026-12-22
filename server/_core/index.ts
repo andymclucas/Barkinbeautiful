@@ -19,7 +19,7 @@ import { requireTwilioSignature, isTwilioRecordingUrl } from "../twilioWebhookAu
 import { accessibleSalons } from "./context";
 import { paymentRetryHandler, appointmentReminderHandler } from "../scheduledHandlers";
 import { rebookReminderHandler } from "../rebookReminders";
-import { appRouter } from "../routers";
+import { appRouter, sendDuePickupTexts } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { readCardLinkToken } from "../cardLinkToken";
@@ -1238,6 +1238,17 @@ async function startServer() {
     // that was killed, a laptop that slept, a network that dropped. The
     // timer is unref'd, so it never holds up a shutdown.
     startPresenceSweeper();
+    // Held ready-for-pickup texts (fix desk 0189), checked once a minute.
+    // Production only: a dev server pointed at the live database must
+    // never send a client a text. Unref'd, like the sweeper.
+    if (process.env.NODE_ENV === "production") {
+      const heldTexts = setInterval(() => {
+        sendDuePickupTexts().then((t) => {
+          if (t.sent || t.failed || t.skipped) console.log(`[pickup-texts] sent ${t.sent}, skipped ${t.skipped}, failed ${t.failed}`);
+        }).catch((error) => console.error("[pickup-texts] run failed", error));
+      }, 60_000);
+      heldTexts.unref();
+    }
   });
 }
 

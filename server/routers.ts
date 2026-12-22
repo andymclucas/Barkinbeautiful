@@ -68,6 +68,7 @@ import {
   clientPackages, agreementSignatures, agreementDocuments, clientNotes, stripeEvents,
   groomQuotes,
   groomQuoteLines,
+  scheduledPickupTexts,
 } from "../drizzle/schema";
 import { nanoid } from "nanoid";
 import bcrypt from "bcryptjs";
@@ -250,6 +251,7 @@ import { priceForAddedFamilyPet, priceForCoveredAppointment, serviceForPet } fro
 import { CLIENT_PUBLIC_COLUMNS } from "./clientColumns";
 import { activeMembership } from "@shared/clientListFacts";
 import { collectByInstant, brisbaneDay } from "@shared/collectBy";
+import { dropOffTime, formatReadyTextTime, heldTextStillWanted, readyTextSendAtProblem, readyTextSendTimes } from "@shared/scheduledPickupText";
 import { christmasCountdown, christmasSeason, seasonYearFor } from "@shared/christmasCountdown";
 import { fillDailySeries } from "@shared/dailySeries";
 import { actualEndFor } from "@shared/appointmentActualTimes";
@@ -15254,6 +15256,206 @@ async function loadPickupSiblings(db: any, appointment: { id: number; tenantId: 
   return rows.map((r: any) => ({ ...r, alreadyTexted: textedIds.has(r.appointmentId) }));
 }
 
+/**
+ * The Brisbane day a family's held text belongs to: the drop-off day, the
+ * same day shared/scheduledPickupText.ts limits the send time to.
+ */
+function heldTextDayBounds(appointment: { scheduledStart: Date; checkedInAt?: number | null }) {
+  return aestDayBounds(brisbaneDateKey(dropOffTime(appointment)));
+}
+
+function heldTextsForDay(appointment: { tenantId: number; clientId: number; scheduledStart: Date; checkedInAt?: number | null }, statuses: string[]) {
+  const { start, end } = heldTextDayBounds(appointment);
+  return and(
+    eq(scheduledPickupTexts.tenantId, appointment.tenantId),
+    eq(scheduledPickupTexts.clientId, appointment.clientId),
+    inArray(scheduledPickupTexts.status, statuses),
+    gte(scheduledPickupTexts.sendAt, start),
+    lte(scheduledPickupTexts.sendAt, end),
+  );
+}
+
+/** A client's held pickup text for the day, if one is waiting. */
+async function pendingHeldPickupText(db: any, appointment: { tenantId: number; clientId: number; scheduledStart: Date; checkedInAt?: number | null }) {
+  const [row] = await db.select({ id: scheduledPickupTexts.id, sendAt: scheduledPickupTexts.sendAt })
+    .from(scheduledPickupTexts)
+    .where(heldTextsForDay(appointment, ["pending"]))
+    .orderBy(asc(scheduledPickupTexts.sendAt))
+    .limit(1);
+  return row ?? null;
+}
+
+async function cancelHeldPickupTexts(db: any, appointment: { tenantId: number; clientId: number; scheduledStart: Date; checkedInAt?: number | null }, note: string) {
+  await db.update(scheduledPickupTexts).set({ status: "cancelled", note })
+    .where(heldTextsForDay(appointment, ["pending"]));
+}
+
+/**
+ * Refuses while this family's held text is going out this very second, so
+ * Send now cannot land a second text in the moment between the held text
+ * being claimed and its log row being written (review of 0189).
+ */
+async function assertHeldTextNotSending(db: any, appointment: { tenantId: number; clientId: number; scheduledStart: Date; checkedInAt?: number | null }) {
+  const [row] = await db.select({ id: scheduledPickupTexts.id }).from(scheduledPickupTexts)
+    .where(heldTextsForDay(appointment, ["sending"])).limit(1);
+  if (row) throw new Error("The held pickup text is going out right now. Check the client's messages in a minute.");
+}
+
+type PickupAppointment = { id: number; tenantId: number; clientId: number; workflowState: string; scheduledStart: Date; checkedInAt?: number | null; petName: string | null };
+
+/** Loads what the pickup text needs about one appointment, or null. */
+async function loadPickupAppointment(db: any, appointmentId: number) {
+  const [appointment] = await db.select({
+    id: appointments.id,
+    tenantId: appointments.tenantId,
+    clientId: appointments.clientId,
+    workflowState: appointments.workflowState,
+    scheduledStart: appointments.scheduledStart,
+    checkedInAt: appointments.checkedInAt,
+    petName: pets.name,
+  }).from(appointments)
+    .leftJoin(pets, eq(appointments.petId, pets.id))
+    .where(eq(appointments.id, appointmentId))
+    .limit(1);
+  return appointment ?? null;
+}
+
+/** The number a pickup text goes to: the client's own, or a saved contact's. */
+async function resolvePickupRecipient(db: any, appointment: PickupAppointment, choice: { recipientType: "primary" | "additional"; contactId?: number | null }) {
+  const [client] = await db.select({ firstName: clients.firstName, lastName: clients.lastName, phone: clients.phone })
+    .from(clients)
+    .where(and(eq(clients.id, appointment.clientId), eq(clients.tenantId, appointment.tenantId)))
+    .limit(1);
+  if (!client) throw new Error("Client not found");
+  let recipient: { name: string; phone: string } | null = null;
+  if (choice.recipientType === "primary") {
+    recipient = client.phone ? { name: `${client.firstName} ${client.lastName}`.trim(), phone: client.phone } : null;
+  } else if (choice.contactId) {
+    const [contact] = await db.select({ name: clientContacts.name, phone: clientContacts.phone })
+      .from(clientContacts)
+      .where(and(eq(clientContacts.id, choice.contactId), eq(clientContacts.clientId, appointment.clientId), eq(clientContacts.tenantId, appointment.tenantId)))
+      .limit(1);
+    recipient = contact ?? null;
+  }
+  if (!recipient?.phone) throw new Error("The selected contact does not have a phone number");
+  return recipient;
+}
+
+/**
+ * Sends the family's pickup text now and logs it against every dog it
+ * covers. The one sender behind both Send now and a held text, so the two
+ * cannot differ in what they check or what they say.
+ *
+ * `trigger`: "staff" when a person pressed Send now; "automated" with type
+ * ready_pickup when a held text goes at its time, so it passes the same
+ * allow-list and SMS_AUTOMATION_ENABLED switch as every other unattended
+ * text (shared/automatedSms.ts).
+ */
+async function sendPickupTextNow(db: any, appointment: PickupAppointment, recipient: { name: string; phone: string }, trigger: "staff" | "automated" = "staff") {
+  /*
+   * One text for the family, and the rule DECIDES whether to send —
+   * it does not merely supply names. See pickupSendDecision: the
+   * names and ids exist only on the allowed branch, so there is
+   * nothing here to fall back to when the answer is no.
+   */
+  const siblings = await loadPickupSiblings(db, appointment);
+  const decision = pickupSendDecision(siblings);
+  if (!decision.ok) throw new Error(decision.reason);
+  const { petNames, appointmentIds: covered } = decision;
+
+  const body = buildReadyForPickupSms({
+    clientFirstName: recipient.name.split(" ")[0] || "there",
+    petNames,
+    salonName: await loadSalonName(db, appointment.tenantId),
+  });
+  const result = await sendSms(recipient.phone, body, trigger === "staff"
+    ? { tenantId: appointment.tenantId, trigger: "staff" }
+    : { tenantId: appointment.tenantId, trigger: "automated", type: "ready_pickup" });
+  // A blocked text was never attempted: no log row, which would show in
+  // the Messages thread as a phantom failed text (CLAUDE.md §9).
+  if (result.blocked) return { ...result, body, petNames, covered };
+  // Logged against EVERY dog the text covers, not just the one whose
+  // button was pressed. That record is what stops a second prompt when
+  // the sibling is marked ready, and what makes the client's SMS
+  // history show the text against both dogs. A failed log write must not
+  // turn a delivered text into a "failed" one that invites a second send.
+  try {
+    for (const appointmentId of covered) {
+      await db.insert(smsLogs).values({ tenantId: appointment.tenantId, clientId: appointment.clientId, appointmentId, toNumber: recipient.phone, body, twilioSid: result.sid, status: result.success ? "sent" : "failed", type: "ready_pickup", direction: "outbound", errorMessage: result.error });
+    }
+  } catch (error) {
+    console.error("[pickup-texts] sent, but the log row could not be written", error);
+  }
+  return { ...result, body, petNames, covered };
+}
+
+/** A held text more than this late is not sent: the moment has gone. */
+const HELD_TEXT_STALE_MINUTES = 45;
+/** A text claimed this long ago and never finished was interrupted. */
+const HELD_TEXT_STUCK_MINUTES = 10;
+
+/**
+ * Sends every held pickup text whose time has come (fix desk 0189). Run
+ * once a minute by the server (server/_core/index.ts), production only.
+ *
+ * Each row is CLAIMED first, pending to sending in one guarded update, so
+ * two servers overlapping during a deploy cannot both send it. It is
+ * checked again at the time: not sent if the family was texted meanwhile,
+ * a dog is no longer ready, the owner has already collected, or it is more
+ * than 45 minutes late. Anything not sent is marked failed or skipped,
+ * and the board shows it to staff (sms.unsentHeldPickupTexts).
+ */
+export async function sendDuePickupTexts(now: Date = new Date()): Promise<{ sent: number; skipped: number; failed: number }> {
+  const db = await getDb();
+  const tally = { sent: 0, skipped: 0, failed: 0 };
+  if (!db) return tally;
+  // A server restart in the middle of a send leaves the row claimed. Show
+  // it rather than leave it waiting for ever; it is never retried, because
+  // the text may well have gone.
+  await db.update(scheduledPickupTexts).set({ status: "failed", note: "Interrupted while sending. Check the client's messages." })
+    .where(and(eq(scheduledPickupTexts.status, "sending"), lte(scheduledPickupTexts.sendAt, new Date(now.getTime() - HELD_TEXT_STUCK_MINUTES * 60000))));
+  const due = await db.select().from(scheduledPickupTexts)
+    .where(and(eq(scheduledPickupTexts.status, "pending"), lte(scheduledPickupTexts.sendAt, now)))
+    .orderBy(asc(scheduledPickupTexts.sendAt))
+    .limit(20);
+  for (const row of due) {
+    const claim: any = await db.update(scheduledPickupTexts).set({ status: "sending" })
+      .where(and(eq(scheduledPickupTexts.id, row.id), eq(scheduledPickupTexts.status, "pending")));
+    if (!Number(claim?.[0]?.affectedRows ?? 0)) continue; // another server took it
+    const finish = async (status: "sent" | "failed" | "skipped", note: string | null) => {
+      try {
+        await db.update(scheduledPickupTexts).set({ status, note: note ? note.slice(0, 255) : null, sentAt: status === "sent" ? new Date() : null }).where(eq(scheduledPickupTexts.id, row.id));
+      } catch (error) {
+        console.error(`[pickup-texts] could not record row ${row.id} as ${status}`, error);
+      }
+      tally[status === "sent" ? "sent" : status === "failed" ? "failed" : "skipped"]++;
+    };
+    try {
+      if (now.getTime() - new Date(row.sendAt).getTime() > HELD_TEXT_STALE_MINUTES * 60000) {
+        await finish("skipped", "Too late to send: the server was not running at the time."); continue;
+      }
+      const appointment = await loadPickupAppointment(db, row.appointmentId);
+      if (!appointment || appointment.tenantId !== row.tenantId) { await finish("skipped", "Appointment not found"); continue; }
+      const siblings = await loadPickupSiblings(db, appointment);
+      if (!heldTextStillWanted(siblings.map((s: { workflowState: string }) => s.workflowState))) {
+        await finish("skipped", "Already collected"); continue;
+      }
+      const decision = pickupSendDecision(siblings);
+      if (!canSendPickupMessage(appointment.workflowState) || !decision.ok) {
+        await finish("skipped", decision.ok ? PICKUP_MESSAGE_TOO_EARLY : decision.reason); continue;
+      }
+      const recipient = await resolvePickupRecipient(db, appointment, { recipientType: row.recipientType === "additional" ? "additional" : "primary", contactId: row.contactId });
+      const result = await sendPickupTextNow(db, appointment, recipient, "automated");
+      if (result.blocked) await finish("skipped", "Automated texts are switched off, so it was not sent.");
+      else if (result.success) await finish("sent", null);
+      else await finish("failed", String(result.error ?? "Send failed"));
+    } catch (error) {
+      await finish("failed", error instanceof Error ? error.message : String(error));
+    }
+  }
+  return tally;
+}
+
 const smsRouter = router({
   /**
    * Every number a client can be texted on: their own, then each saved
@@ -15301,6 +15503,7 @@ const smsRouter = router({
         contactId: appointments.contactId,
         workflowState: appointments.workflowState,
         scheduledStart: appointments.scheduledStart,
+        checkedInAt: appointments.checkedInAt,
         petName: pets.name,
       }).from(appointments)
         .leftJoin(pets, eq(appointments.petId, pets.id))
@@ -15333,12 +15536,17 @@ const smsRouter = router({
       // choice is decoration and somebody still texts the wrong person.
       // 0 is the primary, matching the recipient ids built above.
       const chosenRecipientId = appointment.contactId ?? 0;
+      const held = await pendingHeldPickupText(db, appointment);
       return {
         appointment: { id: appointment.id, petName: appointment.petName ?? "your dog" },
         petNames,
         appointmentIds: group.appointmentIds.length > 0 ? group.appointmentIds : [appointment.id],
         recipients,
         chosenRecipientId: recipients.some((r) => r.id === chosenRecipientId) ? chosenRecipientId : null,
+        // Fix desk 0189: a text already held for later, and the times one can be held to.
+        held: held ? { sendAt: held.sendAt, sendAtLabel: formatReadyTextTime(new Date(held.sendAt)) } : null,
+        sendTimes: readyTextSendTimes({ dropOff: dropOffTime(appointment), now: new Date() })
+          .map((at) => ({ at: at.toISOString(), label: formatReadyTextTime(at) })),
       };
     }),
 
@@ -15347,65 +15555,113 @@ const smsRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("Database unavailable");
-      const [appointment] = await db.select({
-        id: appointments.id,
-        tenantId: appointments.tenantId,
-        clientId: appointments.clientId,
-        workflowState: appointments.workflowState,
-        scheduledStart: appointments.scheduledStart,
-        petName: pets.name,
-      }).from(appointments)
-        .leftJoin(pets, eq(appointments.petId, pets.id))
-        .where(eq(appointments.id, input.appointmentId))
-        .limit(1);
+      const appointment = await loadPickupAppointment(db, input.appointmentId);
       if (!appointment) throw new Error("Appointment not found");
       await requireApprovedStaffAppointmentAccess(db, ctx, appointment.id);
       if (!canSendPickupMessage(appointment.workflowState)) throw new Error(PICKUP_MESSAGE_TOO_EARLY);
-      const [client] = await db.select({ firstName: clients.firstName, lastName: clients.lastName, phone: clients.phone })
-        .from(clients)
-        .where(and(eq(clients.id, appointment.clientId), eq(clients.tenantId, appointment.tenantId)))
-        .limit(1);
-      if (!client) throw new Error("Client not found");
-      let recipient: { name: string; phone: string } | null = null;
-      if (input.recipientType === "primary") {
-        recipient = client.phone ? { name: `${client.firstName} ${client.lastName}`.trim(), phone: client.phone } : null;
-      } else if (input.contactId) {
-        const [contact] = await db.select({ name: clientContacts.name, phone: clientContacts.phone })
-          .from(clientContacts)
-          .where(and(eq(clientContacts.id, input.contactId), eq(clientContacts.clientId, appointment.clientId), eq(clientContacts.tenantId, appointment.tenantId)))
-          .limit(1);
-        recipient = contact ?? null;
+      await assertHeldTextNotSending(db, appointment);
+      const recipient = await resolvePickupRecipient(db, appointment, input);
+      const result = await sendPickupTextNow(db, appointment, recipient);
+      if (result.success) {
+        // Sent now, so a text held for later would be a second one, and a
+        // held text that failed earlier no longer needs showing (0189).
+        await cancelHeldPickupTexts(db, appointment, "Sent now instead");
+        await db.update(scheduledPickupTexts).set({ status: "dismissed" }).where(heldTextsForDay(appointment, ["failed", "skipped"]));
       }
-      if (!recipient?.phone) throw new Error("The selected contact does not have a phone number");
-      /*
-       * One text for the family, and the rule DECIDES whether to send —
-       * it does not merely supply names. See pickupSendDecision: the
-       * names and ids exist only on the allowed branch, so there is
-       * nothing here to fall back to when the answer is no.
-       *
-       * The dialog is per-dog and always will be; staff press the button
-       * on the row in front of them. So the refusal belongs HERE, on the
-       * server, not in whichever screen happens to offer it.
-       */
-      const siblings = await loadPickupSiblings(db, appointment);
-      const decision = pickupSendDecision(siblings);
-      if (!decision.ok) throw new Error(decision.reason);
-      const { petNames, appointmentIds: covered } = decision;
+      return { ...result, recipientName: recipient.name };
+    }),
 
-      const body = buildReadyForPickupSms({
-        clientFirstName: recipient.name.split(" ")[0] || "there",
-        petNames,
-        salonName: await loadSalonName(db, appointment.tenantId),
+  /**
+   * Holds the family's pickup text until a time staff pick, no earlier
+   * than 2.5 hours after drop-off (fix desk 0189). The same checks as
+   * Send now, made now AND again when it goes. One held text per family
+   * per day: holding again replaces the earlier time.
+   */
+  schedulePickupMessage: operationalProcedure
+    .input(z.object({ appointmentId: z.number(), recipientType: z.enum(["primary", "additional"]), contactId: z.number().optional(), sendAt: z.coerce.date() }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new Error("Database unavailable");
+      const appointment = await loadPickupAppointment(db, input.appointmentId);
+      if (!appointment) throw new Error("Appointment not found");
+      await requireApprovedStaffAppointmentAccess(db, ctx, appointment.id);
+      if (!canSendPickupMessage(appointment.workflowState)) throw new Error(PICKUP_MESSAGE_TOO_EARLY);
+      const problem = readyTextSendAtProblem({ sendAt: input.sendAt, dropOff: dropOffTime(appointment), now: new Date() });
+      if (problem) throw new Error(problem);
+      await assertHeldTextNotSending(db, appointment);
+      const recipient = await resolvePickupRecipient(db, appointment, input);
+      const decision = pickupSendDecision(await loadPickupSiblings(db, appointment));
+      if (!decision.ok) throw new Error(decision.reason);
+      await cancelHeldPickupTexts(db, appointment, "Replaced by a new time");
+      await db.insert(scheduledPickupTexts).values({
+        tenantId: appointment.tenantId,
+        appointmentId: appointment.id,
+        clientId: appointment.clientId,
+        recipientType: input.recipientType,
+        contactId: input.recipientType === "additional" ? input.contactId ?? null : null,
+        sendAt: input.sendAt,
+        createdByUserId: ctx.user?.id ? Number(ctx.user.id) : null,
       });
-      const result = await sendSms(recipient.phone, body, { tenantId: appointment.tenantId, trigger: "staff" });
-      // Logged against EVERY dog the text covers, not just the one whose
-      // button was pressed. That record is what stops a second prompt when
-      // the sibling is marked ready, and what makes the client's SMS
-      // history show the text against both dogs.
-      for (const appointmentId of covered) {
-        await db.insert(smsLogs).values({ tenantId: appointment.tenantId, clientId: appointment.clientId, appointmentId, toNumber: recipient.phone, body, twilioSid: result.sid, status: result.success ? "sent" : "failed", type: "ready_pickup", direction: "outbound", errorMessage: result.error });
-      }
-      return { ...result, recipientName: recipient.name, body, petNames, covered };
+      return { recipientName: recipient.name, sendAt: input.sendAt, sendAtLabel: formatReadyTextTime(input.sendAt), petNames: decision.petNames };
+    }),
+
+  /** Cancels the family's held pickup text for the day (fix desk 0189). */
+  cancelScheduledPickupMessage: operationalProcedure
+    .input(z.object({ appointmentId: z.number() }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new Error("Database unavailable");
+      const appointment = await loadPickupAppointment(db, input.appointmentId);
+      if (!appointment) throw new Error("Appointment not found");
+      await requireApprovedStaffAppointmentAccess(db, ctx, appointment.id);
+      await cancelHeldPickupTexts(db, appointment, "Cancelled by staff");
+      return { success: true };
+    }),
+
+  /**
+   * Held pickup texts from today that did not go, for the board to show
+   * (review of 0189): a failure, or one skipped because a dog was no
+   * longer ready, the text was too late, or automated texts are off.
+   * Restricted staff see only those for appointments they may open.
+   */
+  unsentHeldPickupTexts: operationalProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) return [];
+    const tenantId = requireCallerTenant(ctx);
+    const { start, end } = aestDayBounds(brisbaneDateKey(new Date()));
+    const rows = await db.select({ id: scheduledPickupTexts.id, appointmentId: scheduledPickupTexts.appointmentId, status: scheduledPickupTexts.status, note: scheduledPickupTexts.note, sendAt: scheduledPickupTexts.sendAt, petName: pets.name })
+      .from(scheduledPickupTexts)
+      .leftJoin(appointments, eq(appointments.id, scheduledPickupTexts.appointmentId))
+      .leftJoin(pets, eq(appointments.petId, pets.id))
+      .where(and(
+        eq(scheduledPickupTexts.tenantId, tenantId),
+        inArray(scheduledPickupTexts.status, ["failed", "skipped"]),
+        gte(scheduledPickupTexts.sendAt, start),
+        lte(scheduledPickupTexts.sendAt, end),
+      ))
+      .orderBy(asc(scheduledPickupTexts.sendAt));
+    const visible = [];
+    for (const row of rows) {
+      try { await requireApprovedStaffAppointmentAccess(db, ctx, row.appointmentId); } catch { continue; }
+      visible.push({ id: row.id, appointmentId: row.appointmentId, petName: row.petName ?? "A dog", note: row.note ?? "Not sent", sendAtLabel: formatReadyTextTime(new Date(row.sendAt)) });
+    }
+    return visible;
+  }),
+
+  /** Clears one unsent held text from the board once staff have seen it. */
+  dismissHeldPickupText: operationalProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new Error("Database unavailable");
+      const tenantId = requireCallerTenant(ctx);
+      const [row] = await db.select({ appointmentId: scheduledPickupTexts.appointmentId }).from(scheduledPickupTexts)
+        .where(and(eq(scheduledPickupTexts.id, input.id), eq(scheduledPickupTexts.tenantId, tenantId))).limit(1);
+      if (!row) throw new Error("Not found");
+      await requireApprovedStaffAppointmentAccess(db, ctx, row.appointmentId);
+      await db.update(scheduledPickupTexts).set({ status: "dismissed" })
+        .where(and(eq(scheduledPickupTexts.id, input.id), eq(scheduledPickupTexts.tenantId, tenantId), inArray(scheduledPickupTexts.status, ["failed", "skipped"])));
+      return { success: true };
     }),
 
   send: protectedProcedure
