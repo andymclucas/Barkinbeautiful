@@ -37,9 +37,16 @@ import { trpc } from "@/lib/trpc";
 export function ApptPanelFooter({
   appointmentId,
   onTakePayment,
+  unsavedPriceChange = 0,
 }: {
   appointmentId: number;
   onTakePayment: () => void;
+  /**
+   * Dollars the groom prices typed above, not yet saved, move the total
+   * by (shared/draftPriceTotal.ts). Andy, 22/12/2026: "When changing the
+   * pricing, update the estimated total live."
+   */
+  unsavedPriceChange?: number;
 }) {
   const { data } = trpc.payments.forBooking.useQuery({ appointmentId });
 
@@ -47,9 +54,10 @@ export function ApptPanelFooter({
   // that becomes $145.00 a moment later is worse than a blank.
   if (!data) return null;
 
-  const total = Number(data.bookingTotal ?? 0);
+  const change = Number.isFinite(unsavedPriceChange) ? unsavedPriceChange : 0;
+  const total = Math.max(0, Number(data.bookingTotal ?? 0) + change);
   const paid = Number(data.bookingPaid ?? 0);
-  const owing = Number(data.bookingOutstanding ?? 0);
+  const owing = Math.max(0, Number(data.bookingOutstanding ?? 0) + change);
   const settled = owing <= 0 && total > 0;
   const partPaid = paid > 0 && owing > 0;
 
@@ -92,7 +100,12 @@ export function ApptPanelFooter({
               {money(total)} total · {money(paid)} paid
             </p>
           )}
-          {total === 0 && (
+          {change !== 0 && (
+            <p className="text-[11px] leading-4 text-amber-700 dark:text-amber-300" data-testid="unsaved-price-change">
+              Includes price changes not saved yet
+            </p>
+          )}
+          {total === 0 && change === 0 && (
             // A membership groom is covered and carries no price. Saying so
             // stops a $0.00 reading as a booking somebody forgot to price.
             <p className="text-[11px] leading-4 text-muted-foreground">

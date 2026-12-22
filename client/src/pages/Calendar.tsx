@@ -109,6 +109,7 @@ import { CalendarSidebar } from "@/components/CalendarSidebar";
 import { PetPhotoQuickAdd } from "@/components/PetPhotoQuickAdd";
 import { SplitPaymentPanel } from "@/components/SplitPaymentPanel";
 import { ApptPanelFooter } from "@/components/ApptPanelFooter";
+import { draftPriceDelta } from "@shared/draftPriceTotal";
 import { describeWeeks, visitRhythm } from "@shared/visitRhythm";
 import { PetCodesPanel } from "@/components/PetCodesPanel";
 import { clipCapacityOn, type ClipCapacityStaff } from "@shared/weekdayClipCapacity";
@@ -7566,6 +7567,9 @@ export default function Calendar() {
             */}
             <ApptPanelFooter
               appointmentId={editAppt.id}
+              unsavedPriceChange={editSiblings.length > 0
+                ? draftPriceDelta([editAppt, ...editSiblings].map((pet) => ({ saved: pet.price, draft: siblingPrices[pet.id] })))
+                : draftPriceDelta([{ saved: editAppt.price, draft: editForm.price }])}
               onTakePayment={() => {
                 setEditTab("details");
                 // After the tab has rendered: the payment panel is not in

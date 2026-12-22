@@ -113,4 +113,16 @@ describe("the appointment panel footer", () => {
       .container.firstElementChild?.className ?? "";
     expect(cls).toContain("shrink-0");
   });
+
+  it("moves the total live with prices typed but not saved (22/12/2026)", () => {
+    useQuery.mockReturnValue({ data: { bookingTotal: "415.00", bookingPaid: "0", bookingOutstanding: "415.00" } });
+    render(<ApptPanelFooter appointmentId={1} onTakePayment={() => {}} unsavedPriceChange={-70} />);
+    expect(screen.getByText("$345.00")).toBeInTheDocument();
+    expect(screen.getByTestId("unsaved-price-change")).toHaveTextContent("not saved yet");
+  });
+
+  it("says nothing about unsaved changes when there are none", () => {
+    show({ bookingTotal: "145.00", bookingPaid: "0", bookingOutstanding: "145.00" });
+    expect(screen.queryByTestId("unsaved-price-change")).toBeNull();
+  });
 });
