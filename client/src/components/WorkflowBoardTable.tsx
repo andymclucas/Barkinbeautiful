@@ -4,6 +4,7 @@ import { pickupTextStatus } from "@shared/pickupTextStatus";
 import { afternoonSessionRowIndex, AFTERNOON_SESSION_LABEL } from "@shared/sessionDivider";
 import { workflowStateLabel, workflowStateShortLabel } from "@shared/workflowStateLabels";
 import { PetAvatar } from "@/components/PetAvatar";
+import { PetPhotoHover } from "@/components/PetPhotoHover";
 import { StaffAvatar } from "@/components/StaffAvatar";
 import { formatLiveStageElapsed, getLiveStageElapsedSeconds } from "@/lib/workflowStageTimer";
 import { BATH_PRIORITY_META, BATH_PRIORITY_VALUES, isBathPriorityMutable } from "@shared/bathPriorityQueue";
@@ -593,13 +594,15 @@ export function WorkflowBoardTable({
                     {/* Dog / Owner */}
                     <td className="px-2 py-1.5">
                       <div className="flex items-center gap-1.5">
-                        <div className="relative h-7 w-7 shrink-0">
-                          <PetAvatar petId={appt.petId} petName={appt.petName} className="h-7 w-7" />
-                          <div
-                            className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-1 ring-white"
-                            style={{ background: serviceColour(appt.serviceType) }}
-                          />
-                        </div>
+                        <PetPhotoHover petId={appt.petId} petName={appt.petName}>
+                          <div className="relative h-7 w-7 shrink-0">
+                            <PetAvatar petId={appt.petId} petName={appt.petName} className="h-7 w-7" />
+                            <div
+                              className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-1 ring-white"
+                              style={{ background: serviceColour(appt.serviceType) }}
+                            />
+                          </div>
+                        </PetPhotoHover>
                         <div className="min-w-0">
                           {/* Hovering the name shows the whole dog: alert,
                               out-time, add-ons, grooming notes, today's
