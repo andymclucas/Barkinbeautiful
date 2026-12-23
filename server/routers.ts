@@ -8,6 +8,7 @@ import { REPEAT_SHIFT_STATES, shiftedVisit } from "@shared/repeatShift";
 import { movedLocalStart } from "@shared/closureMoves";
 import { summariseRepeat } from "@shared/repeatSummary";
 import { closurePlan } from "./closureMoves";
+import { outstandingCentsByMembership } from "../shared/failedPaymentOutstanding";
 import { declineHistoryByMembership, NO_DECLINES, type DeclineHistory } from "@shared/declineHistory";
 import { lapsedPetsByClient } from "@shared/lapsedPets";
 import { duplicateBookingMessage } from "@shared/duplicateBooking";
@@ -11094,6 +11095,24 @@ const membershipsRouter = router({
         .orderBy(desc(membershipPayments.id));
       // Every decline ever, not just this run (shared/declineHistory.ts).
       const declines = declineHistoryByMembership(failedRows);
+      // What is owed now: one amount per unpaid invoice, retries counted
+      // once (shared/failedPaymentOutstanding.ts, Andy 23/12/2026).
+      const paymentRows = await db
+        .select({
+          id: membershipPayments.id,
+          membershipId: membershipPayments.membershipId,
+          amount: membershipPayments.amount,
+          status: membershipPayments.status,
+          stripeInvoiceId: membershipPayments.stripeInvoiceId,
+          stripePaymentIntentId: membershipPayments.stripePaymentIntentId,
+          createdAt: membershipPayments.createdAt,
+        })
+        .from(membershipPayments)
+        .where(and(
+          inArray(membershipPayments.membershipId, rows.map((row) => row.membershipId)),
+          inArray(membershipPayments.status, ["paid", "failed"]),
+        ));
+      const outstanding = outstandingCentsByMembership(paymentRows);
       const lastFailure = new Map<number, { stripeInvoiceId: string | null; failureReason: string | null }>();
       const lastInvoice = new Map<number, string>();
       for (const row of failedRows) {
@@ -11119,6 +11138,8 @@ const membershipsRouter = router({
           failureReason: (invoiceId ? reasons.get(invoiceId) : null) ?? lastFailure.get(row.membershipId)?.failureReason ?? null,
           /** Every declined payment on record, which failedCount is not: it resets on a success. */
           declineHistory: declines.get(row.membershipId) ?? NO_DECLINES,
+          /** Owed for the declined payments, in cents. */
+          outstandingCents: outstanding.get(row.membershipId) ?? 0,
         };
       });
     }),
