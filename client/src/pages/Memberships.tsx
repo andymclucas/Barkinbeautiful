@@ -27,6 +27,7 @@ import { Link } from "wouter";
 import { toast } from "sonner";
 import { getActiveTimeZone } from "@/lib/timezone";
 import { describeDeclineHistory } from "@shared/declineHistory";
+import { formatOutstanding } from "@shared/failedPaymentOutstanding";
 import { weeklyToMonthly, describeRate, annualisedCost } from "@shared/membershipBillingCycle";
 
 import { describePause, nextBillingLine, resolvePauseResumesAt } from "@shared/membershipPause";
@@ -1625,6 +1626,7 @@ export default function Memberships() {
                               <Phone className="h-3 w-3" />{fp.clientPhone}
                             </a>
                           )}
+                          {fp.outstandingCents > 0 && <span className="font-semibold">{formatOutstanding(fp.outstandingCents)} owed</span>}
                           <Badge className="bg-amber-200 dark:bg-amber-900/50 text-amber-900 dark:text-amber-200 text-[10px]">{fp.failedCount}x failed</Badge>
                         </div>
                       </div>
@@ -1771,6 +1773,11 @@ export default function Memberships() {
                         <Badge className="text-xs bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300">Pending Retry</Badge>
                       )}
                       {fp.failureReason && <span className="text-xs text-muted-foreground">{fp.failureReason}</span>}
+                      {fp.outstandingCents > 0 && (
+                        <span className="ml-auto text-sm font-bold text-red-700 dark:text-red-400" data-testid="outstanding-amount">
+                          {formatOutstanding(fp.outstandingCents)} owed
+                        </span>
+                      )}
                     </div>
                     {describeDeclineHistory(fp.declineHistory, getActiveTimeZone()) && (
                       <p className="text-xs font-medium text-red-700 dark:text-red-400" data-testid="decline-history">
@@ -1790,6 +1797,7 @@ export default function Memberships() {
                       <th className="text-left p-3 font-medium text-muted-foreground">Client / Pet</th>
                       <th className="text-left p-3 font-medium text-muted-foreground hidden md:table-cell">Membership</th>
                       <th className="text-left p-3 font-medium text-muted-foreground">Strikes</th>
+                      <th className="text-left p-3 font-medium text-muted-foreground">Owed</th>
                       <th className="text-left p-3 font-medium text-muted-foreground hidden md:table-cell">Last Failed</th>
                       <th className="text-left p-3 font-medium text-muted-foreground">Status</th>
                       <th className="text-left p-3 font-medium text-muted-foreground">Actions</th>
@@ -1826,6 +1834,9 @@ export default function Memberships() {
                           }`}>
                             {fp.failedCount}x
                           </Badge>
+                        </td>
+                        <td className="p-3 font-semibold text-red-700 dark:text-red-400 tabular-nums" data-testid="outstanding-amount">
+                          {fp.outstandingCents > 0 ? formatOutstanding(fp.outstandingCents) : <span className="text-muted-foreground font-normal">—</span>}
                         </td>
                         <td className="p-3 hidden md:table-cell text-xs text-muted-foreground">
                           {fp.lastFailedAt ? new Date(fp.lastFailedAt).toLocaleDateString("en-AU", { timeZone: getActiveTimeZone() }) : "—"}
