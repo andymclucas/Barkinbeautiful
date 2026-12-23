@@ -22,6 +22,7 @@ import { ClientBookingsCalendar } from "@/components/ClientBookingsCalendar";
 import { VipMark } from "@/components/VipMark";
 import { MemberTierBanner, MemberTierLadder, MemberTierPill } from "@/components/MemberTierCard";
 import { clientMemberTier, groomCountLabel } from "@shared/memberTierCard";
+import { memberTagNote, showsMemberTag, type MemberTagNote } from "@shared/memberTag";
 import DashboardLayout from "@/components/DashboardLayout";
 import { BookingWarnings } from "@/components/BookingWarnings";
 import { presenceKey } from "@shared/presence";
@@ -161,7 +162,7 @@ const TIER_ICONS: Record<string, string> = {
  * stopped (Andy, 25/11/2026: "Make the membership of any dog clickable to
  * take them to the membership screen so we can pause, stop payments etc.").
  */
-function MembershipBadge({ tier, name, status, onOpen }: { tier: string; name: string; status: string; onOpen?: () => void }) {
+function MembershipBadge({ tier, name, note, onOpen }: { tier: string; name: string; note: MemberTagNote; onOpen?: () => void }) {
   const colours = TIER_COLOURS[tier] ?? TIER_COLOURS.bronze;
   const icon = TIER_ICONS[tier] ?? "🏅";
   // `max-w-full` + a truncating name keeps the pill on one line and inside
@@ -172,7 +173,13 @@ function MembershipBadge({ tier, name, status, onOpen }: { tier: string; name: s
     <>
       <span aria-hidden="true">{icon}</span>
       <span className="truncate">{name}</span>
-      {status !== "active" && <span className="shrink-0 opacity-60">({status})</span>}
+      {note && (
+        <span className={note.tone === "warning"
+          ? "shrink-0 rounded-full bg-red-600 px-1.5 text-[10px] font-bold uppercase tracking-wide text-white"
+          : "shrink-0 opacity-60"}>
+          {note.tone === "warning" ? note.label : `(${note.label})`}
+        </span>
+      )}
     </>
   );
   if (!onOpen) return <span title={name} className={className}>{content}</span>;
@@ -1086,10 +1093,14 @@ export default function ClientDetail() {
   // Every other current dog of this client, family-linked or not
   // (shared/bookingCompanions.ts, Lauren 25/11/2026).
   const bookingFamilyCompanions = bookingCompanions(activePets, selectedBookingPet?.id ?? null);
+  // Coverage of a booking still needs an ACTIVE membership.
   const activeMemberships = memberships.filter(m => m.status === "active");
-  // The member tier card (shared/memberTierCard.ts): the highest active
+  // The tag, VIP mark and tier show for every LIVE membership, so a
+  // declined card still reads as a member (shared/memberTag.ts, 0194).
+  const taggedMemberships = memberships.filter(m => showsMemberTag(m.status));
+  // The member tier card (shared/memberTierCard.ts): the highest live
   // tier, and how many grooms the client has completed with us.
-  const memberTier = clientMemberTier(memberships);
+  const memberTier = clientMemberTier(memberships, showsMemberTag);
   const memberGrooms = appointments.filter(a => a.workflowState === "complete").length;
   const bookingPetIds = Array.from(new Set([bookPetId, ...bookFamilyPetIds])).map(id => Number(id)).filter(id => Number.isInteger(id) && id > 0);
   // The dogs this booking is actually for, for the warning panel. Follows
@@ -1535,7 +1546,7 @@ export default function ClientDetail() {
                   */}
                 <h1 className="text-2xl font-bold font-display break-words">{client.firstName} {client.lastName}</h1>
                 {/* VIP on every member's profile (Andy, 12/11/2026). */}
-                {activeMemberships.length > 0 && <VipMark className="scale-125" />}
+                {taggedMemberships.length > 0 && <VipMark className="scale-125" />}
                 {memberTier && <MemberTierPill tier={memberTier} />}
                 <Badge className={
                   client.status === "active" ? "bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900/50" :
@@ -1544,8 +1555,8 @@ export default function ClientDetail() {
                 }>
                   {client.status}
                 </Badge>
-                {activeMemberships.map(m => (
-                  <MembershipBadge key={m.id} tier={m.tier} name={m.name} status={m.status} onOpen={() => openMembership(m.id)} />
+                {taggedMemberships.map(m => (
+                  <MembershipBadge key={m.id} tier={m.tier} name={m.name} note={memberTagNote(m)} onOpen={() => openMembership(m.id)} />
                 ))}
                 {/* Portal access, beside the name (Lauren, 19/11/2026: "need
                     to move Portal access up the top near their name"). It
@@ -2285,7 +2296,7 @@ export default function ClientDetail() {
                 <ClientPetsAside
                   clientId={clientId}
                   pets={pets}
-                  vipPetIds={new Set(pets.filter(pet => (petMemberships[pet.id] ?? []).some(m => m.status === "active")).map(pet => pet.id))}
+                  vipPetIds={new Set(pets.filter(pet => (petMemberships[pet.id] ?? []).some(m => showsMemberTag(m.status))).map(pet => pet.id))}
                 />
               </div>
             </div>
@@ -2324,7 +2335,7 @@ export default function ClientDetail() {
               {cardPets.length === 0 && <p className="text-muted-foreground text-sm sm:col-span-2 lg:col-span-3">No pets on file.</p>}
               {cardPets.map(pet => {
                 const pMemberships = petMemberships[pet.id] ?? [];
-                const activePetMembership = pMemberships.find(m => m.status === "active");
+                const activePetMembership = pMemberships.find(m => showsMemberTag(m.status));
                 return (
                   <Card
                     key={pet.id}
@@ -2352,7 +2363,7 @@ export default function ClientDetail() {
                           <span className="truncate">{pet.name}</span>
                           {/* Covered by an active plan, including the second
                               dog on an x2 plan (membershipsByCoveredPet). */}
-                          {pMemberships.some(m => m.status === "active") && <VipMark />}
+                          {pMemberships.some(m => showsMemberTag(m.status)) && <VipMark />}
                           <button
                             type="button"
                             className="ml-auto shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -2374,7 +2385,7 @@ export default function ClientDetail() {
                               </Badge>
                             )}
                             {activePetMembership && (
-                              <MembershipBadge tier={activePetMembership.tier} name={activePetMembership.name} status={activePetMembership.status} onOpen={() => openMembership(activePetMembership.id)} />
+                              <MembershipBadge tier={activePetMembership.tier} name={activePetMembership.name} note={memberTagNote(activePetMembership)} onOpen={() => openMembership(activePetMembership.id)} />
                             )}
                           </div>
                         )}
@@ -2655,7 +2666,7 @@ export default function ClientDetail() {
                               {/* min-w-0 lets the pill truncate instead of
                                   shoving the price off the row. */}
                               <div className="min-w-0">
-                                <MembershipBadge tier={m.tier} name={m.name} status={m.status} onOpen={() => openMembership(m.id)} />
+                                <MembershipBadge tier={m.tier} name={m.name} note={memberTagNote(m)} onOpen={() => openMembership(m.id)} />
                               </div>
                               <div className="flex shrink-0 items-center gap-1.5">
                                 <span className="text-muted-foreground">${m.pricePerCycle}/wk</span>
