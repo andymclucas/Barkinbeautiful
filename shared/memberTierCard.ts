@@ -35,11 +35,18 @@ export function memberTierRank(tier: MemberTier): number {
  * memberships. A family with a Gold dog and a Bronze dog is shown as Gold.
  * Paused, cancelled and pending memberships do not count; with none active
  * there is no card (null).
+ *
+ * `counts` widens which statuses count. The staff client card passes
+ * shared/memberTag.ts showsMemberTag, so a declined card keeps its tier
+ * (ticket 0194); the client portal keeps the default, active only.
  */
-export function clientMemberTier(memberships: ReadonlyArray<{ tier: string; status: string }>): MemberTier | null {
+export function clientMemberTier(
+  memberships: ReadonlyArray<{ tier: string; status: string }>,
+  counts: (status: string) => boolean = (status) => status === "active",
+): MemberTier | null {
   let best: MemberTier | null = null;
   for (const m of memberships) {
-    if (m.status !== "active" || !isMemberTier(m.tier)) continue;
+    if (!counts(m.status) || !isMemberTier(m.tier)) continue;
     if (best === null || memberTierRank(m.tier) > memberTierRank(best)) best = m.tier;
   }
   return best;

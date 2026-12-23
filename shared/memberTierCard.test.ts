@@ -52,3 +52,13 @@ describe("groomCountLabel", () => {
     expect(groomCountLabel(0)).toBe("0 grooms");
   });
 });
+
+describe("clientMemberTier with a wider count (ticket 0194)", () => {
+  it("keeps the tier of a membership whose card declined when asked to", async () => {
+    const { clientMemberTier } = await import("./memberTierCard");
+    const { showsMemberTag } = await import("./memberTag");
+    const rows = [{ tier: "silver", status: "pending_payment" }];
+    expect(clientMemberTier(rows)).toBeNull();
+    expect(clientMemberTier(rows, showsMemberTag)).toBe("silver");
+  });
+});
