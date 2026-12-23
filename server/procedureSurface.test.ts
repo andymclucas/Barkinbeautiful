@@ -471,14 +471,22 @@ const OPERATIONAL = [
   "settingsRouter.getTenantInfo",
   "sidebarCountsRouter.get",
   "smsRouter.assignNotification",
+  "smsRouter.cancelScheduledPickupMessage",
+  "smsRouter.dismissHeldPickupText",
   "smsRouter.getPickupRecipients",
   "smsRouter.myAssignments",
+  // Fix desk 0189: holding the pickup text until a time staff pick. The
+  // same access check and rule as sendPickupMessage beside it.
+  "smsRouter.schedulePickupMessage",
   "smsRouter.sendPickupMessage",
   /* Texting a client the dates they are booked in for — Lauren,
      06/11/2026. Operational, unlike sms.sendToClient beside it, because
      the body is BUILT from the client's own bookings and nothing a
      caller can put into it. The free-text composer stays owner-only. */
   "smsRouter.sendUpcomingDates",
+  // A held pickup text that did not go, shown on the board (0189); each
+  // row access-checked like the dialog.
+  "smsRouter.unsentHeldPickupTexts",
   "smsRouter.upcomingDatesPreview",
   "smsUsageRouter.get",
   "staffRouter.createBlockout",
@@ -781,7 +789,10 @@ describe("tRPC procedure surface", () => {
     // groomer's, so restricted staff cannot, and are not offered it.
     // 532 since 22/12/2026: onlineBookingClosedDates.closedForBookingPage
     // (public), the days closed to everyone online.
-    expect(surface).toHaveLength(532);
+    // 536 since 22/12/2026: sms.schedulePickupMessage,
+    // cancelScheduledPickupMessage, unsentHeldPickupTexts and
+    // dismissHeldPickupText (fix desk 0189), in OPERATIONAL.
+    expect(surface).toHaveLength(536);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 
@@ -878,7 +889,8 @@ describe("tRPC procedure surface", () => {
     // 172 since 08/12/2026: waitlist.joinNewClient (ticket 0148).
     // 177 since 14/12/2026: the five xero procedures.
     // 178 since 15/12/2026: calendar.repeatSummary (fix desk 0170).
-    expect(OPERATIONAL).toHaveLength(180);
+    // 182 since 22/12/2026: the held pickup text (fix desk 0189).
+    expect(OPERATIONAL).toHaveLength(184);
   });
 
   it("keeps the client list and pet creation reachable by staff", () => {
