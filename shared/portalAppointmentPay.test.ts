@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkPortalPayment, portalPayMaxCents, splitArrivedPayment, todaysBillReady } from "./portalAppointmentPay";
+import { checkPortalPayment, checkPortalTopUp, portalPayMaxCents, splitArrivedPayment, todaysBillReady } from "./portalAppointmentPay";
 
 describe("paying today's appointment in the portal", () => {
   it("pays the bill and puts the rest on account (Andy's 300 / 500 example)", () => {
@@ -45,5 +45,22 @@ describe("is today's bill ready to pay", () => {
   });
   it("is not ready with no booking today", () => {
     expect(todaysBillReady([])).toBe(false);
+  });
+});
+
+describe("checkPortalTopUp (fix desk 0193)", () => {
+  it("takes any amount from $10 to $1,000 while a groom is booked", () => {
+    expect(checkPortalTopUp({ amountCents: 1000, hasUpcomingGroom: true })).toEqual({ ok: true, amountCents: 1000 });
+    expect(checkPortalTopUp({ amountCents: 15000, hasUpcomingGroom: true })).toEqual({ ok: true, amountCents: 15000 });
+    expect(checkPortalTopUp({ amountCents: 100000, hasUpcomingGroom: true })).toEqual({ ok: true, amountCents: 100000 });
+  });
+
+  it("refuses under $10 and over $1,000", () => {
+    expect(checkPortalTopUp({ amountCents: 999, hasUpcomingGroom: true })).toEqual({ ok: false, error: "Please pay at least $10.00." });
+    expect(checkPortalTopUp({ amountCents: 100001, hasUpcomingGroom: true })).toEqual({ ok: false, error: "The most you can pay here is $1000.00." });
+  });
+
+  it("refuses with no groom booked", () => {
+    expect(checkPortalTopUp({ amountCents: 5000, hasUpcomingGroom: false }).ok).toBe(false);
   });
 });

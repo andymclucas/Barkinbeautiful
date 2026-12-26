@@ -86,6 +86,10 @@ const PUBLIC = [
   // today, re-checked on the server, and refuses while the service
   // agreement is unsigned (server/portalAppointmentPayment.ts).
   "clientPortalRouter.payTodaysBill",
+  // Pay toward upcoming grooms (fix desk 0193, 27/12/2026): same identity
+  // and agreement gate as payTodaysBill; only puts money on THIS client's
+  // own store credit, $10-$1,000, while they have a groom booked.
+  "clientPortalRouter.payTowardUpcoming",
   // Use a sign-in link (12/11/2026): a signed 15-minute token that only
   // works once and only for a live account; sets the client's own session.
   // The six-digit code from the same email, for a portal saved to an
@@ -792,7 +796,8 @@ describe("tRPC procedure surface", () => {
     // 536 since 22/12/2026: sms.schedulePickupMessage,
     // cancelScheduledPickupMessage, unsentHeldPickupTexts and
     // dismissHeldPickupText (fix desk 0189), in OPERATIONAL.
-    expect(surface).toHaveLength(536);
+    // 537 since 27/12/2026: clientPortal.payTowardUpcoming (fix desk 0193), in PUBLIC.
+    expect(surface).toHaveLength(537);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 
@@ -815,7 +820,8 @@ describe("tRPC procedure surface", () => {
     // 79 since 06/12/2026: onlineBooking.noTimesHelp (ticket 0147).
     // 80 since 14/12/2026: onlineBookingClosedDates.forBookingPage (ticket 0166).
     // 81 since 22/12/2026: onlineBookingClosedDates.closedForBookingPage.
-    expect(PUBLIC).toHaveLength(81);
+    // 82 since 27/12/2026: clientPortal.payTowardUpcoming (fix desk 0193).
+    expect(PUBLIC).toHaveLength(82);
   });
 
   it("exposes exactly these procedures to restricted staff", () => {
