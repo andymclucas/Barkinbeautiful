@@ -235,7 +235,7 @@ import { retentionRows } from "@shared/clientRetention";
 import { lapsedClients as lapsedClientRows, sortLapsedRows, LAPSED_SORT_KEYS } from "@shared/lapsedClients";
 import { SETTABLE_CLIENT_STATUSES, CLIENT_STATUS_BULK_MAX } from "@shared/clientStatus";
 import { bufferedSearchWindow, isClearOfBookings, CLIENT_BOOKING_BUFFER_MINUTES } from "@shared/clientBookingBuffer";
-import { clearCandidatesOnDay, searchDayKeys } from "@shared/portalNextAvailable";
+import { clearCandidatesOnDay, distinctDropOffs, firstPassingCandidate, searchDayKeys } from "@shared/portalNextAvailable";
 import { groomersByStart, groomersToSearch, shareAmongGroomers } from "@shared/onlineNextAvailable";
 import { decidePortalBooking, isClientPickableAddOn, memberServiceFor, MEMBER_EXTRAS_MESSAGE, PORTAL_BOOKING_SERVICES, PORTAL_BOOKING_SERVICE_LABELS, portalExtraPrice, type PlanState } from "@shared/portalSelfBooking";
 import { getAppointmentMembershipCoverage, getAppointmentMembershipCoverageByService } from "./appointmentCoverage";
@@ -13829,22 +13829,22 @@ async function checkOnlineCapacity(input: { tenantId: number; staffId: number; s
     ? Boolean(Number(tenant?.signupEnabled))
     : Boolean(Number(tenant?.enabled));
   if (!gateOpen && !options.preview) {
-    return { available: false, reason: options.forMembershipSignup ? "Membership sign-up is not enabled yet" : "Online booking is not enabled yet" } as const;
+    return { available: false, reason: options.forMembershipSignup ? "Membership sign-up is not enabled yet" : "Online booking is not enabled yet", scope: "day" } as const;
   }
   const [groomer] = await db.select({ onlineBookable: staff.onlineBookable, isActive: staff.isActive, slotLimit: staff.onlineMaxDogsPerSlot, dailyLimit: staff.onlineMaxDogsPerDay, dailyClipCapacity: staff.dailyClipCapacity, clipCapacityByWeekday: staff.clipCapacityByWeekday, services: staff.onlineServices, startTimes: staff.onlineStartTimes, maxWeightKg: staff.onlineMaxWeightKg })
     .from(staff).where(and(eq(staff.id, input.staffId), eq(staff.tenantId, input.tenantId))).limit(1);
-  if (!groomer?.isActive || !groomer.onlineBookable) return { available: false, reason: "This groomer is not available for online booking" } as const;
+  if (!groomer?.isActive || !groomer.onlineBookable) return { available: false, reason: "This groomer is not available for online booking", scope: "groomerDay" } as const;
   if (groomer.services) {
     try {
       const allowed = JSON.parse(groomer.services) as string[];
-      if (allowed.length && !allowed.includes(input.serviceType)) return { available: false, reason: "This service is not offered by the selected groomer" } as const;
+      if (allowed.length && !allowed.includes(input.serviceType)) return { available: false, reason: "This service is not offered by the selected groomer", scope: "groomerDay" } as const;
     } catch { /* Invalid legacy JSON has no service restriction. */ }
   }
   if (input.scheduledStart.getTime() < Date.now() + tenant.leadHours * 3600000) return { available: false, reason: `Bookings require at least ${tenant.leadHours} hours notice` } as const;
   // A day the salon has closed to everyone online (22/12/2026). Here, so
   // every list, "next available" and booking path offers no time that day.
   if (await isClosedToEveryone(db, input.tenantId, brisbaneDateKey(input.scheduledStart))) {
-    return { available: false, reason: ONLINE_CLOSED_MESSAGE } as const;
+    return { available: false, reason: ONLINE_CLOSED_MESSAGE, scope: "day" } as const;
   }
   const durationMinutes = ONLINE_SERVICE_MINUTES[input.serviceType] ?? 60;
   // Only a time the slot list would have shown: open day, 8am to the 1pm
@@ -13862,7 +13862,7 @@ async function checkOnlineCapacity(input: { tenantId: number; staffId: number; s
     return { available: false, reason: "This groomer does not take online bookings at that time" } as const;
   }
   if (!groomerTakesDogWeight(groomer.maxWeightKg, input.petWeightKg)) {
-    return { available: false, reason: "This groomer does not take dogs of this size online. Choose another groomer or No preferred groomer." } as const;
+    return { available: false, reason: "This groomer does not take dogs of this size online. Choose another groomer or No preferred groomer.", scope: "groomerDay" } as const;
   }
   const scheduledEnd = new Date(input.scheduledStart.getTime() + durationMinutes * 60000);
   const familyPlaced = options.family?.placed ?? [];
@@ -13921,7 +13921,9 @@ async function checkOnlineCapacity(input: { tenantId: number; staffId: number; s
     // That weekday's own limit where one is set (fix desk 0179).
     dailyClipCapacity: options.forMembershipSignup ? null : clipCapacityOn(groomer, brisbaneDateKey(input.scheduledStart)),
   });
-  if (!dailyVerdict.available) return { available: false, reason: dailyVerdict.reason } as const;
+  // Full for this service all day: "next available" skips the groomer's
+  // other times that day rather than asking again (ticket 0195).
+  if (!dailyVerdict.available) return { available: false, reason: dailyVerdict.reason, scope: "groomerDay" } as const;
   if (input.petWeightKg !== undefined && isLargeDogFullGroom(input.serviceType, input.petWeightKg)) {
     const salonAppointments = await db.select({
       staffId: appointments.staffId,
@@ -14137,8 +14139,8 @@ function sharedCandidates(
 }
 
 /**
- * The first free online time for any of `groomerIds`, up to eight weeks
- * ahead. Null when nothing is free.
+ * The first free online time for any of `groomerIds`, up to 90 days
+ * ahead (NEXT_AVAILABLE_SEARCH_DAYS). Null when nothing is free.
  *
  * One search behind both "next available" buttons: the client portal's
  * (24/11/2026) and the public booking page's (26/11/2026). Lifted out of
@@ -14165,15 +14167,16 @@ async function findNextOnlineSlot(
 
   for (const dateKey of searchDayKeys(brisbaneDateKey(new Date()))) {
     if (buildOnlineBookingSlotStarts(dateKey, durationMinutes).length === 0) continue; // closed day, no query
+    if (await isClosedToEveryone(db, input.tenantId, dateKey)) continue; // closed online, no diary query
     const byGroomer = await loadDayBookingsByGroomer(input.tenantId, groomerIds, dateKey);
     const clear = clearCandidatesOnDay({ dateKey, durationMinutes, groomerIds, bookingsByGroomer: byGroomer, notBefore });
     const candidates = options.share
       ? sharedCandidates(clear, groomerIds, byGroomer).flatMap(({ scheduledStart, staffIds }) => staffIds.map((staffId) => ({ scheduledStart, staffId })))
       : clear;
-    for (const candidate of candidates.slice(0, 12)) {
-      const verdict = await checkOnlineCapacity({ tenantId: input.tenantId, staffId: candidate.staffId, serviceType: input.serviceType, scheduledStart: candidate.scheduledStart, petWeightKg: input.petWeightKg }, options);
-      if (verdict.available) return { date: dateKey, scheduledStart: candidate.scheduledStart, staffId: candidate.staffId };
-    }
+    // Every clear time, not the first dozen (ticket 0195).
+    const found = await firstPassingCandidate(candidates, (candidate) =>
+      checkOnlineCapacity({ tenantId: input.tenantId, staffId: candidate.staffId, serviceType: input.serviceType, scheduledStart: candidate.scheduledStart, petWeightKg: input.petWeightKg }, options));
+    if (found) return { date: dateKey, scheduledStart: found.scheduledStart, staffId: found.staffId };
   }
   return null;
 }
@@ -19659,11 +19662,12 @@ const clientPortalRouter = router({
       const notBefore = new Date(Date.now() + Number(tenant?.leadHours ?? 24) * 3600000);
       for (const dateKey of searchDayKeys(brisbaneDateKey(new Date()))) {
         if (buildOnlineBookingSlotStarts(dateKey, first.durationMinutes).length === 0) continue;
+        if (await isClosedToEveryone(db, tenantId, dateKey)) continue;
         const byGroomer = await loadDayBookingsByGroomer(tenantId, groomerIds, dateKey);
         const clear = clearCandidatesOnDay({ dateKey, durationMinutes: first.durationMinutes, groomerIds, bookingsByGroomer: byGroomer, notBefore });
-        const seen = new Set<number>();
-        const dropOffs = clear.map((c) => c.scheduledStart).filter((t) => (seen.has(t.getTime()) ? false : (seen.add(t.getTime()), true)));
-        for (const dropOff of dropOffs.slice(0, 6)) {
+        // Every drop-off time, not the first six (ticket 0195); a day has
+        // only a handful, so this stays cheap.
+        for (const dropOff of distinctDropOffs(clear)) {
           const plan = await planPortalFamily({ tenantId, groomerIds, family: family.dogs, dropOff });
           if (plan) return { date: dateKey, scheduledStart: dropOff, staffId: plan[0].staffId };
         }

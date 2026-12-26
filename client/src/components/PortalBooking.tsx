@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { NEXT_AVAILABLE_SEARCH_LABEL } from "@shared/portalNextAvailable";
 import { readBookingTouch } from "@/lib/bookingTouch";
 import { toast } from "sonner";
 import { CalendarClock, CalendarPlus, Sparkles } from "lucide-react";
@@ -138,7 +139,7 @@ export function PortalBookingDialog({ token, open, onClose, onBooked }: { token?
     try {
       const next = await utils.clientPortal.bookingNextAvailable.fetch({ token, dogs: dogsInput, staffId: staffInput });
       if (!next) {
-        toast.error("No free times in the next 8 weeks. Please contact the salon.");
+        toast.error(`No free times in the next ${NEXT_AVAILABLE_SEARCH_LABEL}. Please contact the salon.`);
         return;
       }
       setDate(next.date);
