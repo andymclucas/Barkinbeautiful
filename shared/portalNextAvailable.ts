@@ -16,8 +16,16 @@
 import { buildOnlineBookingSlotStarts } from "./onlineBookingSlots";
 import { isClearOfBookings, type BookedWindow } from "./clientBookingBuffer";
 
-/** How far ahead "Next available" looks before giving up. */
-export const NEXT_AVAILABLE_SEARCH_DAYS = 56;
+/**
+ * How far ahead "Next available" looks before giving up: 90 days, the same
+ * as the portal's date picker (ticket 0195). It was eight weeks, so a
+ * family whose first shared time was nine weeks out was told there was
+ * nothing, while the picker would have let them choose that very day.
+ */
+export const NEXT_AVAILABLE_SEARCH_DAYS = 90;
+
+/** The search window as the client is told it, e.g. "3 months". */
+export const NEXT_AVAILABLE_SEARCH_LABEL = "3 months";
 
 /** Brisbane calendar days from `fromDateKey` (inclusive), as YYYY-MM-DD. */
 export function searchDayKeys(fromDateKey: string, days: number = NEXT_AVAILABLE_SEARCH_DAYS): string[] {
@@ -55,6 +63,57 @@ export function clearCandidatesOnDay(input: {
         out.push({ scheduledStart, staffId });
       }
     }
+  }
+  return out;
+}
+
+/**
+ * How far a refusal from the capacity check reaches. Most refusals are
+ * about one time ("time"); some rule a groomer out for the whole day
+ * (their daily cap is reached, they don't do this service or this size);
+ * some rule the whole day out for everyone (closed online).
+ */
+export type RefusalScope = "time" | "groomerDay" | "day";
+
+export type CandidateVerdict = { available: true } | { available: false; scope?: RefusalScope };
+
+/**
+ * The first candidate on one day that passes `check`, trying EVERY clear
+ * time rather than the first dozen (ticket 0195).
+ *
+ * The search used to give up on a day after 12 candidates. Clear times
+ * come as every time x every groomer, so on a busy day the first 12 were
+ * all 8 and 8:30am across six groomers, each refused for its daily cap,
+ * and an 11am the slot list happily offered was never looked at. A
+ * client pressing "Book next available" was told nothing was free.
+ *
+ * Kept cheap by not asking twice what is already known: once a groomer is
+ * ruled out for the day their remaining times are skipped, and once the
+ * day is ruled out for everyone the day ends.
+ */
+export async function firstPassingCandidate<C extends Candidate>(
+  candidates: readonly C[],
+  check: (candidate: C) => Promise<CandidateVerdict>,
+): Promise<C | null> {
+  const outForTheDay = new Set<number>();
+  for (const candidate of candidates) {
+    if (outForTheDay.has(candidate.staffId)) continue;
+    const verdict = await check(candidate);
+    if (verdict.available) return candidate;
+    if (verdict.scope === "day") return null;
+    if (verdict.scope === "groomerDay") outForTheDay.add(candidate.staffId);
+  }
+  return null;
+}
+
+/** Each drop-off time once, earliest first, from a day's clear candidates. */
+export function distinctDropOffs(candidates: readonly Candidate[]): Date[] {
+  const seen = new Set<number>();
+  const out: Date[] = [];
+  for (const { scheduledStart } of candidates) {
+    if (seen.has(scheduledStart.getTime())) continue;
+    seen.add(scheduledStart.getTime());
+    out.push(scheduledStart);
   }
   return out;
 }

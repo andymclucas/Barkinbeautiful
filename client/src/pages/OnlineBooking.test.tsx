@@ -141,7 +141,7 @@ describe("Online booking: Find next available", () => {
     render(<OnlineBooking />);
     await u.type(screen.getByPlaceholderText("e.g. 14.5"), "8");
     await u.click(screen.getByRole("button", { name: "Find next available" }));
-    expect(await screen.findByText("No free times in the next 8 weeks")).toBeInTheDocument();
+    expect(await screen.findByText("No free times in the next 3 months")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Join the waitlist" })).toHaveAttribute("href", "/waitlist");
     expect(screen.getByRole("link", { name: /07 3823 4567/ })).toBeInTheDocument();
     expect(screen.queryByText(/Selected time:/)).not.toBeInTheDocument();

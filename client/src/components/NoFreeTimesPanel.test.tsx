@@ -5,7 +5,7 @@ import { NoFreeTimesPanel } from "./NoFreeTimesPanel";
 describe("NoFreeTimesPanel", () => {
   it("offers the waitlist and both ways to contact the salon", () => {
     render(<NoFreeTimesPanel withGroomer={false} phone="07 3823 4567" email="hello@example.com" waitlistOpen />);
-    expect(screen.getByText("No free times in the next 8 weeks")).toBeInTheDocument();
+    expect(screen.getByText("No free times in the next 3 months")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Join the waitlist" })).toHaveAttribute("href", "/waitlist");
     expect(screen.getByRole("link", { name: /07 3823 4567/ })).toHaveAttribute("href", "tel:0738234567");
     expect(screen.getByRole("link", { name: /hello@example.com/ })).toHaveAttribute("href", "mailto:hello@example.com");
@@ -19,7 +19,7 @@ describe("NoFreeTimesPanel", () => {
 
   it("suggests any groomer when the search was for one", () => {
     render(<NoFreeTimesPanel withGroomer phone={null} email={null} waitlistOpen />);
-    expect(screen.getByText("No free times with this groomer in the next 8 weeks")).toBeInTheDocument();
+    expect(screen.getByText("No free times with this groomer in the next 3 months")).toBeInTheDocument();
     expect(screen.getByText(/Try No preferred groomer/)).toBeInTheDocument();
   });
 });
