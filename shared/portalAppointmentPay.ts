@@ -64,3 +64,34 @@ export function todaysBillReady(dogs: readonly TodaysDog[]): boolean {
   if (dogs.length === 0) return false;
   return dogs.every((d) => d.total !== null || d.coveredByMembership);
 }
+
+/**
+ * Paying toward upcoming grooms (fix desk 0193, Andy 27/12/2026: "A now,
+ * build B"). A client with grooms booked ahead (three collies' desheds
+ * every seven weeks) wanted to pay a little each fortnight instead of
+ * one large bill on the day. Groomigo raises a bill only when the groom
+ * is done, so there was nothing for her to pay.
+ *
+ * So the portal takes any amount, on top of nothing, onto her account as
+ * store credit, which staff take off the bill on the day like any other
+ * credit. No invoice is raised in advance: the price of a groom can still
+ * change on the day, and credit carries over either way.
+ *
+ * Only while she has a groom booked, so it reads as paying for those
+ * grooms, not as a wallet. The same $1,000 cap as today's bill, so a
+ * typo cannot charge thousands; at least $10, so a slip of the finger
+ * does not cost the salon a card fee on a few cents.
+ */
+export const PORTAL_TOP_UP_MIN_CENTS = 1_000; // 10 dollars
+
+export type PortalTopUpCheck = { ok: true; amountCents: number } | { ok: false; error: string };
+
+export function checkPortalTopUp(input: { amountCents: number; hasUpcomingGroom: boolean }): PortalTopUpCheck {
+  if (!input.hasUpcomingGroom) return { ok: false, error: "You can pay ahead once you have a groom booked." };
+  const amount = Math.round(input.amountCents);
+  if (!Number.isFinite(amount) || amount < PORTAL_TOP_UP_MIN_CENTS) {
+    return { ok: false, error: "Please pay at least " + dollars(PORTAL_TOP_UP_MIN_CENTS) + "." };
+  }
+  if (amount > PORTAL_PAY_CAP_CENTS) return { ok: false, error: "The most you can pay here is " + dollars(PORTAL_PAY_CAP_CENTS) + "." };
+  return { ok: true, amountCents: amount };
+}

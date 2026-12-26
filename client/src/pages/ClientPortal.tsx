@@ -20,6 +20,7 @@ import { clientFacingStage, isGroomInProgress, stageIcon, stageColourFor } from 
 import { GroomProgressBar } from "@/components/GroomProgressBar";
 import { CalendarDays, Dog, FileDown, Send, X, Heart, Mail, Phone, Scissors, ShieldCheck, Wallet, History as HistoryIcon, PencilLine, XCircle, CreditCard, Loader2, TriangleAlert, Lock, ChevronRight, Sparkles } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { PayTowardUpcomingCard } from "@/components/PayTowardUpcomingCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -1180,7 +1181,7 @@ export default function ClientPortal() {
       <Card><CardHeader className="pb-2"><CardTitle className="text-sm text-muted-foreground">Your pets</CardTitle></CardHeader><CardContent><p className="text-3xl font-bold">{data.pets.length}</p><p className="mt-1 text-sm text-muted-foreground">{data.pets.map(pet => pet.name).join(", ") || "No pets listed"}</p></CardContent></Card>
       <Card><CardHeader className="pb-2"><CardTitle className="text-sm text-muted-foreground">Upcoming visits</CardTitle></CardHeader><CardContent><p className="text-3xl font-bold">{upcoming.length}</p><p className="mt-1 text-sm text-muted-foreground">Appointments currently scheduled</p></CardContent></Card>
       <Card><CardHeader className="pb-2"><CardTitle className="text-sm text-muted-foreground">Memberships</CardTitle></CardHeader><CardContent><p className="text-3xl font-bold">{data.memberships.filter(membership => membership.status === "active").length}</p><p className="mt-1 text-sm text-muted-foreground">Active pet care memberships</p></CardContent></Card>
-      <Card className="border-primary/20 bg-primary/5"><CardHeader className="pb-2"><CardTitle className="text-sm text-muted-foreground flex items-center gap-1.5"><Wallet className="h-3.5 w-3.5" /> Store credit</CardTitle></CardHeader><CardContent><p className="text-3xl font-bold">${creditBalance.toFixed(2)}</p><p className="mt-1 text-sm text-muted-foreground">{creditBalance > 0 ? "Automatically applied to your next visits" : "No credit currently on file"}</p></CardContent></Card>
+      <Card className="border-primary/20 bg-primary/5"><CardHeader className="pb-2"><CardTitle className="text-sm text-muted-foreground flex items-center gap-1.5"><Wallet className="h-3.5 w-3.5" /> Store credit</CardTitle></CardHeader><CardContent><p className="text-3xl font-bold">${creditBalance.toFixed(2)}</p><p className="mt-1 text-sm text-muted-foreground">{creditBalance > 0 ? "Taken off your bill on the day" : "No credit currently on file"}</p></CardContent></Card>
     </section>
 
     {isPreview && (
@@ -1200,6 +1201,7 @@ export default function ClientPortal() {
     )}
 
     <TodaysBillCard token={token ?? undefined} readOnly={isPreview} />
+    <PayTowardUpcomingCard token={token ?? undefined} readOnly={isPreview} hasUpcoming={upcoming.length > 0} creditBalance={creditBalance} />
 
     {!isPreview && <YourDetailsCard client={data.client} onSaved={() => refetch()} />}
     {!isPreview && !token && <YourContactsCard />}

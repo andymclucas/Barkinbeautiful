@@ -108,8 +108,8 @@ import { drawDownPrepaidGrooms, loadPrepaidCreditPositions } from "./prepaidCred
 import { isPrepaidMembership, prepaidNeedsContact, PREPAID_PAYMENT_GATEWAY } from "../shared/prepaidMembership";
 import { createStaffInvitationToken, hashStaffInvitationToken, isLinkedStaffUser, isStaffInvitationExpired } from "../shared/staffInvitation";
 import { createInvoiceCheckout, createPortalAppointmentCheckout } from "./stripePayments";
-import { loadTodaysBill } from "./portalAppointmentPayment";
-import { checkPortalPayment, portalPayMaxCents } from "@shared/portalAppointmentPay";
+import { hasUpcomingGroom, loadTodaysBill } from "./portalAppointmentPayment";
+import { checkPortalPayment, checkPortalTopUp, portalPayMaxCents } from "@shared/portalAppointmentPay";
 import { outstandingForInvoice } from "./invoicePaymentPosting";
 import { isMoegoInvoice, portalInvoicePayable } from "@shared/portalInvoicePay";
 import { normalizePetAlertLevel } from "../shared/petAlertStatus";
@@ -19975,6 +19975,46 @@ const clientPortalRouter = router({
         totalCents: input.amountCents,
         description: (salon?.name ?? "Grooming") + " — today's appointment for " + names
           + (check.toCreditCents > 0 ? " (includes $" + (check.toCreditCents / 100).toFixed(2) + " store credit)" : ""),
+        successUrl: base + "/portal",
+        cancelUrl: base + "/portal",
+      });
+      return { url: checkout.checkoutUrl };
+    }),
+
+  /**
+   * Pay toward upcoming grooms (fix desk 0193, Andy 27/12/2026). Any amount
+   * from $10 to $1,000, onto the client's account as store credit, while
+   * they have a groom booked; staff take it off the bill on the day.
+   *
+   * The same Stripe checkout as today's bill, naming no bookings, so the
+   * webhook puts all of it on credit (server/portalAppointmentPayment.ts)
+   * and a Stripe refund comes back off the credit by the same path.
+   */
+  payTowardUpcoming: publicProcedure
+    .input(z.object({ token: z.string().optional(), amountCents: z.number().int().positive() }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+      const { clientId, tenantId } = await resolvePortalClient(db, input, ctx.req);
+      if ((await loadPendingAgreements(db, tenantId, clientId)).length > 0) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Please sign the service agreement first." });
+      }
+      const check = checkPortalTopUp({ amountCents: input.amountCents, hasUpcomingGroom: await hasUpcomingGroom(db, tenantId, clientId) });
+      if (!check.ok) throw new TRPCError({ code: "BAD_REQUEST", message: check.error });
+
+      const [client] = await db.select({ firstName: clients.firstName, lastName: clients.lastName, email: clients.email })
+        .from(clients).where(and(eq(clients.id, clientId), eq(clients.tenantId, tenantId))).limit(1);
+      const [salon] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+      const base = await getSalonClientBaseUrl(tenantId);
+      const checkout = await createPortalAppointmentCheckout({
+        tenantId,
+        clientId,
+        clientName: [client?.firstName, client?.lastName].filter(Boolean).join(" "),
+        clientEmail: client?.email ?? null,
+        appointmentIds: [],
+        owedCents: 0,
+        totalCents: check.amountCents,
+        description: (salon?.name ?? "Grooming") + " — paid toward upcoming grooms (store credit)",
         successUrl: base + "/portal",
         cancelUrl: base + "/portal",
       });

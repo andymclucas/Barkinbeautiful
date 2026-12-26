@@ -14,7 +14,7 @@
  *    second payment, or one made after the bill was settled at the
  *    counter, lands on the client's account and the salon is told.
  */
-import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, notInArray, sql } from "drizzle-orm";
 import { appointments, appointmentPayments, memberships, pets, storeCreditTransactions } from "../drizzle/schema";
 import { loadBillableTotals } from "./billableTotals";
 import { postPaymentToAppointments } from "./invoicePaymentPosting";
@@ -93,6 +93,26 @@ export async function loadTodaysBill(db: any, tenantId: number, clientId: number
 }
 
 /**
+ * Whether this client has a groom booked from now on, for paying toward
+ * upcoming grooms (fix desk 0193). Same "live booking" test as today's
+ * bill: not cancelled and not a no-show, by status or by workflow.
+ */
+export async function hasUpcomingGroom(db: any, tenantId: number, clientId: number): Promise<boolean> {
+  const [row] = await db
+    .select({ id: appointments.id })
+    .from(appointments)
+    .where(and(
+      eq(appointments.tenantId, tenantId),
+      eq(appointments.clientId, clientId),
+      gt(appointments.scheduledStart, new Date()),
+      notInArray(appointments.status, ["cancelled", "no_show"]),
+      notInArray(appointments.workflowState, ["cancelled", "no_show"]),
+    ))
+    .limit(1);
+  return Boolean(row);
+}
+
+/**
  * Stripe confirmed a portal payment. Put what the booking still owes
  * against it, and the rest on the client's account.
  *
@@ -109,8 +129,8 @@ export async function handlePortalAppointmentPayment(db: any, input: {
   reference: string;
 }) {
   const money = (cents: number) => "$" + (cents / 100).toFixed(2);
+  const wanted = input.appointmentIdsCsv.split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0);
   try {
-    const wanted = input.appointmentIdsCsv.split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0);
     // Only this client's bookings in this salon, whatever the metadata says.
     const owned: number[] = wanted.length === 0 ? [] : (await db
       .select({ id: appointments.id })
@@ -147,13 +167,17 @@ export async function handlePortalAppointmentPayment(db: any, input: {
       }
       const credit = split.toCreditCents + unallocatedCents;
       if (credit > 0) {
+        // No bookings named: paid toward upcoming grooms (fix desk 0193),
+        // all of it credit by design. The "(Stripe pi_...)" tail is what
+        // a Stripe refund finds the row by (server/stripeRefunds.ts).
+        const why = wanted.length === 0 ? "toward upcoming grooms" : "over today's bill";
         await tx.insert(storeCreditTransactions).values({
           tenantId: input.tenantId,
           clientId: input.clientId,
           amount: (credit / 100).toFixed(2),
           type: "credit_added",
           method: "card",
-          note: "Paid online in the client portal, over today's bill (Stripe " + input.reference + ")",
+          note: "Paid online in the client portal, " + why + " (Stripe " + input.reference + ")",
           createdByUserId: null,
         });
       }
@@ -181,6 +205,20 @@ export async function handlePortalAppointmentPayment(db: any, input: {
     return { handled: "portal_appointment" as const, postedCents: split.toBookingCents - unallocatedCents, creditCents };
   } catch (error) {
     console.error("[stripe] portal appointment payment could not be posted", input, error);
+    // Paid toward upcoming grooms (fix desk 0193): no booking to record it
+    // against, so the hand fix is store credit. This alert may be the only
+    // trace of the payment, so it must say the right thing.
+    if (wanted.length === 0) {
+      await notifyOwner({
+        title: "Portal payment received but NOT recorded — " + money(input.paidCents),
+        content:
+          "A client paid " + money(input.paidCents) + " online toward their upcoming grooms and Stripe has the money, " +
+          "but Groomigo could not put it on their account. Do not chase this client; add " + money(input.paidCents) +
+          " to their store credit by hand.\n\nStripe payment: " + input.reference + "\n\n" +
+          (error instanceof Error ? error.message : String(error)),
+      }).catch(() => {});
+      return { handled: "portal_appointment" as const, postedCents: 0, creditCents: 0, failed: true };
+    }
     await notifyOwner({
       title: "Portal payment received but NOT recorded — " + money(input.paidCents),
       content:
