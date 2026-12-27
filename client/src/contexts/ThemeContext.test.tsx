@@ -187,3 +187,61 @@ describe("the snow", () => {
     expect(snow()).toBe("clear");
   });
 });
+
+describe("seasonal themes (ticket 0197)", () => {
+  function Seasons() {
+    const { season, setSeason, festive } = useTheme();
+    return (
+      <>
+        <span data-testid="season">{season ?? "none"}</span>
+        <span data-testid="festive">{festive ? "festive" : "plain"}</span>
+        <button onClick={() => setSeason("summer")}>Summer</button>
+        <button onClick={() => setSeason("christmas")}>Christmas</button>
+        <button onClick={() => setSeason(null)}>None</button>
+      </>
+    );
+  }
+  const showSeasons = () => render(<ThemeProvider><Seasons /></ThemeProvider>);
+  const root = () => document.documentElement.classList;
+
+  it("puts the season's class on <html> and takes the last one off", async () => {
+    const user = setupUser();
+    showSeasons();
+    await user.click(screen.getByRole("button", { name: "Christmas" }));
+    expect(root().contains("season-christmas")).toBe(true);
+    expect(root().contains("festive")).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Summer" }));
+    expect(root().contains("season-summer")).toBe(true);
+    expect(root().contains("season-christmas")).toBe(false);
+    expect(root().contains("festive")).toBe(false);
+    expect(root().contains("seasonal")).toBe(true);
+    await user.click(screen.getByRole("button", { name: "None" }));
+    expect(root().contains("seasonal")).toBe(false);
+    expect(root().contains("season-summer")).toBe(false);
+  });
+
+  it("plays the Christmas chime only for Christmas", async () => {
+    const user = setupUser();
+    showSeasons();
+    await user.click(screen.getByRole("button", { name: "Summer" }));
+    expect(playFestiveChime).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Christmas" }));
+    expect(playFestiveChime).toHaveBeenCalledTimes(1);
+  });
+
+  it("remembers the season on this device", async () => {
+    const user = setupUser();
+    const { unmount } = showSeasons();
+    await user.click(screen.getByRole("button", { name: "Summer" }));
+    unmount();
+    showSeasons();
+    expect(screen.getByTestId("season")).toHaveTextContent("summer");
+  });
+
+  it("starts on Christmas for a device that had the old tree on", () => {
+    localStorage.setItem("gsos-festive", "on");
+    showSeasons();
+    expect(screen.getByTestId("season")).toHaveTextContent("christmas");
+    expect(screen.getByTestId("festive")).toHaveTextContent("festive");
+  });
+});

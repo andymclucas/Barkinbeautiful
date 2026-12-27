@@ -13,13 +13,13 @@ import { ReportProblemButton, useReportProblem } from "@/components/ReportProble
 import { SupportChat } from "@/components/SupportChat";
 import IncomingCallAlert from "@/components/IncomingCallAlert";
 import { TrialBanner } from "@/components/TrialBanner";
+import { SEASONAL_THEMES, SEASONS, parseSeason } from "@shared/seasonalThemes";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuLabel,
-  DropdownMenuCheckboxItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
@@ -385,7 +385,8 @@ function DashboardLayoutContent({
   setSidebarWidth: (w: number) => void;
 }) {
   const { user, logout } = useAuth();
-  const { theme, resolvedTheme, setTheme, toggleTheme, festive, setFestive, toggleFestive, snowing } = useTheme();
+  const { theme, resolvedTheme, setTheme, toggleTheme, festive, season, setSeason, snowing } = useTheme();
+  const seasonal = season ? SEASONAL_THEMES[season] : null;
   const [profileOpen, setProfileOpen] = useState(false);
   const [location, setLocation] = useLocation();
   const { state, toggleSidebar } = useSidebar();
@@ -571,6 +572,22 @@ function DashboardLayoutContent({
   // menu instead (and in both places on larger screens).
   const report = useReportProblem();
 
+  // One list of seasons for both places it appears: the header picker and,
+  // on a phone where that is hidden, the Appearance menu.
+  const seasonRadioGroup = (
+    <DropdownMenuRadioGroup value={season ?? "off"} onValueChange={(v) => setSeason(parseSeason(v))}>
+      <DropdownMenuRadioItem value="off" className="cursor-pointer">
+        <span aria-hidden className="mr-2 inline-block w-5 text-center">–</span> None
+      </DropdownMenuRadioItem>
+      {SEASONS.map((name) => (
+        <DropdownMenuRadioItem key={name} value={name} className="cursor-pointer">
+          <span aria-hidden className="mr-2 inline-block w-5 text-center">{SEASONAL_THEMES[name].emoji}</span>
+          {SEASONAL_THEMES[name].label}
+        </DropdownMenuRadioItem>
+      ))}
+    </DropdownMenuRadioGroup>
+  );
+
   const accountControls = (
     <div className="flex items-center gap-1.5">
       <ReportProblemButton onClick={report.start} capturing={report.capturing} />
@@ -581,24 +598,38 @@ function DashboardLayoutContent({
           is the same KIND of control — how the app looks, not what it
           does — and it recolours rather than replacing light or dark,
           so the two compose. */}
-      <button
-        type="button"
-        onClick={toggleFestive}
-        aria-pressed={festive}
-        aria-label={festive ? "Turn off the Christmas theme" : "Turn on the Christmas theme"}
-        title={festive ? "Turn off the Christmas theme" : "Turn on the Christmas theme"}
-        /*
-         * Hidden on a phone, where the header has 375px to fit a menu
-         * trigger, a centred search and the account controls - and the
-         * controls alone wanted 204 of it. The tree moves into the
-         * Appearance menu rather than disappearing.
-         */
-        className={`hidden h-9 w-9 items-center justify-center rounded-xl text-[17px] leading-none transition-colors hover:bg-accent/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex ${
-          festive ? "bg-accent/70" : "opacity-70 hover:opacity-100"
-        }`}
-      >
-        <span aria-hidden>🎄</span>
-      </button>
+      {/*
+        * Seasonal themes (ticket 0197). Christmas was the first; Lauren,
+        * 28/12/2026, asked for "summer beach, autumn, winter, spring,
+        * Halloween" to follow it. The tree became a picker rather than
+        * gaining five neighbours, because the header has no room for six
+        * buttons. It shows the season that is on, or a palette when none is.
+        */}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label={seasonal ? `Seasonal theme: ${seasonal.label}` : "Choose a seasonal theme"}
+            title={seasonal ? `Seasonal theme: ${seasonal.label}` : "Choose a seasonal theme"}
+            /*
+             * Hidden on a phone, where the header has 375px to fit a menu
+             * trigger, a centred search and the account controls. The
+             * seasons move into the Appearance menu rather than disappearing.
+             */
+            className={`hidden h-9 w-9 items-center justify-center rounded-xl text-[17px] leading-none transition-colors hover:bg-accent/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex ${
+              seasonal ? "bg-accent/70" : "opacity-70 hover:opacity-100"
+            }`}
+          >
+            <span aria-hidden>{seasonal ? seasonal.emoji : "🎨"}</span>
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-48">
+          <DropdownMenuLabel className="text-[11px] font-medium uppercase tracking-[0.06em] text-muted-foreground">
+            Seasonal theme
+          </DropdownMenuLabel>
+          {seasonRadioGroup}
+        </DropdownMenuContent>
+      </DropdownMenu>
       <button
         type="button"
         onClick={toggleTheme}
@@ -695,13 +726,10 @@ function DashboardLayoutContent({
               * checkbox rather than a fourth radio item because festive
               * layers OVER light or dark rather than replacing either.
               */}
-            <DropdownMenuCheckboxItem
-              checked={festive}
-              onCheckedChange={setFestive}
-              className="cursor-pointer"
-            >
-              <span aria-hidden className="mr-2">🎄</span> Christmas theme
-            </DropdownMenuCheckboxItem>
+            <DropdownMenuLabel className="text-[11px] font-medium uppercase tracking-[0.06em] text-muted-foreground">
+              Seasonal theme
+            </DropdownMenuLabel>
+            {seasonRadioGroup}
             <DropdownMenuSeparator />
             {/* Salon-wide, so only the owner sees it. The server enforces
                 this too - hiding a menu item is not access control. */}
@@ -943,7 +971,7 @@ function DashboardLayoutContent({
               >
                 {/* Lettering follows the sidebar colour, which is the
                     salon's own (dark by default) in light mode too. */}
-                <GroomigoLogo height={60} alt="" tone={sidebarLogoTone({ festive, sidebar: paintedBrand.sidebar, primary: paintedBrand.primary })} />
+                <GroomigoLogo height={60} alt="" tone={sidebarLogoTone(seasonal ? { sidebar: seasonal.sidebar } : { sidebar: paintedBrand.sidebar, primary: paintedBrand.primary })} />
               </a>
             </div>
           )}
@@ -1009,7 +1037,13 @@ function DashboardLayoutContent({
         {/* Below the header in the DOM so it reads as the header's own edge,
             and sticky at the header's height so the board scrolls beneath it
             rather than over the top of it. */}
-        {festive && <div aria-hidden className="festive-stripe sticky top-14 z-40 h-1.5 shrink-0" />}
+        {seasonal && (
+          <div
+            aria-hidden
+            className="festive-stripe sticky top-14 z-40 h-1.5 shrink-0"
+            style={{ ["--season-stripe-a" as string]: seasonal.stripe[0], ["--season-stripe-b" as string]: seasonal.stripe[1] }}
+          />
+        )}
         <TrialBanner />
         <main className="flex-1 p-4 md:p-6 gm-fade">{children}</main>
       </SidebarInset>
