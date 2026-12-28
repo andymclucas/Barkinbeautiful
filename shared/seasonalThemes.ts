@@ -21,7 +21,7 @@
 
 import { FESTIVE_BRAND } from "./brandPalette";
 
-export const SEASONS = ["christmas", "summer", "autumn", "winter", "spring", "halloween"] as const;
+export const SEASONS = ["christmas", "summer", "autumn", "easter", "winter", "spring", "halloween"] as const;
 export type Season = (typeof SEASONS)[number];
 
 export type SeasonalTheme = {
@@ -67,6 +67,18 @@ export const SEASONAL_THEMES: Readonly<Record<Season, SeasonalTheme>> = {
     accent: "#fbe7d3",
     sidebar: "#3a1c0c",
     stripe: ["#c8641f", "#e8b04a"],
+  },
+  // Megs, via Lauren, 28/12/2026: "Megs was wondering about Easter?" (ticket
+  // 0198). Pastels: a purple for the buttons, a soft yellow wash, a plum
+  // sidebar, and a pink-and-yellow stripe.
+  easter: {
+    season: "easter",
+    label: "Easter",
+    emoji: "🐣",
+    primary: "#8e44ad",
+    accent: "#fff6d6",
+    sidebar: "#3d2459",
+    stripe: ["#f7b6d2", "#fde68a"],
   },
   winter: {
     season: "winter",

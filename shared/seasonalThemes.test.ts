@@ -4,9 +4,10 @@ import { contrastRatio } from "./oklch";
 import { SEASONAL_THEMES, SEASONS, initialSeason, parseSeason, seasonClass } from "./seasonalThemes";
 
 describe("the seasons on offer", () => {
-  it("are Christmas plus the five Lauren asked for", () => {
+  it("are Christmas, the five Lauren asked for, and Easter", () => {
     // Lauren, 28/12/2026: "summer beach, autumn, winter, spring, Halloween".
-    expect(SEASONS).toEqual(["christmas", "summer", "autumn", "winter", "spring", "halloween"]);
+    // Then, for Megs: "Megs was wondering about Easter?" (ticket 0198).
+    expect(SEASONS).toEqual(["christmas", "summer", "autumn", "easter", "winter", "spring", "halloween"]);
   });
 
   it("leave Christmas looking exactly as it did", () => {
@@ -47,7 +48,7 @@ describe("reading a saved season", () => {
   it("accepts each season and nothing else", () => {
     for (const s of SEASONS) expect(parseSeason(s)).toBe(s);
     expect(parseSeason("off")).toBeNull();
-    expect(parseSeason("easter")).toBeNull();
+    expect(parseSeason("diwali")).toBeNull();
     expect(parseSeason(null)).toBeNull();
     expect(parseSeason(undefined)).toBeNull();
   });
