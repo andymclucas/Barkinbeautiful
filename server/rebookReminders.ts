@@ -1,3 +1,4 @@
+import { hasCronSecret } from "./cronAuth";
 import { getSalonClientBaseUrl } from "./salonLinks";
 import { dateTimeFormat } from "@shared/intlCache";
 import type { Request, Response } from "express";
@@ -171,7 +172,7 @@ export async function rebookReminderHandler(req: Request, res: Response) {
     // Same shared-secret shape as the other two scheduled endpoints.
     const authHeader = req.headers.authorization;
     const hasValidCronSecret =
-      !!process.env.CRON_SECRET && authHeader === `Bearer ${process.env.CRON_SECRET}`;
+      hasCronSecret(authHeader);
     if (!hasValidCronSecret) return res.status(403).json({ error: "cron-only" });
 
     const db = await getDb();

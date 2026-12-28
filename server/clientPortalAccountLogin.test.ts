@@ -53,7 +53,7 @@ describe("client portal account login isolation", () => {
     const cleared: Array<{ name: string; options: Record<string, unknown> }> = [];
     const response = { clearCookie: (name: string, options: Record<string, unknown>) => cleared.push({ name, options }) } as unknown as Response;
     clearClientPortalSessionCookie(response, request);
-    expect(cleared).toEqual([{ name: CLIENT_PORTAL_COOKIE_NAME, options: expect.objectContaining({ httpOnly: true, path: "/", sameSite: "none", secure: true, maxAge: -1 }) }]);
+    expect(cleared).toEqual([{ name: CLIENT_PORTAL_COOKIE_NAME, options: expect.objectContaining({ httpOnly: true, path: "/", sameSite: "lax", secure: true, maxAge: -1 }) }]);
   });
 
   it("keeps staff authentication limited to its own session cookie name", () => {

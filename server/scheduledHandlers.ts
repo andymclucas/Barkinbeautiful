@@ -1,3 +1,4 @@
+import { hasCronSecret } from "./cronAuth";
 /**
  * Heartbeat scheduled handler: payment-retry
  *
@@ -415,7 +416,7 @@ export async function paymentRetryHandler(req: Request, res: Response) {
     // the CRON_SECRET path; this brings the two into line.
     const authHeader = req.headers.authorization;
     const hasValidCronSecret =
-      !!process.env.CRON_SECRET && authHeader === `Bearer ${process.env.CRON_SECRET}`;
+      hasCronSecret(authHeader);
     if (!hasValidCronSecret) {
       const user = await sdk.authenticateRequest(req);
       if (!user.isCron) {
@@ -783,7 +784,7 @@ export async function appointmentReminderHandler(req: Request, res: Response) {
     // Authorization: Bearer <CRON_SECRET>.
     const authHeader = req.headers.authorization;
     const hasValidCronSecret =
-      !!process.env.CRON_SECRET && authHeader === `Bearer ${process.env.CRON_SECRET}`;
+      hasCronSecret(authHeader);
     if (!hasValidCronSecret) {
       const user = await sdk.authenticateRequest(req);
       if (!user.isCron) {

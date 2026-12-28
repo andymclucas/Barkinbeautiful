@@ -51,3 +51,30 @@ describe("refusing another salon's data", () => {
     expect(mayAccessTenant(1, null)).toBe(true);
   });
 });
+
+describe("inputWithCallerTenant — an omitted tenantId is the caller's, not Barkin' Beautiful's", async () => {
+  const { inputWithCallerTenant } = await import("@shared/tenantResolution");
+
+  it("fills in the caller's salon when the request leaves it out", () => {
+    expect(inputWithCallerTenant({ onlineBookingEnabled: false }, 7)).toEqual({ onlineBookingEnabled: false, tenantId: 7 });
+    expect(inputWithCallerTenant({}, 7)).toEqual({ tenantId: 7 });
+  });
+
+  it("leaves an explicit tenantId alone — enforceTenant has already checked it", () => {
+    const raw = { tenantId: 7, x: 1 };
+    expect(inputWithCallerTenant(raw, 7)).toBe(raw);
+    const nulled = { tenantId: null };
+    expect(inputWithCallerTenant(nulled, 7)).toBe(nulled);
+  });
+
+  it("passes public callers and non-object inputs through untouched", () => {
+    const raw = { slug: "bb" };
+    expect(inputWithCallerTenant(raw, null)).toBe(raw);
+    expect(inputWithCallerTenant(undefined, 7)).toBeUndefined();
+    expect(inputWithCallerTenant(42, 7)).toBe(42);
+    const list = [1, 2];
+    expect(inputWithCallerTenant(list, 7)).toBe(list);
+    const date = new Date(0);
+    expect(inputWithCallerTenant(date, 7)).toBe(date);
+  });
+});

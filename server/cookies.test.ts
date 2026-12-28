@@ -22,13 +22,13 @@ describe("getSessionCookieOptions", () => {
     expect(getSessionCookieOptions(req("http"))).toMatchObject({ sameSite: "lax", secure: false });
   });
 
-  it("keeps SameSite=None + Secure on https, unchanged from before", () => {
-    expect(getSessionCookieOptions(req("https"))).toMatchObject({ sameSite: "none", secure: true });
+  it("is SameSite=Lax + Secure on https, so other sites cannot ride the session", () => {
+    expect(getSessionCookieOptions(req("https"))).toMatchObject({ sameSite: "lax", secure: true });
   });
 
   it("trusts x-forwarded-proto, which is how Render terminates TLS", () => {
     expect(getSessionCookieOptions(req("http", { "x-forwarded-proto": "https" })))
-      .toMatchObject({ sameSite: "none", secure: true });
+      .toMatchObject({ sameSite: "lax", secure: true });
     // A proxy chain lists protocols comma-separated.
     expect(getSessionCookieOptions(req("http", { "x-forwarded-proto": "https,http" })).secure).toBe(true);
     expect(getSessionCookieOptions(req("http", { "x-forwarded-proto": ["https"] })).secure).toBe(true);

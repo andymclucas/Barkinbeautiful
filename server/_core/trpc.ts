@@ -3,7 +3,7 @@ import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import type { TrpcContext } from "./context";
 import { readableValidationMessage } from "@shared/clientFacingError";
-import { mayAccessTenant, CROSS_TENANT_MESSAGE } from "@shared/tenantResolution";
+import { mayAccessTenant, CROSS_TENANT_MESSAGE, inputWithCallerTenant } from "@shared/tenantResolution";
 import { getTrialState } from "../trialState";
 import { allowedWhileExpired, SALON_SUSPENDED_MESSAGE, TRIAL_ENDED_MESSAGE } from "@shared/planEntitlements";
 
@@ -107,6 +107,10 @@ const enforceTenant = t.middleware(async opts => {
   if (typeof requested === "number" && !mayAccessTenant(ctx.tenantId, requested)) {
     throw new TRPCError({ code: "FORBIDDEN", message: CROSS_TENANT_MESSAGE });
   }
+  // A tenantId left OUT used to become the zod default, 1 — see
+  // inputWithCallerTenant. Fill in the caller's own instead.
+  const filled = inputWithCallerTenant(raw, ctx.tenantId);
+  if (filled !== raw) return next({ getRawInput: async () => filled });
   return next();
 });
 

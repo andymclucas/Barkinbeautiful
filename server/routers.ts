@@ -1,4 +1,5 @@
 import { onlineBookingClientFill, onlineBookingPetFill } from "../shared/onlineBookingPetDetails";
+import { DUMMY_BCRYPT_HASH, SIGN_IN_REFUSED_MESSAGE, portalSignInThrottle, throttleIp } from "./signInThrottle";
 import { getSalonClientBaseUrl, getSalonStaffBaseUrl } from "./salonLinks";
 import { dateOfBirthFromAge } from "../shared/newClientForm";
 import { planFamilyLink, strandedAfterUnlink } from "@shared/familyLink";
@@ -5621,10 +5622,10 @@ const trackerRouter = router({
     .input(z.object({
       appointmentId: z.number(),
     }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) return [];
-      // Get the base appointment
+      // Get the base appointment — in the caller's salon only
       const [base] = await db
         .select({
           clientId: appointments.clientId,
@@ -5632,7 +5633,7 @@ const trackerRouter = router({
           scheduledEnd: appointments.scheduledEnd,
         })
         .from(appointments)
-        .where(eq(appointments.id, input.appointmentId))
+        .where(and(eq(appointments.id, input.appointmentId), eq(appointments.tenantId, requireCallerTenant(ctx))))
         .limit(1);
       if (!base) return [];
       // Find all appointments for same client that overlap (within 30 min of start)
@@ -7104,13 +7105,14 @@ const clientsRouter = router({
   /** The hover card on the list above, so it opens for staff too. */
   quickPreview: operationalProcedure
     .input(z.object({ clientId: z.number() }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) return { pets: [], appointments: [] };
+      const callerTenant = requireCallerTenant(ctx);
       const clientPets = await db
         .select({ id: pets.id, name: pets.name, breed: pets.breed })
         .from(pets)
-        .where(eq(pets.clientId, input.clientId))
+        .where(and(eq(pets.clientId, input.clientId), eq(pets.tenantId, callerTenant)))
         .limit(5);
       const recentAppts = await db
         .select({
@@ -7122,7 +7124,7 @@ const clientsRouter = router({
         })
         .from(appointments)
         .leftJoin(pets, eq(appointments.petId, pets.id))
-        .where(eq(appointments.clientId, input.clientId))
+        .where(and(eq(appointments.clientId, input.clientId), eq(appointments.tenantId, callerTenant)))
         .orderBy(desc(appointments.scheduledStart))
         .limit(3);
       return { pets: clientPets, appointments: recentAppts };
@@ -7662,9 +7664,12 @@ const clientsRouter = router({
 
   removeContact: adminProcedure
     .input(z.object({ contactId: z.number(), clientId: z.number() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("Database unavailable");
+      const [owner] = await db.select({ id: clients.id }).from(clients)
+        .where(and(eq(clients.id, input.clientId), eq(clients.tenantId, requireCallerTenant(ctx)))).limit(1);
+      if (!owner) throw new Error("Contact not found for this client");
       const [contact] = await db.select({ id: clientContacts.id, clientId: clientContacts.clientId })
         .from(clientContacts)
         .where(and(eq(clientContacts.id, input.contactId), eq(clientContacts.clientId, input.clientId)))
@@ -7811,11 +7816,13 @@ const petsRouter = router({
     .query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) return [];
+      // Every caller, not only restricted staff: an admin of one salon is
+      // not an admin of every salon, and this returns the dogs' warning
+      // and behaviour notes.
       const portalStaff = await requireApprovedStaffTenant(db, ctx.user);
-      if (portalStaff) {
-        const [client] = await db.select({ tenantId: clients.tenantId }).from(clients).where(eq(clients.id, input.clientId)).limit(1);
-        if (!client || client.tenantId !== portalStaff.tenantId) throw new Error("This client is not available to your salon staff profile");
-      }
+      const callerTenant = portalStaff ? portalStaff.tenantId : requireCallerTenant(ctx);
+      const [client] = await db.select({ tenantId: clients.tenantId }).from(clients).where(eq(clients.id, input.clientId)).limit(1);
+      if (!client || client.tenantId !== callerTenant) throw new Error(portalStaff ? "This client is not available to your salon staff profile" : "This client is not in your salon");
       // Archived dogs are left out: this list feeds the booking dialogs,
       // and an archived dog is one nobody should be offered. See
       // shared/petArchive.ts. Departed dogs stay, struck through.
@@ -9390,9 +9397,12 @@ const staffRouter = router({
 
   getAccessHistory: adminProcedure
     .input(z.object({ staffId: z.number() }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) return [];
+      const [member] = await db.select({ id: staff.id }).from(staff)
+        .where(and(eq(staff.id, input.staffId), eq(staff.tenantId, requireCallerTenant(ctx)))).limit(1);
+      if (!member) return [];
       return db.select({
         id: staffAccessEvents.id,
         eventType: staffAccessEvents.eventType,
@@ -9556,11 +9566,12 @@ const staffRouter = router({
 
   getTimesheets: protectedProcedure
     .input(z.object({ staffId: z.number(), dateFrom: z.string(), dateTo: z.string() }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) return [];
       return db.select().from(timesheets)
         .where(and(
+          eq(timesheets.tenantId, requireCallerTenant(ctx)),
           eq(timesheets.staffId, input.staffId),
           gte(timesheets.clockIn, new Date(input.dateFrom)),
           lte(timesheets.clockIn, new Date(input.dateTo))
@@ -11150,7 +11161,7 @@ const membershipsRouter = router({
       membershipId: z.number(),
       failureReason: z.string().optional(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
       // Fetch membership with client/pet/tenant info
@@ -11178,7 +11189,9 @@ const membershipsRouter = router({
         .leftJoin(clients, eq(memberships.clientId, clients.id))
         .leftJoin(pets, eq(memberships.petId, pets.id))
         .leftJoin(tenants, eq(memberships.tenantId, tenants.id))
-        .where(eq(memberships.id, input.membershipId))
+        // The caller's own salon only. Unscoped, one call per id suspended
+        // any salon's membership and emailed its client a failed payment.
+        .where(and(eq(memberships.id, input.membershipId), eq(memberships.tenantId, requireCallerTenant(ctx))))
         .limit(1);
       if (!row) throw new Error("Membership not found");
       // A prepaid plan has no payment to fail, and recording one would
@@ -14356,7 +14369,7 @@ const onlineBookingRouter = router({
   updateSettings: protectedProcedure.input(z.object({ tenantId: z.number().default(1), onlineBookingEnabled: z.boolean().optional(), membershipSignupEnabled: z.boolean().optional(), waitlistSignupEnabled: z.boolean().optional(), onlineBathOnlyDailyLimit: z.number().int().min(0).max(30).optional(), onlineBathCapacityPerSlot: z.number().int().min(1).max(20).optional(), onlineBookingSlotMinutes: z.number().int().min(15).max(120).optional(), onlineBookingLeadHours: z.number().int().min(0).max(336).optional(), rebookReminderEnabled: z.boolean().optional(), /* One to eight weeks. Below one the nudge lands after they are due; above eight it arrives before the last groom has grown out, which reads as pestering. */ rebookReminderWeeksBefore: z.number().int().min(1).max(8).optional() })).mutation(async ({ input, ctx }) => {
     if (ctx.user.role !== "admin") throw new Error("Administrator access required");
     const db = await getDb(); if (!db) throw new Error("DB unavailable");
-    const { tenantId, ...settings } = input; await db.update(tenants).set(settings).where(eq(tenants.id, tenantId)); return { success: true };
+    const { tenantId: _ignored, ...settings } = input; await db.update(tenants).set(settings).where(eq(tenants.id, requireCallerTenant(ctx))); return { success: true };
   }),
   listGroomerProfiles: publicProcedure.input(z.object({ tenantId: z.number().default(1) })).query(async ({ input, ctx }) => {
     const db = await getDb(); if (!db) return [];
@@ -15811,11 +15824,16 @@ const smsRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("DB unavailable");
-      const [client] = await db.select({ firstName: clients.firstName, phone: clients.phone, tenantId: clients.tenantId }).from(clients).where(eq(clients.id, input.clientId)).limit(1);
-      if (!client?.phone) throw new Error("Client has no phone number");
+      // Scoped to the caller's salon: without it any salon — and /signup
+      // makes a salon for anyone — could text any other salon's clients by
+      // id, from the shared Twilio number, on Barkin' Beautiful's bill.
+      const callerTenant = requireCallerTenant(ctx);
+      const [client] = await db.select({ firstName: clients.firstName, phone: clients.phone, tenantId: clients.tenantId }).from(clients).where(and(eq(clients.id, input.clientId), eq(clients.tenantId, callerTenant))).limit(1);
+      if (!client) throw new TRPCError({ code: "NOT_FOUND", message: "Client not found" });
+      if (!client.phone) throw new Error("Client has no phone number");
       let petName = "your dog";
       if (input.appointmentId) {
-        const [appt] = await db.select({ petName: pets.name }).from(appointments).leftJoin(pets, eq(appointments.petId, pets.id)).where(eq(appointments.id, input.appointmentId)).limit(1);
+        const [appt] = await db.select({ petName: pets.name }).from(appointments).leftJoin(pets, eq(appointments.petId, pets.id)).where(and(eq(appointments.id, input.appointmentId), eq(appointments.tenantId, callerTenant))).limit(1);
         if (appt?.petName) petName = appt.petName;
       }
       let body = "";
@@ -17967,12 +17985,12 @@ async function loadPortalBookingOptions(db: any, tenantId: number, clientId: num
 const clientPortalRouter = router({
   getAccessStatus: adminProcedure
     .input(z.object({ clientId: z.number().int().positive() }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const [client] = await db.select({ id: clients.id, tenantId: clients.tenantId })
         .from(clients).where(eq(clients.id, input.clientId)).limit(1);
-      if (!client || client.tenantId !== 1) throw new TRPCError({ code: "NOT_FOUND", message: "Client not found" });
+      if (!client || client.tenantId !== requireCallerTenant(ctx)) throw new TRPCError({ code: "NOT_FOUND", message: "Client not found" });
 
       const [access] = await db.select({
         id: clientPortalAccess.id,
@@ -17995,7 +18013,7 @@ const clientPortalRouter = router({
 
   getAccountStatus: adminProcedure
     .input(z.object({ clientId: z.number().int().positive() }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const [client] = await db.select({
@@ -18012,19 +18030,19 @@ const clientPortalRouter = router({
         .from(clients)
         .where(eq(clients.id, input.clientId))
         .limit(1);
-      if (!client || client.tenantId !== 1) throw new TRPCError({ code: "NOT_FOUND", message: "Client not found" });
+      if (!client || client.tenantId !== requireCallerTenant(ctx)) throw new TRPCError({ code: "NOT_FOUND", message: "Client not found" });
       const setupExpired = client.portalAccountStatus === "setup_pending" && client.portalSetupExpiresAt !== null && client.portalSetupExpiresAt.getTime() <= Date.now();
       return { ...client, setupExpired };
     }),
 
   revokeAccess: adminProcedure
     .input(z.object({ clientId: z.number().int().positive() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const [client] = await db.select({ id: clients.id, tenantId: clients.tenantId })
         .from(clients).where(eq(clients.id, input.clientId)).limit(1);
-      if (!client || client.tenantId !== 1) throw new TRPCError({ code: "NOT_FOUND", message: "Client not found" });
+      if (!client || client.tenantId !== requireCallerTenant(ctx)) throw new TRPCError({ code: "NOT_FOUND", message: "Client not found" });
       const result = await db.update(clientPortalAccess).set({ status: "revoked" }).where(and(
         eq(clientPortalAccess.clientId, client.id),
         eq(clientPortalAccess.tenantId, client.tenantId),
@@ -18039,14 +18057,14 @@ const clientPortalRouter = router({
 
   revokeAccount: adminProcedure
     .input(z.object({ clientId: z.number().int().positive() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const [client] = await db.select({ id: clients.id, tenantId: clients.tenantId })
         .from(clients)
         .where(eq(clients.id, input.clientId))
         .limit(1);
-      if (!client || client.tenantId !== 1) throw new TRPCError({ code: "NOT_FOUND", message: "Client not found" });
+      if (!client || client.tenantId !== requireCallerTenant(ctx)) throw new TRPCError({ code: "NOT_FOUND", message: "Client not found" });
       await db.update(clients).set({
         portalAccountStatus: "revoked",
         portalPasswordHash: null,
@@ -18066,7 +18084,7 @@ const clientPortalRouter = router({
 
       const [client] = await db.select({ id: clients.id, tenantId: clients.tenantId })
         .from(clients).where(eq(clients.id, input.clientId)).limit(1);
-      if (!client || client.tenantId !== 1) {
+      if (!client || client.tenantId !== requireCallerTenant(ctx)) {
         throw new TRPCError({ code: "NOT_FOUND", message: "Client not found" });
       }
 
@@ -18144,7 +18162,7 @@ const clientPortalRouter = router({
         portalAccountStatus: clients.portalAccountStatus,
       })
         .from(clients).where(eq(clients.id, input.clientId)).limit(1);
-      if (!client || client.tenantId !== 1) {
+      if (!client || client.tenantId !== requireCallerTenant(ctx)) {
         throw new TRPCError({ code: "NOT_FOUND", message: "Client not found" });
       }
 
@@ -18218,7 +18236,7 @@ const clientPortalRouter = router({
         .from(clients)
         .where(eq(clients.id, input.clientId))
         .limit(1);
-      if (!client || client.tenantId !== 1) throw new TRPCError({ code: "NOT_FOUND", message: "Client not found" });
+      if (!client || client.tenantId !== requireCallerTenant(ctx)) throw new TRPCError({ code: "NOT_FOUND", message: "Client not found" });
 
       // The email on the client record, until somebody is actually using
       // the portal: see portalSetupAddress in shared/portalSetupLink.ts.
@@ -19033,12 +19051,20 @@ const clientPortalRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const loginEmail = input.email.trim().toLowerCase();
+      const signInIp = throttleIp(ctx.req);
+      if (!portalSignInThrottle.allowed(signInIp, loginEmail)) {
+        throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: SIGN_IN_REFUSED_MESSAGE });
+      }
       const accounts = (await portalAccountsForEmail(db, loginEmail))
         .filter((c) => c.portalAccountStatus === "active" && c.portalPasswordHash);
       const matched: typeof accounts = [];
       for (const account of accounts) {
         if (await bcrypt.compare(input.password, account.portalPasswordHash!)) matched.push(account);
       }
+      // No account: compare once anyway, so the timing says nothing.
+      if (accounts.length === 0) await bcrypt.compare(input.password, DUMMY_BCRYPT_HASH);
+      if (matched.length === 0) portalSignInThrottle.failed(signInIp, loginEmail);
+      else portalSignInThrottle.succeeded(signInIp, loginEmail);
       const salonNames = new Map<number, string>();
       if (matched.length > 1) {
         const rows = await db.select({ id: tenants.id, name: tenants.name }).from(tenants)

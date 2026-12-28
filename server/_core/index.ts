@@ -12,11 +12,13 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerStorageProxy } from "./storageProxy";
 import { registerUploadRoutes, imageServeHeaders } from "../uploadRoutes";
 import { registerXeroRoutes } from "../xeroRoutes";
+import { securityHeaders } from "../securityHeaders";
+import { hasCronSecret } from "../cronAuth";
 import { getAppBaseUrl, logAppUrlConfiguration } from "../appUrl";
 import { startPushFanout } from "../pushFanout";
 import { tenantIdForWebhook } from "../tenantByNumber";
 import { requireTwilioSignature, isTwilioRecordingUrl } from "../twilioWebhookAuth";
-import { accessibleSalons } from "./context";
+import { accessibleSalons, activeTenantForUser } from "./context";
 import { paymentRetryHandler, appointmentReminderHandler } from "../scheduledHandlers";
 import { rebookReminderHandler } from "../rebookReminders";
 import { appRouter, sendDuePickupTexts } from "../routers";
@@ -131,6 +133,9 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
 async function startServer() {
   const app = express();
   const server = createServer(app);
+  // First, so every response carries them — webhooks and errors included.
+  app.disable("x-powered-by");
+  app.use(securityHeaders);
   // Resend's opened/clicked/bounced events for campaign emails. Signed over
   // the raw body, so it too comes before the global JSON parser.
   registerResendWebhook(app);
@@ -232,9 +237,14 @@ async function startServer() {
       );
   });
 
-  // Configure body parser with larger size limit for file uploads
-  app.use(express.json({ limit: "50mb" }));
-  app.use(express.urlencoded({ limit: "50mb", extended: true }));
+  // Was 50 MB on every route, the public ones included: a handful of
+  // concurrent 50 MB posts to any unauthenticated procedure is enough to
+  // exhaust one instance's memory. Images never come through here — they
+  // use the raw /api/upload routes below with their own caps — and the
+  // biggest JSON body anything sends (a client import batch) is well
+  // under 10 MB.
+  app.use(express.json({ limit: "10mb" }));
+  app.use(express.urlencoded({ limit: "10mb", extended: true }));
   // Before any route that serves an image: nosniff and a sandboxing CSP.
   app.use(imageServeHeaders);
   registerStorageProxy(app);
@@ -271,7 +281,7 @@ async function startServer() {
   // a way to feed it a list of URLs from a trusted script.
   app.post("/api/admin/import-pet-photo", express.json(), async (req, res) => {
     const authHeader = req.headers.authorization;
-    const hasValidSecret = !!process.env.CRON_SECRET && authHeader === `Bearer ${process.env.CRON_SECRET}`;
+    const hasValidSecret = hasCronSecret(authHeader);
     if (!hasValidSecret) return res.status(403).json({ error: "forbidden" });
 
     const { moegoPetId, photoUrl } = req.body ?? {};
@@ -961,10 +971,17 @@ async function startServer() {
   // Full report export (CSV): financial summary, workflow timing summary,
   // and a per-appointment detail table for the selected date range.
   app.get("/api/reports/export", async (req, res) => {
+    let user;
     try {
-      await sdk.authenticateRequest(req);
+      user = await sdk.authenticateRequest(req);
     } catch {
       res.sendStatus(401);
+      return;
+    }
+    // Owner data — client names, prices, revenue. Restricted staff are
+    // refused here exactly as protectedProcedure refuses them.
+    if (user.role === "staff") {
+      res.sendStatus(403);
       return;
     }
 
@@ -974,7 +991,20 @@ async function startServer() {
       return;
     }
 
-    const tenantId = Number(req.query.tenantId ?? 1);
+    // The salon comes from the session, never from the query string. It
+    // used to be `Number(req.query.tenantId ?? 1)`, so anyone signed in
+    // to any salon — and /signup hands out a salon to anyone — could
+    // download Barkin' Beautiful's whole client list. A ?tenantId= the
+    // (or the x-groomigo-salon header the client sends) the
+    // caller may genuinely act in is still honoured, so an owner of two
+    // salons can export either; one they may not reach is ignored.
+    const rawSalon = req.headers["x-groomigo-salon"] ?? req.query.tenantId;
+    const requested = Number(Array.isArray(rawSalon) ? rawSalon[0] : rawSalon);
+    const tenantId = await activeTenantForUser(user, Number.isInteger(requested) && requested > 0 ? requested : null);
+    if (typeof tenantId !== "number") {
+      res.sendStatus(403);
+      return;
+    }
     const dateFrom = new Date(String(req.query.dateFrom ?? ""));
     const dateTo = new Date(String(req.query.dateTo ?? ""));
     if (Number.isNaN(dateFrom.getTime()) || Number.isNaN(dateTo.getTime())) {
@@ -1225,6 +1255,16 @@ async function startServer() {
     // VITE_APP_URL is unset, so a misconfiguration is visible in the deploy log
     // instead of being discovered via a customer's dead link.
     logAppUrlConfiguration();
+    // Every staff session is an HS256 signature with this key; a short one
+    // can be brute-forced offline from any captured cookie, after which
+    // sessions can be forged for any account. Unset already fails closed
+    // (jose refuses a zero-length key, so nobody can sign in). Warn rather
+    // than refuse to boot, as getAppBaseUrl does: a crash would take the
+    // salon offline, which is worse.
+    const sessionSecretBytes = Buffer.byteLength(process.env.JWT_SECRET ?? "", "utf8");
+    if (sessionSecretBytes < 32) {
+      console.error(`[Auth] JWT_SECRET is ${sessionSecretBytes} bytes; use at least 32 random bytes (e.g. openssl rand -base64 48).`);
+    }
   // One line at boot, so "why can no salon buy a plan" is answered by the
   // Render log rather than by reading code. Closed is the expected state
   // until Groomigo's own Stripe account exists.
