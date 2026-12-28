@@ -12,6 +12,7 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerStorageProxy } from "./storageProxy";
 import { registerUploadRoutes, imageServeHeaders } from "../uploadRoutes";
 import { registerXeroRoutes } from "../xeroRoutes";
+import { securityHeaders } from "../securityHeaders";
 import { getAppBaseUrl, logAppUrlConfiguration } from "../appUrl";
 import { startPushFanout } from "../pushFanout";
 import { tenantIdForWebhook } from "../tenantByNumber";
@@ -131,6 +132,9 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
 async function startServer() {
   const app = express();
   const server = createServer(app);
+  // First, so every response carries them — webhooks and errors included.
+  app.disable("x-powered-by");
+  app.use(securityHeaders);
   // Resend's opened/clicked/bounced events for campaign emails. Signed over
   // the raw body, so it too comes before the global JSON parser.
   registerResendWebhook(app);
