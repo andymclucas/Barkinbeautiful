@@ -1,4 +1,5 @@
 import { onlineBookingClientFill, onlineBookingPetFill } from "../shared/onlineBookingPetDetails";
+import { GUEST_BOOKING_REFUSED_MESSAGE, guestBookingThrottle } from "./guestBookingThrottle";
 import { roleToWriteOnApproval } from "@shared/staffAccessRules";
 import { DUMMY_BCRYPT_HASH, SIGN_IN_REFUSED_MESSAGE, portalSignInThrottle, throttleIp } from "./signInThrottle";
 import { getSalonClientBaseUrl, getSalonStaffBaseUrl } from "./salonLinks";
@@ -14568,6 +14569,10 @@ const onlineBookingRouter = router({
     const weightBand = getPetWeightBand(input.weightKg);
     if (!weightBand || !isEligibleOnlineBookingService(input.serviceType, input.weightKg)) throw new Error("Select a valid dog weight to see eligible booking services");
     const capacity = await checkOnlineCapacity(input); if (!capacity.available || !capacity.scheduledEnd) throw new Error(capacity.reason ?? "The selected slot is unavailable");
+    // Before anything is written or emailed — see server/guestBookingThrottle.ts.
+    if (!guestBookingThrottle.take({ tenantId: tenantOf(ctx, input), ip: throttleIp(ctx.req), email: input.email, phone: input.phone })) {
+      throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: GUEST_BOOKING_REFUSED_MESSAGE });
+    }
     const email = input.email?.trim().toLowerCase() || null;
     const identity = email ? or(eq(clients.email, email), eq(clients.phone, input.phone)) : eq(clients.phone, input.phone);
     let [client] = await db.select({ id: clients.id, address: clients.address }).from(clients).where(and(eq(clients.tenantId, tenantOf(ctx, input)), identity)).limit(1);
