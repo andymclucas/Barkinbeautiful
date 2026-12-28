@@ -386,8 +386,8 @@ describe("processStripeEvent", () => {
     });
     getDb.mockResolvedValue(d.db);
     stripe.subscriptions.retrieve.mockResolvedValue(subscription({
-      current_period_end: 1_800_000_000,
-      items: { data: [{ price: { id: "price_pro_test" } }] },
+      // Where API 2025-03-31 onwards puts it: on the item, not the subscription.
+      items: { data: [{ price: { id: "price_pro_test" }, current_period_end: 1_800_000_000 }] },
     }));
     vi.stubEnv("GROOMIGO_STRIPE_PRICE_PROFESSIONAL", "price_pro_test");
 
@@ -402,6 +402,8 @@ describe("processStripeEvent", () => {
       subscriptionPlan: "professional",
       // A paying salon is no longer counting down a trial.
       trialEndsAt: null,
+      // So a cancelled salon keeps access to the end of what it paid for.
+      subscriptionCurrentPeriodEnd: new Date(1_800_000_000 * 1000),
     });
     const events = d.inserts.filter((i) => i.table === stripeEvents);
     expect(events.map((e) => e.values.tenantId)).toEqual([7]);
