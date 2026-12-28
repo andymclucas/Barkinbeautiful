@@ -9154,6 +9154,19 @@ const staffRouter = router({
           message: `${member.name} has ${history} record(s) in the salon's history, so the profile was deactivated and their access revoked rather than deleted. The history stays intact.`,
         };
       }
+      // A profile with a login behind it is revoked, not deleted. The
+      // revoked row is what signs that login out (accountAccessFromStaffProfiles);
+      // delete it and a groomer — an admin account — is left with no staff
+      // profile at all, which reads as a platform account with full access.
+      if (member.userId) {
+        await db.update(staff).set({
+          isActive: false, isAdmin: false, portalStatus: "revoked",
+        }).where(eq(staff.id, member.id));
+        return {
+          success: true, removed: false, history: 0,
+          message: `${member.name} has a Groomigo login, so the profile was deactivated and their access revoked rather than deleted. They are signed out everywhere.`,
+        };
+      }
 
       await db.delete(staff).where(eq(staff.id, member.id));
       return { success: true, removed: true, history: 0, message: `${member.name}'s profile was deleted.` };
@@ -9264,7 +9277,12 @@ const staffRouter = router({
       // actions, not just the restricted Calendar/Workflow/Memberships
       // staff-portal view. Bathers and other roles keep the standard
       // restricted staff experience.
-      const accountRole = member.role === "groomer" ? "admin" : "staff";
+      //
+      // Granted at APPROVAL, not here (approveInvitation). Accepting an
+      // invitation used to hand a groomer the admin role on the spot, and
+      // an admin is never asked about their staff profile — so an
+      // invitation nobody had approved yet was already full access.
+      const accountRole = "staff";
       // A zone the client made up must never reach the formatters, so reject
       // anything Intl does not recognise and leave the column null — which
       // falls back to the salon's own timezone.
@@ -9326,6 +9344,12 @@ const staffRouter = router({
       const approvedAt = new Date();
       await db.update(staffInvitations).set({ status: "approved", approvedAt, approvedByUserId: ctx.user.id }).where(eq(staffInvitations.id, invitation.id));
       await db.update(staff).set({ portalStatus: "approved" }).where(eq(staff.id, invitation.staffId));
+      // Groomers get Lauren's level of access (see acceptInvitation), now
+      // that someone has actually approved them.
+      const [approvedMember] = await db.select({ role: staff.role }).from(staff).where(eq(staff.id, invitation.staffId)).limit(1);
+      if (approvedMember?.role === "groomer") {
+        await db.update(users).set({ role: "admin" }).where(eq(users.id, invitation.userId));
+      }
       await recordStaffAccessEvent(db, { tenantId: invitation.tenantId, staffId: invitation.staffId, invitationId: invitation.id, actorUserId: ctx.user.id, eventType: "approved" });
       return { success: true };
     }),
@@ -9338,6 +9362,9 @@ const staffRouter = router({
       const [member] = await db.select().from(staff).where(eq(staff.id, input.staffId)).limit(1);
       if (!member) throw new Error("Staff member not found");
       if (member.tenantId !== tenantOf(ctx, {})) throw new Error("That staff member belongs to another salon");
+      // Revoking now actually signs the person out, so it must never be
+      // pointed at the owner: there would be nobody left to restore her.
+      if (canAdministerStaff({ id: member.userId ?? undefined })) throw new Error("The salon owner's access cannot be revoked");
       await db.update(staff).set({ portalStatus: "revoked" }).where(eq(staff.id, member.id));
       await db.update(staffInvitations).set({ status: "revoked" }).where(and(eq(staffInvitations.staffId, member.id), eq(staffInvitations.status, "approved")));
       await recordStaffAccessEvent(db, { tenantId: member.tenantId, staffId: member.id, actorUserId: ctx.user.id, eventType: "revoked", note: input.note ?? null });

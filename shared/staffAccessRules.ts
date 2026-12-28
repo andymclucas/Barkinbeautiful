@@ -48,6 +48,50 @@ export function isApprovedStaffProfile(portalStatus: string | null | undefined):
   return portalStatus === APPROVED_PORTAL_STATUS;
 }
 
+export const ACCESS_REVOKED_MESSAGE = "Your access to this salon has been revoked. Please contact the salon owner.";
+
+/**
+ * May this account use the system AT ALL, given its staff profiles?
+ *
+ * Checked on every request (sdk.authenticateRequest) and at login, so
+ * revoking a person takes effect on their very next click — not when a
+ * year-old session cookie happens to run out.
+ *
+ * Why this has to exist: groomers are given `users.role = "admin"` when
+ * they accept an invitation (Lauren asked for groomers to have her level
+ * of access). Revoking or removing them only ever changed the STAFF row,
+ * and nothing an admin does looks at the staff row, so a dismissed groomer
+ * kept full access through their existing session and could sign in again.
+ *
+ * - Lauren and Andy (canAdministerStaff) are never refused here: locking
+ *   the owner out of her own salon is the one mistake with no recovery.
+ * - A restricted `staff` account needs an approved profile, as login has
+ *   always required. With none it can do nothing, so it is signed out.
+ * - An `admin` with staff profiles is refused when NONE is approved and
+ *   at least one has been REVOKED — an explicit act by the owner.
+ *   Deliberately not refused merely for being unapproved: an owner row
+ *   that predates invitations reads "not_invited", and who is still
+ *   "awaiting_approval" could not be checked against production when this
+ *   was written, so turning those away risked locking out someone working
+ *   on the floor today.
+ * - An admin with no staff profile (a platform account) is unaffected.
+ */
+export function accountAccessFromStaffProfiles(input: {
+  role: string | null | undefined;
+  isStaffAdministrator: boolean;
+  profileStatuses: ReadonlyArray<string | null | undefined>;
+}): { allowed: true } | { allowed: false; reason: string } {
+  if (input.isStaffAdministrator) return { allowed: true };
+  const approved = input.profileStatuses.some(isApprovedStaffProfile);
+  if (input.role === "staff") {
+    return approved ? { allowed: true } : { allowed: false, reason: "Your account is set up and awaiting administrator approval." };
+  }
+  if (input.role === "admin" && input.profileStatuses.length > 0 && !approved && input.profileStatuses.includes("revoked")) {
+    return { allowed: false, reason: ACCESS_REVOKED_MESSAGE };
+  }
+  return { allowed: true };
+}
+
 /**
  * Who may link dogs into a family group from the Workflow board.
  *

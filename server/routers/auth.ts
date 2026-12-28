@@ -13,6 +13,8 @@ import { TRPCError } from "@trpc/server";
 import crypto from "crypto";
 import { sendEmail } from "../email";
 import { isValidTimeZone } from "@shared/auditTimestamp";
+import { accountAccessFromStaffProfiles } from "@shared/staffAccessRules";
+import { canAdministerStaff } from "@shared/staffAdministrators";
 import {
   DUMMY_BCRYPT_HASH,
   SIGN_IN_REFUSED_MESSAGE,
@@ -71,12 +73,16 @@ export const authRouter = router({
       }
       staffSignInThrottle.succeeded(ip, email);
 
-      if (user.role === "staff") {
-        const [staffProfile] = await db.select({ portalStatus: staff.portalStatus })
-          .from(staff).where(and(eq(staff.userId, user.id), eq(staff.portalStatus, "approved"))).limit(1);
-        if (!staffProfile) {
-          throw new TRPCError({ code: "FORBIDDEN", message: "Your account is set up and awaiting administrator approval." });
-        }
+      // The same rule every later request is held to (sdk.authenticateRequest),
+      // so a revoked groomer — an admin account — cannot simply sign back in.
+      const profiles = await db.select({ portalStatus: staff.portalStatus }).from(staff).where(eq(staff.userId, user.id));
+      const access = accountAccessFromStaffProfiles({
+        role: user.role,
+        isStaffAdministrator: canAdministerStaff(user),
+        profileStatuses: profiles.map((p) => p.portalStatus),
+      });
+      if (!access.allowed) {
+        throw new TRPCError({ code: "FORBIDDEN", message: access.reason });
       }
 
       // Update last signed in

@@ -35,7 +35,7 @@ describe("auth.login", async () => {
     const chain: any = {
       from: () => chain, where: () => chain, limit: () => Promise.resolve(rows),
       set: () => chain,
-      then: (res: (v: unknown) => unknown) => Promise.resolve(undefined).then(res),
+      then: (res: (v: unknown) => unknown) => Promise.resolve([]).then(res),
     };
     return { select: () => chain, update: () => chain };
   }

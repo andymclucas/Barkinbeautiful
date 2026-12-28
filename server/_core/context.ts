@@ -121,9 +121,11 @@ export async function accessibleSalons(user: User): Promise<number[]> {
 
   try {
     if (db) {
-      const staffRows = await db.select({ tenantId: staff.tenantId })
+      const staffRows = await db.select({ tenantId: staff.tenantId, portalStatus: staff.portalStatus })
         .from(staff).where(eq(staff.userId, user.id));
       for (const row of staffRows) {
+        // A revoked profile is no longer a way into that salon.
+        if (row.portalStatus === "revoked") continue;
         if (typeof row.tenantId === "number") ids.add(row.tenantId);
       }
     }
