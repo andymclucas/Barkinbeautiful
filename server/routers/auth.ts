@@ -156,8 +156,11 @@ export const authRouter = router({
       const newHash = await bcrypt.hash(input.newPassword, 12);
       // Every other device is signed out: if the old password was known to
       // someone else, their session ends now, not in thirty days.
-      const nextVersion = (user.sessionVersion ?? 0) + 1;
-      await db.update(users).set({ passwordHash: newHash, sessionVersion: nextVersion }).where(eq(users.id, user.id));
+      // Incremented in SQL, then read back, so two changes at once cannot
+      // both land on the same version.
+      await db.update(users).set({ passwordHash: newHash, sessionVersion: sql`${users.sessionVersion} + 1` }).where(eq(users.id, user.id));
+      const [bumped] = await db.select({ sessionVersion: users.sessionVersion }).from(users).where(eq(users.id, user.id)).limit(1);
+      const nextVersion = bumped?.sessionVersion ?? (user.sessionVersion ?? 0) + 1;
 
       // This device stays signed in, on a fresh token carrying the new
       // version. Kept as a session cookie or a 30-day one, whichever the
