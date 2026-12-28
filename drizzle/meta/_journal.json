@@ -1345,6 +1345,13 @@
       "when": 1797918973599,
       "tag": "0191_scheduled_pickup_texts",
       "breakpoints": true
+    },
+    {
+      "idx": 192,
+      "version": "5",
+      "when": 1798430504970,
+      "tag": "0192_users_session_version",
+      "breakpoints": true
     }
   ]
 }

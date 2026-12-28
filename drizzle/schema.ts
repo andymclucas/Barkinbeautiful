@@ -187,6 +187,14 @@ export const users = mysqlTable("users", {
    * no preference — groomers before bathers, then alphabetical.
    */
   staffColumnOrder: varchar("staff_column_order", { length: 512 }),
+  /**
+   * Stamped into every staff session token and compared on every request
+   * (server/_core/sdk.ts). Bumping it signs this login out everywhere —
+   * done when the password is changed or reset, so a stolen or shared
+   * password stops working on every device the moment it is replaced.
+   * Migration 0192. Tokens from before it carry no version and read as 0.
+   */
+  sessionVersion: int("session_version").default(0).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
