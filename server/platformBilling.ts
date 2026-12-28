@@ -42,6 +42,7 @@ import { tenants } from "../drizzle/schema";
 import { isPlatformBillingOpen, priceIdForPlan, requirePlatformStripeClient, type SalonPlan } from "./platformStripe";
 import { forgetTrialState } from "./trialState";
 import { subscriptionPeriodEnd } from "../shared/stripeSubscriptionPeriod";
+import { GROOMIGO_GST_RATE, pickGroomigoGstRate } from "../shared/groomigoGst";
 import {
   planForPriceId, platformSubscriptionMetadata, salonStatusFromStripe,
   type SalonSubscriptionStatus,
@@ -139,13 +140,36 @@ export async function createPlatformSubscriptionCheckout(input: {
     // On the session, so checkout.session.completed can be attributed.
     metadata,
     // And on the subscription, which is what every LATER event carries.
-    subscription_data: { metadata },
+    // GST as the subscription's default rate, so it survives a plan
+    // switch in the customer portal (shared/groomigoGst.ts).
+    subscription_data: { metadata, default_tax_rates: [await groomigoGstRateId(stripe)] },
     success_url: `${base}/settings?billing=started`,
     cancel_url: `${base}/settings?billing=cancelled`,
   });
 
   if (!session.url) throw new Error("Stripe did not return a checkout URL");
   return { url: session.url };
+}
+
+/**
+ * The id of the 10% GST rate on Groomigo's Stripe account, created the
+ * first time a salon checks out. Remembered per process; a failed lookup
+ * is forgotten so the next checkout tries again rather than staying
+ * broken until a restart.
+ */
+let gstRateId: Promise<string> | null = null;
+function groomigoGstRateId(stripe: Stripe): Promise<string> {
+  gstRateId ??= (async () => {
+    const existing = await stripe.taxRates.list({ active: true, limit: 100 });
+    const found = pickGroomigoGstRate(existing.data);
+    if (found) return found;
+    const created = await stripe.taxRates.create({ ...GROOMIGO_GST_RATE, metadata: { ...GROOMIGO_GST_RATE.metadata } });
+    return created.id;
+  })().catch((err) => {
+    gstRateId = null;
+    throw err;
+  });
+  return gstRateId;
 }
 
 /**

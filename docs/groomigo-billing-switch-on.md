@@ -92,3 +92,9 @@ None of that could be exercised before the account existed.
 - A salon's customer record is created on Groomigo's account the first time
   it starts a checkout, and stored in `tenants.platform_stripe_customer_id`.
 - Checkout and the portal return to the address in `VITE_APP_URL`.
+- GST (from 28/12/2026): every new subscription carries a 10% exclusive GST
+  rate as its default tax rate, so a $99 plan bills $108.90. The rate is a
+  Stripe Tax Rate marked `groomigo_tax: gst_10`, created on the account by
+  the first checkout — nothing to set up by hand. Rules in
+  `shared/groomigoGst.ts`. A subscription started before this has no GST;
+  add the rate to it in the Stripe dashboard if one exists.
