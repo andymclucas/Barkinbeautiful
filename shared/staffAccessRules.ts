@@ -126,3 +126,34 @@ export function ownsTenantRow(
     rowTenantId === staffTenantId
   );
 }
+
+/**
+ * The login role an APPROVED staff profile carries.
+ *
+ * Lauren asked for every groomer to have her level of access — full
+ * navigation and admin actions — while bathers and everyone else keep the
+ * restricted staff view. One function so the two places that grant access
+ * agree: approving an invitation, and restoring access that was revoked.
+ * Restore used to hard-code "staff", so a groomer brought back after a
+ * revoke silently lost the access every other groomer has.
+ */
+export function accountRoleForApprovedProfile(salonRole: string | null | undefined): "admin" | "staff" {
+  return salonRole === "groomer" ? "admin" : "staff";
+}
+
+/**
+ * The role to write when access is granted or given back — or null to
+ * leave the account as it is.
+ *
+ * Only ever PROMOTES. Revoking never changes users.role (the staff
+ * profile is what signs a revoked person out), so on restore the account
+ * still holds whatever it had before. Writing "staff" over it, as restore
+ * used to, demoted anyone the owner had made an admin by hand — two
+ * managers are admins in production today (checked 28/12/2026).
+ */
+export function roleToWriteOnApproval(salonRole: string | null | undefined, currentRole: string | null | undefined): "admin" | "staff" | null {
+  const wanted = accountRoleForApprovedProfile(salonRole);
+  if (currentRole === "admin") return null;
+  if (currentRole === wanted) return null;
+  return wanted;
+}

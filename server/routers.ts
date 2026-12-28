@@ -1,4 +1,5 @@
 import { onlineBookingClientFill, onlineBookingPetFill } from "../shared/onlineBookingPetDetails";
+import { roleToWriteOnApproval } from "@shared/staffAccessRules";
 import { DUMMY_BCRYPT_HASH, SIGN_IN_REFUSED_MESSAGE, portalSignInThrottle, throttleIp } from "./signInThrottle";
 import { getSalonClientBaseUrl, getSalonStaffBaseUrl } from "./salonLinks";
 import { dateOfBirthFromAge } from "../shared/newClientForm";
@@ -9347,9 +9348,9 @@ const staffRouter = router({
       // Groomers get Lauren's level of access (see acceptInvitation), now
       // that someone has actually approved them.
       const [approvedMember] = await db.select({ role: staff.role }).from(staff).where(eq(staff.id, invitation.staffId)).limit(1);
-      if (approvedMember?.role === "groomer") {
-        await db.update(users).set({ role: "admin" }).where(eq(users.id, invitation.userId));
-      }
+      const [approvedAccount] = await db.select({ role: users.role }).from(users).where(eq(users.id, invitation.userId)).limit(1);
+      const approvedRole = roleToWriteOnApproval(approvedMember?.role, approvedAccount?.role);
+      if (approvedRole) await db.update(users).set({ role: approvedRole }).where(eq(users.id, invitation.userId));
       await recordStaffAccessEvent(db, { tenantId: invitation.tenantId, staffId: invitation.staffId, invitationId: invitation.id, actorUserId: ctx.user.id, eventType: "approved" });
       return { success: true };
     }),
@@ -9388,7 +9389,11 @@ const staffRouter = router({
       if (!member?.userId || member.portalStatus !== "revoked") throw new Error("This staff account cannot be restored");
       if (member.tenantId !== tenantOf(ctx, {})) throw new Error("That staff member belongs to another salon");
       await db.update(staff).set({ portalStatus: "approved" }).where(eq(staff.id, member.id));
-      await db.update(users).set({ role: "staff" }).where(eq(users.id, member.userId));
+      // Back to the access their salon role carries — admin for a groomer —
+      // without demoting anyone who was already an admin.
+      const [restoredAccount] = await db.select({ role: users.role }).from(users).where(eq(users.id, member.userId)).limit(1);
+      const restoredRole = roleToWriteOnApproval(member.role, restoredAccount?.role);
+      if (restoredRole) await db.update(users).set({ role: restoredRole }).where(eq(users.id, member.userId));
       await recordStaffAccessEvent(db, { tenantId: member.tenantId, staffId: member.id, actorUserId: ctx.user.id, eventType: "approved", note: "Previously revoked staff access restored" });
       await recordSystemNotification(db, {
         tenantId: member.tenantId, kind: "staff_account_created", actorUserId: ctx.user.id,

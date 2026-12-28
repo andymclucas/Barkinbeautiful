@@ -38,3 +38,32 @@ describe("accountAccessFromStaffProfiles — revoking a groomer ends their acces
     expect(check("staff", []).allowed).toBe(false);
   });
 });
+
+describe("accountRoleForApprovedProfile — approval and restore grant the same access", async () => {
+  const { accountRoleForApprovedProfile } = await import("./staffAccessRules");
+  it("gives a groomer admin, as Lauren asked", () => {
+    expect(accountRoleForApprovedProfile("groomer")).toBe("admin");
+  });
+  it("keeps everyone else on the restricted staff view", () => {
+    for (const role of ["bather", "receptionist", "manager", "owner", null, undefined]) {
+      expect(accountRoleForApprovedProfile(role)).toBe("staff");
+    }
+  });
+});
+
+describe("roleToWriteOnApproval — restoring access never takes access away", async () => {
+  const { roleToWriteOnApproval } = await import("./staffAccessRules");
+  it("brings a restored groomer back as admin", () => {
+    expect(roleToWriteOnApproval("groomer", "staff")).toBe("admin");
+  });
+  it("leaves a manager the owner made an admin as an admin", () => {
+    expect(roleToWriteOnApproval("manager", "admin")).toBeNull();
+  });
+  it("changes nothing when the account already has the right role", () => {
+    expect(roleToWriteOnApproval("bather", "staff")).toBeNull();
+    expect(roleToWriteOnApproval("groomer", "admin")).toBeNull();
+  });
+  it("gives a restricted role to an account that had none", () => {
+    expect(roleToWriteOnApproval("bather", "user")).toBe("staff");
+  });
+});
