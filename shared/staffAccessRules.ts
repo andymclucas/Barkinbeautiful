@@ -68,12 +68,12 @@ export const ACCESS_REVOKED_MESSAGE = "Your access to this salon has been revoke
  * - A restricted `staff` account needs an approved profile, as login has
  *   always required. With none it can do nothing, so it is signed out.
  * - An `admin` with staff profiles is refused when NONE is approved and
- *   at least one has been REVOKED — an explicit act by the owner.
- *   Deliberately not refused merely for being unapproved: an owner row
- *   that predates invitations reads "not_invited", and who is still
- *   "awaiting_approval" could not be checked against production when this
- *   was written, so turning those away risked locking out someone working
- *   on the floor today.
+ *   at least one has been through the invitation process without being
+ *   approved — invited, awaiting approval, or revoked. A "not_invited"
+ *   row is ignored: that is an owner row from before invitations existed
+ *   (Lauren's, checked against production 28/12/2026, when every other
+ *   staff login was approved — so this refused nobody on the day it
+ *   shipped).
  * - An admin with no staff profile (a platform account) is unaffected.
  */
 export function accountAccessFromStaffProfiles(input: {
@@ -86,8 +86,11 @@ export function accountAccessFromStaffProfiles(input: {
   if (input.role === "staff") {
     return approved ? { allowed: true } : { allowed: false, reason: "Your account is set up and awaiting administrator approval." };
   }
-  if (input.role === "admin" && input.profileStatuses.length > 0 && !approved && input.profileStatuses.includes("revoked")) {
-    return { allowed: false, reason: ACCESS_REVOKED_MESSAGE };
+  if (input.role === "admin" && input.profileStatuses.length > 0 && !approved) {
+    if (input.profileStatuses.includes("revoked")) return { allowed: false, reason: ACCESS_REVOKED_MESSAGE };
+    if (input.profileStatuses.some((s) => s === "invited" || s === "awaiting_approval")) {
+      return { allowed: false, reason: "Your account is set up and awaiting administrator approval." };
+    }
   }
   return { allowed: true };
 }

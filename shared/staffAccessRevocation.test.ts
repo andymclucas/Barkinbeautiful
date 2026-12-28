@@ -21,10 +21,10 @@ describe("accountAccessFromStaffProfiles — revoking a groomer ends their acces
     expect(check("admin", ["not_invited"])).toEqual({ allowed: true });
   });
 
-  it("does not refuse an admin merely for awaiting approval", () => {
-    // Who is in that state in production could not be checked; refusing
-    // them could lock out someone working today. Only a revoke cuts off.
-    expect(check("admin", ["awaiting_approval"])).toEqual({ allowed: true });
+  it("refuses an admin whose invitation has not been approved yet", () => {
+    expect(check("admin", ["awaiting_approval"]).allowed).toBe(false);
+    expect(check("admin", ["invited"]).allowed).toBe(false);
+    expect(check("admin", ["awaiting_approval", "approved"])).toEqual({ allowed: true });
   });
 
   it("leaves platform accounts with no staff profile alone", () => {
