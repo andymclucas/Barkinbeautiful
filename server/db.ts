@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2";
-import { InsertUser, users } from "../drizzle/schema";
+import { InsertUser, staff, users } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -124,6 +124,14 @@ export async function getUserByOpenId(openId: string) {
   const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
 
   return result.length > 0 ? result[0] : undefined;
+}
+
+/** The portal status of every staff profile linked to this login. */
+export async function getStaffProfileStatuses(userId: number): Promise<string[]> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const rows = await db.select({ portalStatus: staff.portalStatus }).from(staff).where(eq(staff.userId, userId));
+  return rows.map((r) => r.portalStatus);
 }
 
 // TODO: add feature queries here as your schema grows.

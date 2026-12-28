@@ -59,3 +59,28 @@ describe("a caller cannot ask about another salon", () => {
       .rejects.toThrow(CROSS_TENANT_MESSAGE);
   });
 });
+
+describe("a request that leaves tenantId out acts on the caller's salon, not tenant 1", async () => {
+  const { z } = await import("zod");
+  const { router, protectedProcedure, operationalProcedure } = await import("./_core/trpc");
+  const probe = router({
+    viaProtected: protectedProcedure.input(z.object({ tenantId: z.number().default(1) })).query(({ input }) => input.tenantId),
+    viaOperational: operationalProcedure.input(z.object({ tenantId: z.number().default(1), x: z.number() })).mutation(({ input }) => input.tenantId),
+  });
+
+  it("gives the caller's own salon where zod would have defaulted to 1", async () => {
+    // The hole: onlineBooking.updateSettings used input.tenantId, so a
+    // salon made at /signup could switch off Barkin' Beautiful's online
+    // booking just by not sending a tenantId.
+    getDb.mockResolvedValue(emptyDatabase());
+    const caller = probe.createCaller({ user: admin, tenantId: 7 } as any);
+    await expect(caller.viaProtected({})).resolves.toBe(7);
+    await expect(caller.viaOperational({ x: 1 })).resolves.toBe(7);
+  });
+
+  it("is unchanged for Barkin' Beautiful's own staff", async () => {
+    getDb.mockResolvedValue(emptyDatabase());
+    const caller = probe.createCaller({ user: admin, tenantId: 1 } as any);
+    await expect(caller.viaProtected({})).resolves.toBe(1);
+  });
+});

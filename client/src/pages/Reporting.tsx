@@ -1,3 +1,4 @@
+import { readActiveSalon, SALON_HEADER } from "@/lib/activeSalon";
 import DashboardLayout from "@/components/DashboardLayout";
 import { smsHref } from "@shared/phoneLinks";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -298,13 +299,19 @@ export default function Reporting() {
   const isToday = timingDay === brisbaneDateKey(new Date());
 
   const [exporting, setExporting] = useState(false);
+  const activeSalonHeader = (): Record<string, string> => {
+    const salon = readActiveSalon();
+    return salon === null ? {} : { [SALON_HEADER]: String(salon) };
+  };
   const handleExport = async () => {
     setExporting(true);
     try {
       // Encoded: these are now full ISO instants, not bare dates.
       const res = await fetch(
-        `/api/reports/export?tenantId=1&dateFrom=${encodeURIComponent(from)}&dateTo=${encodeURIComponent(to)}`,
-        { credentials: "include" },
+        `/api/reports/export?dateFrom=${encodeURIComponent(from)}&dateTo=${encodeURIComponent(to)}`,
+        // The salon being viewed, the same header every tRPC call sends.
+        // The server checks it against the salons this login may reach.
+        { credentials: "include", headers: activeSalonHeader() },
       );
       if (!res.ok) throw new Error("Export failed");
       const blob = await res.blob();

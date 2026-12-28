@@ -48,13 +48,18 @@ export function getSessionCookieOptions(
   // development was effectively impossible to log into, which is why UI work
   // here has been so hard to verify in a real browser.
   //
-  // Production is https, so it keeps SameSite=None exactly as before. Only the
-  // insecure case changes, and "lax" is both valid over http and the safer
-  // default.
+  // Production was SameSite=None too, a leftover from the Manus days when
+  // the app ran inside the builder's iframe. None means the browser
+  // attaches the session to requests that OTHER websites start, which is
+  // the precondition for cross-site request forgery. Nothing needs it now:
+  // the staff app, the client portal and the API are all served from the
+  // same site (staff. and clients.barkinbeautiful.com.au are one site to a
+  // browser), and the Stripe, Xero and email-link returns are top-level GET
+  // navigations, which Lax still carries the cookie on.
   return {
     httpOnly: true,
     path: "/",
-    sameSite: secure ? "none" : "lax",
+    sameSite: "lax",
     secure,
   };
 }

@@ -67,3 +67,32 @@ export function mayAccessTenant(callerTenantId: number | null, requestedTenantId
 
 /** What to say when it is refused. Names no salon the caller cannot see. */
 export const CROSS_TENANT_MESSAGE = "That salon is not available to your account";
+
+/**
+ * The input a signed-in caller's procedure should actually see.
+ *
+ * 122 procedures declare `tenantId: z.number().default(1)`. enforceTenant
+ * refuses a tenantId that names somebody else's salon — but a request that
+ * simply LEAVES IT OUT got the zod default, 1, and a procedure that then
+ * used `input.tenantId` directly acted on Barkin' Beautiful. That is how a
+ * salon made five minutes earlier at /signup could switch off Barkin'
+ * Beautiful's online booking or add staff to its roster.
+ *
+ * So for a caller with a salon, an object input with no tenantId gets the
+ * caller's own filled in before validation. Everything else is passed
+ * through untouched: public callers (no salon — online booking and the
+ * portal name theirs explicitly), non-object inputs, and an explicit
+ * tenantId, which enforceTenant has already checked.
+ *
+ * Top level only. A schema that does not declare tenantId strips the key
+ * in the ordinary way; the one `.strict()` schema in the routers is
+ * nested, not top level.
+ */
+export function inputWithCallerTenant(raw: unknown, callerTenantId: number | null | undefined): unknown {
+  if (typeof callerTenantId !== "number") return raw;
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return raw;
+  if (Object.getPrototypeOf(raw) !== Object.prototype) return raw;
+  const current = (raw as { tenantId?: unknown }).tenantId;
+  if (current !== undefined) return raw;
+  return { ...(raw as Record<string, unknown>), tenantId: callerTenantId };
+}

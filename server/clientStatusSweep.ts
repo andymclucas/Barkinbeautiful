@@ -1,3 +1,4 @@
+import { hasCronSecret } from "./cronAuth";
 /**
  * Keeping `clients.status` true, every night.
  *
@@ -283,7 +284,7 @@ export async function clientStatusSweepHandler(req: any, res: any) {
   try {
     const authHeader = req.headers.authorization;
     const hasValidCronSecret =
-      !!process.env.CRON_SECRET && authHeader === `Bearer ${process.env.CRON_SECRET}`;
+      hasCronSecret(authHeader);
     if (!hasValidCronSecret) return res.status(403).json({ error: "cron-only" });
 
     const { getDb } = await import("./db");

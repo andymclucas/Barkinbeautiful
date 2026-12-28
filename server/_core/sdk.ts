@@ -7,6 +7,8 @@ import type { User } from "../../drizzle/schema";
 import * as db from "../db";
 import { ENV } from "./env";
 import { shouldRecordSignIn } from "@shared/signInTouch";
+import { accountAccessFromStaffProfiles } from "@shared/staffAccessRules";
+import { canAdministerStaff } from "@shared/staffAdministrators";
 
 // Utility function
 const isNonEmptyString = (value: unknown): value is string =>
@@ -142,6 +144,19 @@ class SDKServer {
     // than a user who simply has not been mirrored yet. Fail clearly.
     if (!user) {
       throw ForbiddenError("User not found for this session");
+    }
+
+    // A revoked or removed person is signed out on their next request,
+    // whatever their session cookie says. See accountAccessFromStaffProfiles.
+    // Fails closed: if the staff rows cannot be read, the user row above
+    // could not have been either.
+    const access = accountAccessFromStaffProfiles({
+      role: user.role,
+      isStaffAdministrator: canAdministerStaff(user),
+      profileStatuses: await db.getStaffProfileStatuses(user.id),
+    });
+    if (!access.allowed) {
+      throw ForbiddenError(access.reason);
     }
 
     // Every request used to rewrite this row — on the 5-second board polls

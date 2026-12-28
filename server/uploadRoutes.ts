@@ -11,6 +11,7 @@ import { hashClientPhotoToken, photoRequestState } from "@shared/clientPhotoRequ
 import { choosePetPhoto } from "@shared/petProfilePhoto";
 import { getPetThumb, setPetThumb, forgetPetThumb } from "./petThumbCache";
 import { requireApprovedStaffTenant } from "./staffAccess";
+import { callerCanReachTenant } from "./tenantReach";
 import sharp from "sharp";
 import { canAdministerStaff } from "@shared/staffAdministrators";
 import { ISSUE_IMAGE_KEY_PREFIX, isIssueImageKey } from "@shared/issueReports";
@@ -557,9 +558,20 @@ export function registerUploadRoutes(app: Router) {
         const db = await getDb();
         if (!db) { res.status(503).json({ error: "Database unavailable" }); return; }
         const [pet] = await db.select({ id: pets.id, tenantId: pets.tenantId }).from(pets).where(eq(pets.id, petId)).limit(1);
-        if (!pet) { res.status(404).json({ error: "Pet not found" }); return; }
+        // Same answer for "no such dog" and "another salon's dog", so the
+        // route cannot be used to probe which ids exist.
+        if (!pet || !(await callerCanReachTenant(db, user, pet.tenantId))) { res.status(404).json({ error: "Pet not found" }); return; }
 
         const appointmentIdParam = req.query.appointmentId ? Number(req.query.appointmentId) : null;
+        if (appointmentIdParam !== null) {
+          const [appt] = Number.isInteger(appointmentIdParam)
+            ? await db.select({ petId: appointments.petId, tenantId: appointments.tenantId })
+              .from(appointments).where(eq(appointments.id, appointmentIdParam)).limit(1)
+            : [];
+          if (!appt || appt.petId !== pet.id || appt.tenantId !== pet.tenantId) {
+            res.status(400).json({ error: "That appointment is not this dog's" }); return;
+          }
+        }
         const caption = typeof req.query.caption === "string" ? req.query.caption.slice(0, 500) : null;
         const compressed = await compressForStorage(buffer, String(contentType));
         const [created] = await db.insert(petPhotos).values({
@@ -750,6 +762,13 @@ export function registerUploadRoutes(app: Router) {
       if (!Number.isInteger(petId) || petId <= 0) { res.status(400).json({ error: "Invalid pet id" }); return; }
       const wantsFull = req.query.size === "full";
 
+      // Tenant first, before the thumbnail cache: the cache is keyed by
+      // pet id alone and would otherwise answer for any salon's dog.
+      const db = await getDb();
+      if (!db) { res.status(503).json({ error: "Database unavailable" }); return; }
+      const [owner] = await db.select({ tenantId: pets.tenantId }).from(pets).where(eq(pets.id, petId)).limit(1);
+      if (!owner || !(await callerCanReachTenant(db, user, owner.tenantId))) { res.status(404).json({ error: "No photo" }); return; }
+
       if (!wantsFull) {
         const cached = getPetThumb(petId);
         if (cached) {
@@ -759,8 +778,6 @@ export function registerUploadRoutes(app: Router) {
         }
       }
 
-      const db = await getDb();
-      if (!db) { res.status(503).json({ error: "Database unavailable" }); return; }
       const [pet] = await db.select({ photoData: pets.photoData, photoContentType: pets.photoContentType })
         .from(pets).where(eq(pets.id, petId)).limit(1);
 
@@ -880,9 +897,9 @@ export function registerUploadRoutes(app: Router) {
       if (!Number.isInteger(photoId) || photoId <= 0) { res.status(400).json({ error: "Invalid photo id" }); return; }
       const db = await getDb();
       if (!db) { res.status(503).json({ error: "Database unavailable" }); return; }
-      const [photo] = await db.select({ photoData: petPhotos.photoData, photoContentType: petPhotos.photoContentType })
+      const [photo] = await db.select({ tenantId: petPhotos.tenantId, photoData: petPhotos.photoData, photoContentType: petPhotos.photoContentType })
         .from(petPhotos).where(eq(petPhotos.id, photoId)).limit(1);
-      if (!photo?.photoData) { res.status(404).json({ error: "No photo" }); return; }
+      if (!photo?.photoData || !(await callerCanReachTenant(db, user, photo.tenantId))) { res.status(404).json({ error: "No photo" }); return; }
       const buffer = Buffer.from(photo.photoData, "base64");
       res.set({
         "Content-Type": servableImageType(photo.photoContentType || "image/jpeg"),
@@ -981,8 +998,9 @@ export function registerUploadRoutes(app: Router) {
       const [photo] = await db.select({ tenantId: clientPhotos.tenantId })
         .from(clientPhotos).where(eq(clientPhotos.storageKey, key)).limit(1);
       if (!photo) { res.status(404).json({ error: "Photo not found" }); return; }
-      const portalStaff = await requireApprovedStaffTenant(db, user as any);
-      if (portalStaff && portalStaff.tenantId !== photo.tenantId) {
+      // Was a restricted-staff-only check, which waved every admin
+      // through — including the admin of any other salon.
+      if (!(await callerCanReachTenant(db, user, photo.tenantId))) {
         res.status(403).json({ error: "This photo is not available to your salon profile" }); return;
       }
 

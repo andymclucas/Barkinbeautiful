@@ -37,7 +37,8 @@ import {
 import { sendEmail } from "../email";
 import crypto from "node:crypto";
 
-const ONE_YEAR_MS = 1000 * 60 * 60 * 24 * 365;
+// Same lifetime as a staff login (routers/auth.ts); was a year.
+const SESSION_MS = 1000 * 60 * 60 * 24 * 30;
 
 /**
  * A crude in-memory limit on how fast salons can be created.
@@ -285,7 +286,7 @@ export const salonSignupRouter = router({
         // password type it again is a poor first thirty seconds.
         const sessionToken = await sdk.createSessionToken(openId, {
           name: input.ownerName.trim(),
-          expiresInMs: ONE_YEAR_MS,
+          expiresInMs: SESSION_MS,
         });
         ctx.res.cookie(COOKIE_NAME, sessionToken, getSessionCookieOptions(ctx.req));
 
