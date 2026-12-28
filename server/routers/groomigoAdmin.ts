@@ -458,6 +458,8 @@ export const groomigoAdminRouter = router({
       await db.update(users).set({
         passwordHash: await bcrypt.hash(password, 12), loginMethod: "password",
         passwordResetTokenHash: null, passwordResetExpiresAt: null,
+        // A new password from support ends every session on the old one.
+        sessionVersion: sql`${users.sessionVersion} + 1`,
       }).where(eq(users.id, login.id));
       await db.insert(groomigoAdminEvents).values({
         tenantId: input.salonId, actorUserId: ctx.user.id, action: "temp_password",

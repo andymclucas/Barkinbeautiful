@@ -18,6 +18,8 @@ export type SessionPayload = {
   openId: string;
   appId: string;
   name: string;
+  /** users.session_version when the token was issued. Absent on older tokens, read as 0. */
+  sessionVersion?: number;
 };
 
 // Authentication is self-hosted email+password and does not require an external
@@ -48,13 +50,14 @@ class SDKServer {
    */
   async createSessionToken(
     openId: string,
-    options: { expiresInMs?: number; name?: string } = {}
+    options: { expiresInMs?: number; name?: string; sessionVersion?: number } = {}
   ): Promise<string> {
     return this.signSession(
       {
         openId,
         appId: ENV.appId || SELF_HOSTED_PASSWORD_APP_ID,
         name: options.name || "",
+        sessionVersion: options.sessionVersion ?? 0,
       },
       options
     );
@@ -73,6 +76,7 @@ class SDKServer {
       openId: payload.openId,
       appId: payload.appId,
       name: payload.name,
+      sv: payload.sessionVersion ?? 0,
     })
       .setProtectedHeader({ alg: "HS256", typ: "JWT" })
       .setExpirationTime(expirationSeconds)
@@ -81,7 +85,7 @@ class SDKServer {
 
   async verifySession(
     cookieValue: string | undefined | null
-  ): Promise<{ openId: string; appId: string; name: string } | null> {
+  ): Promise<{ openId: string; appId: string; name: string; sessionVersion: number } | null> {
     if (!cookieValue) {
       console.warn("[Auth] Missing session cookie");
       return null;
@@ -92,7 +96,7 @@ class SDKServer {
       const { payload } = await jwtVerify(cookieValue, secretKey, {
         algorithms: ["HS256"],
       });
-      const { openId, appId, name } = payload as Record<string, unknown>;
+      const { openId, appId, name, sv } = payload as Record<string, unknown>;
 
       if (
         !isNonEmptyString(openId) ||
@@ -107,6 +111,10 @@ class SDKServer {
         openId,
         appId,
         name,
+        // Tokens issued before session versions existed carry none; they
+        // match the column's default of 0, so nobody was signed out by
+        // the change itself.
+        sessionVersion: typeof sv === "number" && Number.isInteger(sv) ? sv : 0,
       };
     } catch (error) {
       console.warn("[Auth] Session verification failed", String(error));
@@ -144,6 +152,12 @@ class SDKServer {
     // than a user who simply has not been mirrored yet. Fail clearly.
     if (!user) {
       throw ForbiddenError("User not found for this session");
+    }
+
+    // A password change or reset bumps users.session_version, and every
+    // token issued before it stops working here — on every device.
+    if (session.sessionVersion !== (user.sessionVersion ?? 0)) {
+      throw ForbiddenError("This session ended when the password was changed. Please sign in again.");
     }
 
     // A revoked or removed person is signed out on their next request,

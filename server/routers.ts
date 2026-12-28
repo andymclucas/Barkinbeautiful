@@ -9297,6 +9297,8 @@ const staffRouter = router({
           passwordHash,
           role: accountRole,
           timezone: resolvedTimezone,
+          // A new password on an existing login ends its old sessions.
+          sessionVersion: sql`${users.sessionVersion} + 1`,
         }).where(eq(users.id, existing.id));
         accountId = existing.id;
       } else {

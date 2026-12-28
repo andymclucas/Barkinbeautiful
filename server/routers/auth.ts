@@ -5,7 +5,7 @@ import { serialiseStaffOrder, parseStaffOrder } from "../../shared/staffColumnOr
 import bcrypt from "bcryptjs";
 import { getDb } from "../db";
 import { staff, users } from "../../drizzle/schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { sdk } from "../_core/sdk";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "../_core/cookies";
@@ -95,6 +95,7 @@ export const authRouter = router({
       const sessionToken = await sdk.createSessionToken(user.openId, {
         name: user.name || user.email || "",
         expiresInMs: STAFF_SESSION_MS,
+        sessionVersion: user.sessionVersion,
       });
 
       const cookieOptions = getSessionCookieOptions(ctx.req);
@@ -153,7 +154,21 @@ export const authRouter = router({
       }
 
       const newHash = await bcrypt.hash(input.newPassword, 12);
-      await db.update(users).set({ passwordHash: newHash }).where(eq(users.id, user.id));
+      // Every other device is signed out: if the old password was known to
+      // someone else, their session ends now, not in thirty days.
+      const nextVersion = (user.sessionVersion ?? 0) + 1;
+      await db.update(users).set({ passwordHash: newHash, sessionVersion: nextVersion }).where(eq(users.id, user.id));
+
+      // This device stays signed in, on a fresh token carrying the new
+      // version. Kept as a session cookie or a 30-day one, whichever the
+      // browser holds now cannot be told from here, so 30 days — the same
+      // as "remember me", which is what staff on the salon iPads choose.
+      const sessionToken = await sdk.createSessionToken(user.openId, {
+        name: user.name || user.email || "",
+        expiresInMs: STAFF_SESSION_MS,
+        sessionVersion: nextVersion,
+      });
+      ctx.res.cookie(COOKIE_NAME, sessionToken, { ...getSessionCookieOptions(ctx.req), maxAge: STAFF_SESSION_MS });
 
       return { success: true };
     }),
@@ -240,8 +255,10 @@ export const authRouter = router({
       if (!tokenValid) throw invalidOrExpired;
 
       const newHash = await bcrypt.hash(input.newPassword, 12);
+      // A reset is the "someone has my password" button, so it signs the
+      // account out everywhere.
       await db.update(users)
-        .set({ passwordHash: newHash, passwordResetTokenHash: null, passwordResetExpiresAt: null })
+        .set({ passwordHash: newHash, passwordResetTokenHash: null, passwordResetExpiresAt: null, sessionVersion: sql`${users.sessionVersion} + 1` })
         .where(eq(users.id, user.id));
 
       return { success: true };
