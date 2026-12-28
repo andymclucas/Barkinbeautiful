@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { CHIME_MAX_MS, playFestiveChime, stopFestiveChime } from "@/lib/festiveChime";
+import { SEASONS, initialSeason, seasonClass, type Season } from "@shared/seasonalThemes";
 
 /**
  * Light / dark / follow-the-system, for the whole platform.
@@ -25,6 +26,7 @@ export type ResolvedTheme = "light" | "dark";
 
 const STORAGE_KEY = "gsos-theme";
 const FESTIVE_KEY = "gsos-festive";
+const SEASON_KEY = "gsos-season";
 
 interface ThemeContextType {
   /** What the user chose, which may be "system". */
@@ -55,6 +57,16 @@ interface ThemeContextType {
   festive: boolean;
   setFestive: (on: boolean) => void;
   toggleFestive: () => void;
+  /**
+   * Which seasonal theme is on, or null for none. Christmas is one of them.
+   *
+   * Lauren, 28/12/2026, ticket 0197: "We could have season themes - summer
+   * beach, autumn, winter, spring, Halloween." `festive` above is simply
+   * `season === "christmas"`, kept so the Christmas extras (chime, snow,
+   * garland) still hang off one obvious flag.
+   */
+  season: Season | null;
+  setSeason: (season: Season | null) => void;
   /**
    * Snow is falling right now.
    *
@@ -98,13 +110,14 @@ export function ThemeProvider({
   const [theme, setThemeState] = useState<ThemeChoice>(() => readStored() ?? defaultTheme);
   const [snowing, setSnowing] = useState(false);
   const snowTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [festive, setFestiveState] = useState<boolean>(() => {
+  const [season, setSeasonState] = useState<Season | null>(() => {
     try {
-      return localStorage.getItem(FESTIVE_KEY) === "on";
+      return initialSeason(localStorage.getItem(SEASON_KEY), localStorage.getItem(FESTIVE_KEY));
     } catch {
-      return false;
+      return null;
     }
   });
+  const festive = season === "christmas";
   const [systemPref, setSystemPref] = useState<ResolvedTheme>(systemTheme);
   const [darkSurfaces, setDarkSurfaces] = useState(0);
 
@@ -138,9 +151,15 @@ export function ThemeProvider({
 
   // Its own class, so it layers over light or dark rather than replacing
   // either. The CSS lives beside the brand tokens it overrides.
+  //
+  // `festive` stays the Christmas class, so none of the Christmas CSS has to
+  // change. Every season also gets `seasonal` and its own `season-*` class.
   useEffect(() => {
-    document.documentElement.classList.toggle("festive", festive);
-  }, [festive]);
+    const root = document.documentElement;
+    root.classList.toggle("festive", festive);
+    root.classList.toggle("seasonal", season !== null);
+    for (const s of SEASONS) root.classList.toggle(seasonClass(s), s === season);
+  }, [festive, season]);
 
   const setTheme = useCallback((next: ThemeChoice) => {
     setThemeState(next);
@@ -155,7 +174,8 @@ export function ThemeProvider({
     setTheme(resolvedTheme === "dark" ? "light" : "dark");
   }, [resolvedTheme, setTheme]);
 
-  const setFestive = useCallback((on: boolean) => {
+  const setSeason = useCallback((next: Season | null) => {
+    const on = next === "christmas";
     /*
      * Eight notes of Jingle Bells, on the way IN only.
      *
@@ -189,14 +209,18 @@ export function ThemeProvider({
       if (snowTimer.current) { clearTimeout(snowTimer.current); snowTimer.current = null; }
       setSnowing(false);
     }
-    setFestiveState(on);
+    setSeasonState(next);
     try {
+      localStorage.setItem(SEASON_KEY, next ?? "off");
+      // Kept in step so a device rolled back to the old build still shows
+      // Christmas when Christmas is what was chosen.
       localStorage.setItem(FESTIVE_KEY, on ? "on" : "off");
     } catch {
       // Same as the theme: not worth failing a click over.
     }
   }, [festive]);
 
+  const setFestive = useCallback((on: boolean) => setSeason(on ? "christmas" : null), [setSeason]);
   const toggleFestive = useCallback(() => setFestive(!festive), [festive, setFestive]);
 
   useEffect(() => () => {
@@ -208,8 +232,8 @@ export function ThemeProvider({
   }, []);
 
   const value = useMemo(
-    () => ({ theme, resolvedTheme, setTheme, toggleTheme, setDarkSurface, festive, setFestive, toggleFestive, snowing }),
-    [theme, resolvedTheme, setTheme, toggleTheme, setDarkSurface, festive, setFestive, toggleFestive, snowing],
+    () => ({ theme, resolvedTheme, setTheme, toggleTheme, setDarkSurface, festive, setFestive, toggleFestive, season, setSeason, snowing }),
+    [theme, resolvedTheme, setTheme, toggleTheme, setDarkSurface, festive, setFestive, toggleFestive, season, setSeason, snowing],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

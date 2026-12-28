@@ -15,7 +15,8 @@
  * token added for one of them cannot go missing from the other two.
  */
 
-import { brandTokens, FESTIVE_BRAND, type BrandInput, type ThemeMode } from "@shared/brandPalette";
+import { brandTokens, type BrandInput, type ThemeMode } from "@shared/brandPalette";
+import { SEASONAL_THEMES, SEASONS, seasonClass } from "@shared/seasonalThemes";
 
 /** Every property this writes, so removing a theme removes all of it. */
 function tokenNames(theme: BrandInput): string[] {
@@ -73,9 +74,12 @@ export function applyBrandTheme(
      * The MutationObserver below already watches the class attribute for
      * dark mode, so toggling the tree repaints for free.
      */
-    const festive = root.classList.contains("festive");
-    const painted: BrandInput & { font?: string | null } = festive
-      ? { ...theme, ...FESTIVE_BRAND }
+    // Every season works the same way (ticket 0197). Christmas was simply
+    // the first one, so it is read from the same table now.
+    const season = SEASONS.find((name) => root.classList.contains(seasonClass(name)));
+    const seasonal = season ? SEASONAL_THEMES[season] : null;
+    const painted: BrandInput & { font?: string | null } = seasonal
+      ? { ...theme, primary: seasonal.primary, accent: seasonal.accent, sidebar: seasonal.sidebar }
       : theme;
     const tokens = brandTokens(painted, currentMode(root));
 
@@ -128,7 +132,8 @@ export function applyBrandTheme(
 
   return () => {
     observer.disconnect();
-    for (const name of tokenNames({ ...theme, ...FESTIVE_BRAND })) root.style.removeProperty(name);
+    const { primary, accent, sidebar } = SEASONAL_THEMES.christmas;
+    for (const name of tokenNames({ ...theme, primary, accent, sidebar })) root.style.removeProperty(name);
     root.style.removeProperty("--font-sans");
   };
 }
