@@ -114,6 +114,7 @@ import { describeWeeks, visitRhythm } from "@shared/visitRhythm";
 import { PetCodesPanel } from "@/components/PetCodesPanel";
 import { clipCapacityOn, type ClipCapacityStaff } from "@shared/weekdayClipCapacity";
 import { RebookButton } from "@/components/RebookButton";
+import { BlockoutBar } from "@/components/BlockoutBar";
 import { TextBookingButton } from "@/components/TextBookingButton";
 import { ApplyDiscountDialog } from "@/components/ApplyDiscountDialog";
 import { describeDiscount } from "@shared/appointmentDiscount";
@@ -4127,23 +4128,7 @@ export default function Calendar() {
                               behind it stays transparent to clicks so appointments
                               on the day are still reachable and a dog can still be
                               dragged onto it. */}
-                          <div className="pointer-events-auto absolute top-2 left-1 right-1 flex items-center justify-between gap-1 rounded border border-red-200 bg-red-50 px-1.5 py-0.5 dark:border-red-900/50 dark:bg-red-950/40">
-                            <button
-                              className="flex min-w-0 flex-1 items-center gap-1 text-left text-[10px] font-semibold text-red-600 hover:underline dark:text-red-400"
-                              title="Edit this blocked-out time"
-                              onClick={(e) => { e.stopPropagation(); openBlockout(b); }}
-                            >
-                              <Ban className="h-2.5 w-2.5 shrink-0" />
-                              <span className="truncate">{b.reason || "Day Off"}</span>
-                            </button>
-                            <button
-                              className="shrink-0 text-red-400 hover:text-red-600 dark:hover:text-red-400"
-                              title="Remove"
-                              onClick={(e) => { e.stopPropagation(); setConfirmDelete({ type: "blockout", id: b.id, label: b.reason || "Day Off" }); }}
-                            >
-                              <Trash2 className="h-3 w-3" />
-                            </button>
-                          </div>
+                          <BlockoutBar blockout={b} staffName={s.name} onEdit={() => openBlockout(b)} onRemove={() => setConfirmDelete({ type: "blockout", id: b.id, label: b.reason || "Day Off" })} />
                         </div>
                       );
                     }
@@ -4154,23 +4139,7 @@ export default function Calendar() {
                     const heightPx = ((eh - sh) + (em - sm) / 60) * HOUR_HEIGHT;
                     return (
                       <div key={b.id} className="absolute left-0 right-0 z-10 pointer-events-none" style={{ top: topPx, height: Math.max(heightPx, 24), background: "repeating-linear-gradient(45deg, rgba(239,68,68,0.1), rgba(239,68,68,0.1) 6px, transparent 6px, transparent 12px)" }}>
-                        <div className="pointer-events-auto absolute top-1 left-1 right-1 flex items-center justify-between gap-1 rounded border border-red-200 bg-red-50 px-1.5 py-0.5 dark:border-red-900/50 dark:bg-red-950/40">
-                          <button
-                            className="flex min-w-0 flex-1 items-center gap-1 text-left text-[10px] font-semibold text-red-600 hover:underline dark:text-red-400"
-                            title="Edit this blocked-out time"
-                            onClick={(e) => { e.stopPropagation(); openBlockout(b); }}
-                          >
-                            <Ban className="h-2.5 w-2.5 shrink-0" />
-                            <span className="truncate">{b.startTime}–{b.endTime} {b.reason || "Blocked"}</span>
-                          </button>
-                          <button
-                            className="shrink-0 text-red-400 hover:text-red-600 dark:hover:text-red-400"
-                            title="Remove"
-                            onClick={(e) => { e.stopPropagation(); setConfirmDelete({ type: "blockout", id: b.id, label: `${b.startTime}–${b.endTime} ${b.reason || "Blocked"}` }); }}
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
-                        </div>
+                        <BlockoutBar blockout={b} staffName={s.name} onEdit={() => openBlockout(b)} onRemove={() => setConfirmDelete({ type: "blockout", id: b.id, label: `${b.startTime}–${b.endTime} ${b.reason || "Blocked"}` })} />
                       </div>
                     );
                   })}
