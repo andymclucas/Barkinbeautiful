@@ -11,6 +11,7 @@ import { TrendingUp, Users, CreditCard, CalendarDays, Scissors, Heart, Download 
 import { Button } from "@/components/ui/button";
 import { useReportRange, ReportRangePicker } from "@/components/ReportRange";
 import { StaffPerformanceCard } from "@/components/StaffPerformanceCard";
+import { ExpectedRevenueCard } from "@/components/ExpectedRevenueCard";
 import { averagePerAppointment, revenueShare } from "@shared/staffPerformance";
 
 export default function Analytics() {
@@ -186,6 +187,11 @@ export default function Analytics() {
             </Card>
           ))}
         </div>
+
+        {/* Fix desk 0200: what the period should bring in, against the
+            salon's weekly target. A forecast, kept apart from the received
+            figure above and never added to it. */}
+        <ExpectedRevenueCard fromKey={fromKey} toKey={toKey} />
 
         {/*
           * Andy, 05/11/2026: "Set out the analytics and reporting sections

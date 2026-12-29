@@ -76,6 +76,9 @@ export const SECTION_BY_NAMESPACE: Readonly<Record<string, StaffSection>> = {
 
   staff: "staff",
   revenueTargets: "revenue_targets",
+  // The salon-wide weekly target (fix desk 0200). Setting it is also
+  // owner-only in the procedure itself.
+  expectedRevenue: "revenue_targets",
 
   sms: "messages",
   portalChat: "messages",

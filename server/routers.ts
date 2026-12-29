@@ -322,6 +322,7 @@ import { salonOnboardingRouter } from "./routers/salonOnboarding";
 import { clientImportRouter } from "./routers/clientImport";
 import { trialRouter } from "./routers/trial";
 import { revenueTargetsRouter } from "./routers/revenueTargets";
+import { expectedRevenueRouter } from "./routers/expectedRevenue";
 import { stripeCardsRouter } from "./routers/stripeCards";
 import { membershipSignupRouter } from "./routers/membershipSignup";
 import { newClientFormRouter } from "./routers/newClientForm";
@@ -20393,6 +20394,7 @@ export const appRouter = router({
   salonOnboarding: salonOnboardingRouter,
   trial: trialRouter,
   revenueTargets: revenueTargetsRouter,
+  expectedRevenue: expectedRevenueRouter,
   workflowReview: workflowReviewRouter,
   groomQuotes: groomQuotesRouter,
   salons: salonsRouter,

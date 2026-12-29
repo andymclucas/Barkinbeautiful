@@ -797,7 +797,9 @@ describe("tRPC procedure surface", () => {
     // cancelScheduledPickupMessage, unsentHeldPickupTexts and
     // dismissHeldPickupText (fix desk 0189), in OPERATIONAL.
     // 537 since 27/12/2026: clientPortal.payTowardUpcoming (fix desk 0193), in PUBLIC.
-    expect(surface).toHaveLength(537);
+    // 539 since 29/12/2026: expectedRevenue.get and setTarget (fix desk 0200),
+    // in PROTECTED; setTarget also checks canAdministerStaff.
+    expect(surface).toHaveLength(539);
     expect(surface.filter((p) => p.router === "(none)")).toEqual([]);
   });
 

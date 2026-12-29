@@ -37,6 +37,12 @@ export const tenants = mysqlTable("tenants", {
    */
   legalName: varchar("legal_name", { length: 255 }),
   gstRegistered: boolean("gst_registered"),
+  /**
+   * The salon's own weekly revenue goal, for the expected-revenue card on
+   * Analytics (fix desk 0200, migration 0193). Null until the owner sets
+   * one. Not the sum of staff.revenueTarget, which is per person.
+   */
+  weeklyRevenueTarget: decimal("weekly_revenue_target", { precision: 10, scale: 2 }),
   /** The owner's own mobile, for Groomigo to reach them. Not shown to clients. */
   ownerMobile: varchar("owner_mobile", { length: 32 }),
   /** What they were using before: shared/salonOnboarding.ts MIGRATION_SOURCES. */
