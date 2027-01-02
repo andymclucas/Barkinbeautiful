@@ -1619,7 +1619,7 @@ export default function Memberships() {
                   <div className="mt-2 space-y-1">
                     {failedPayments.map(fp => (
                       <div key={fp.membershipId} className="flex items-center justify-between text-xs text-amber-700 dark:text-amber-300">
-                        <span>{fp.clientFirstName} {fp.clientLastName} — {fp.petName} ({fp.membershipName})</span>
+                        <span><Link href={`/clients/${fp.clientId}`} className="font-medium underline-offset-2 hover:underline">{fp.clientFirstName} {fp.clientLastName}</Link> — {fp.petName} ({fp.membershipName})</span>
                         <div className="flex items-center gap-2">
                           {fp.clientPhone && (
                             <a href={`tel:${fp.clientPhone}`} className="flex items-center gap-0.5 hover:underline">
@@ -1751,7 +1751,7 @@ export default function Memberships() {
                         <Dog className="h-4 w-4 text-amber-600 dark:text-amber-400" />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="font-semibold">{fp.clientFirstName} {fp.clientLastName}</p>
+                        <Link href={`/clients/${fp.clientId}`} className="font-semibold text-primary underline-offset-2 hover:underline">{fp.clientFirstName} {fp.clientLastName}</Link>
                         <p className="text-sm text-muted-foreground">{fp.petName}</p>
                         <p className="mt-0.5 text-xs text-muted-foreground">
                           {fp.membershipName}
@@ -1812,7 +1812,7 @@ export default function Memberships() {
                               <Dog className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                             </div>
                             <div>
-                              <p className="font-medium text-sm">{fp.clientFirstName} {fp.clientLastName}</p>
+                              <Link href={`/clients/${fp.clientId}`} className="block font-medium text-sm text-primary underline-offset-2 hover:underline">{fp.clientFirstName} {fp.clientLastName}</Link>
                               <p className="text-xs text-muted-foreground">{fp.petName}</p>
                               {/* Which plan failed, and when. A phone saw
                                   only the client and a count. */}
