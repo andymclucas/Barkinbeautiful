@@ -38,6 +38,10 @@ export function approvalToast(r: {
   textSkipped?: string | null;
   emailed?: boolean;
   emailSkipped?: string | null;
+  /** Ticket 0201: the $50 online-booking deposit was charged on approval. */
+  depositCharged?: boolean;
+  /** Why a deposit that was due was not taken, for staff to follow up. */
+  depositProblem?: string | null;
 }): { title: string; description: string } {
   const title = r.approved > 1 ? `Approved ${r.approved} bookings` : "Booking approved";
   const told = [r.texted ? "texted" : null, r.emailed ? "emailed" : null].filter(Boolean);
@@ -45,6 +49,8 @@ export function approvalToast(r: {
   if (told.length) parts.push(`Client ${told.join(" and ")}.`);
   if (!r.texted && r.textSkipped) parts.push(`No text: ${r.textSkipped}.`);
   if (!r.emailed && r.emailSkipped) parts.push(`No email: ${r.emailSkipped}.`);
+  if (r.depositCharged) parts.push("$50 deposit charged to their card.");
+  if (r.depositProblem) parts.push(r.depositProblem);
   return { title, description: parts.join(" ") };
 }
 
