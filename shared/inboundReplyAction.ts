@@ -1,3 +1,5 @@
+import { dateTimeFormat } from "./intlCache";
+
 /**
  * What a client's "N" to a reminder is allowed to do on its own.
  *
@@ -207,4 +209,45 @@ export function automaticReplyLabel(intent: string | null | undefined): string {
   if (intent === "cancel") return "Cancelled automatically — client replied N";
   if (intent === "confirm") return "Confirmed automatically — client replied Y";
   return "Handled automatically";
+}
+
+/**
+ * Which appointments one reply answers (ticket 0203, 02/01/2027).
+ *
+ * Two dogs at the SAME time share one reminder. Two dogs at DIFFERENT
+ * times on the same day (1:15 and 1:30, say) get one reminder each, sent
+ * together, and the client answers both with a single "No". Matching only
+ * the newest text cancelled one dog and left the other on the board.
+ *
+ * So a reply answers every text sent in the same run as the newest one
+ * (within REPLY_BATCH_MINUTES of it) that is about an upcoming booking on
+ * the same day as the newest one's. A text about another day is left out:
+ * a "No" that could mean Wednesday or Friday is for a person to read.
+ *
+ * `texts` is newest first. `starts` holds the client's upcoming
+ * appointments by id; a text about anything not in it is ignored.
+ */
+export const REPLY_BATCH_MINUTES = 15;
+
+export function appointmentsAnsweredByReply(input: {
+  texts: ReadonlyArray<{ appointmentId: number | null; sentAt: Date | null }>;
+  starts: ReadonlyMap<number, Date>;
+  timeZone?: string;
+}): number[] {
+  const lead = input.texts[0];
+  if (!lead?.appointmentId || !lead.sentAt) return [];
+  const leadStart = input.starts.get(lead.appointmentId);
+  if (!leadStart) return [];
+  const day = dateTimeFormat("en-CA", { timeZone: input.timeZone ?? "Australia/Brisbane" });
+  const leadDay = day.format(leadStart);
+  const leadSent = lead.sentAt.getTime();
+  const ids = new Set<number>();
+  for (const t of input.texts) {
+    if (!t.appointmentId || !t.sentAt) continue;
+    if (Math.abs(t.sentAt.getTime() - leadSent) > REPLY_BATCH_MINUTES * 60_000) continue;
+    const start = input.starts.get(t.appointmentId);
+    if (!start || day.format(start) !== leadDay) continue;
+    ids.add(t.appointmentId);
+  }
+  return [...ids];
 }
