@@ -94,7 +94,7 @@ async function loadCancelledBooking(db: any, tenantId: number, appointmentId: nu
   // Ticket 0201: an online deposit kept on a late cancellation is part of
   // the fee, not on top of it. The fee asks only for the rest.
   const paid = chargeable.length
-    ? await db.select({ amount: appointmentPayments.amount, note: appointmentPayments.note })
+    ? await db.select({ amount: appointmentPayments.amount, note: appointmentPayments.note, reference: appointmentPayments.reference })
       .from(appointmentPayments).where(and(
         eq(appointmentPayments.tenantId, tenantId),
         inArray(appointmentPayments.appointmentId, chargeable.map((r: any) => r.id)),
@@ -143,7 +143,7 @@ async function chargeInvoice(db: any, input: {
       .where(and(eq(appointmentPayments.appointmentId, p.id), eq(appointmentPayments.reference, reference))).limit(1);
     if (seen) continue;
     // A deposit already on this dog (ticket 0201) paid that much of its fee.
-    const onDog = await db.select({ amount: appointmentPayments.amount, note: appointmentPayments.note })
+    const onDog = await db.select({ amount: appointmentPayments.amount, note: appointmentPayments.note, reference: appointmentPayments.reference })
       .from(appointmentPayments).where(and(eq(appointmentPayments.appointmentId, p.id), eq(appointmentPayments.tenantId, tenantId)));
     const due = Math.round((Number(p.price) - depositHeld(onDog)) * 100) / 100;
     if (!(due > 0)) continue;

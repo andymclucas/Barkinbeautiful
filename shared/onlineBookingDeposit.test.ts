@@ -102,3 +102,18 @@ describe("lateCancellationFeeLessDeposit", () => {
     expect(lateCancellationFeeLessDeposit(null, 50)).toBeNull();
   });
 });
+
+describe("depositHeld after a Stripe refund", () => {
+  it("nets the webhook's refund row, which carries the deposit's payment intent", () => {
+    expect(depositHeld([
+      { amount: "50.00", note: ONLINE_DEPOSIT_NOTE, reference: "pi_dep" },
+      { amount: "-50.00", note: "Refunded in Stripe", reference: "pi_dep" },
+    ])).toBe(0);
+  });
+  it("ignores a refund of some other payment", () => {
+    expect(depositHeld([
+      { amount: "50.00", note: ONLINE_DEPOSIT_NOTE, reference: "pi_dep" },
+      { amount: "-30.00", note: "Refunded in Stripe", reference: "pi_other" },
+    ])).toBe(50);
+  });
+});

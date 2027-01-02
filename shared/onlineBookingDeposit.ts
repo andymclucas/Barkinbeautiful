@@ -98,9 +98,20 @@ export function isDepositPayment(row: { note?: string | null }): boolean {
 /**
  * The deposit still held on a booking: deposit rows less any refund rows
  * written against them. Never negative.
+ *
+ * A refund made in Stripe comes back through the charge.refunded webhook
+ * as a negative row noted "Refunded in Stripe", not as a deposit row. So
+ * a negative row counts against the deposit when it carries the deposit's
+ * payment intent, in its reference or named in its note.
  */
-export function depositHeld(rows: ReadonlyArray<{ amount: Money; note?: string | null }>): number {
-  const held = rows.filter(isDepositPayment).reduce((sum, r) => sum + (dollars(r.amount) ?? 0), 0);
+export function depositHeld(rows: ReadonlyArray<{ amount: Money; note?: string | null; reference?: string | null }>): number {
+  const intents = rows
+    .filter((r) => isDepositPayment(r) && (dollars(r.amount) ?? 0) > 0 && r.reference)
+    .map((r) => r.reference as string);
+  const againstDeposit = (r: { amount: Money; note?: string | null; reference?: string | null }) =>
+    isDepositPayment(r)
+    || ((dollars(r.amount) ?? 0) < 0 && intents.some((pi) => r.reference === pi || (r.note ?? "").includes(pi)));
+  const held = rows.filter(againstDeposit).reduce((sum, r) => sum + (dollars(r.amount) ?? 0), 0);
   return Math.max(0, Math.round(held * 100) / 100);
 }
 

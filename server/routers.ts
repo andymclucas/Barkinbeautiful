@@ -14545,6 +14545,7 @@ const onlineBookingRouter = router({
     }
     const email = input.email?.trim().toLowerCase() || null;
     const identity = email ? or(eq(clients.email, email), eq(clients.phone, input.phone)) : eq(clients.phone, input.phone);
+    let newClient = false;
     let [client] = await db.select({ id: clients.id, address: clients.address }).from(clients).where(and(eq(clients.tenantId, tenantOf(ctx, input)), identity)).limit(1);
     // Ticket 0166: a day closed to new clients. Checked before anything is written.
     await assertOpenToClient(db, tenantOf(ctx, input), client?.id ?? null, input.scheduledStart);
@@ -14552,6 +14553,7 @@ const onlineBookingRouter = router({
       // A new client's "Referred via" is where their first online booking came from.
       const [created] = await db.insert(clients).values({ tenantId: tenantOf(ctx, input), ...properName(input), phone: input.phone, email, address: input.address.trim(), status: "active", referralSource: bookingSourceFor(input.touch).source });
       client = { id: (created as any).insertId as number, address: input.address.trim() };
+      newClient = true;
     } else {
       // A blank address is filled; the email on file is never changed (shared/onlineBookingPetDetails.ts).
       const clientFill = onlineBookingClientFill(client, { address: input.address });
@@ -14604,7 +14606,7 @@ const onlineBookingRouter = router({
     // Ticket 0201: $100 or more needs a $50 deposit, charged on approval to
     // a card saved now. depositCardStep never throws.
     const deposit = await depositCardStep(db, {
-      tenantId, clientId: client.id, returnPath: "/book",
+      tenantId, clientId: client.id, returnPath: "/book", allowLink: newClient,
       required: depositRequired([{ price: estimatePrice, rangeHigh: rangeHighOf(estimate) }]),
     });
     return { success: true, appointmentId, estimatePrice, disclaimer: estimatePrice ? ESTIMATE_DISCLAIMER : null, delivery, deposit };
@@ -19875,8 +19877,11 @@ const clientPortalRouter = router({
       // Ticket 0201: a $100+ booking (a member's covered groom counts as
       // nothing) needs a card for the $50 deposit taken on approval.
       const deposit = await depositCardStep(db, {
-        tenantId, clientId, returnPath: null,
-        required: depositRequired(made.map((m) => ({ price: m.price }))),
+        tenantId, clientId, returnPath: null, allowLink: true,
+        // An unpriced dog counts at the top of its range, as approval will count it.
+        required: depositRequired(await Promise.all(made.map(async (m) => m.price !== null && m.price !== undefined
+          ? { price: m.price }
+          : { price: null, rangeHigh: rangeHighOf(await estimateOnlineBookingPriceFor({ tenantId, serviceType: m.dog.serviceType, weightKg: Number(m.dog.pet.weightKg) || undefined })) }))),
       });
       return {
         success: true,

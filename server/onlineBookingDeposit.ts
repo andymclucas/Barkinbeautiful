@@ -23,14 +23,14 @@
  * would be worse than the $50.
  */
 import { and, eq, inArray } from "drizzle-orm";
-import { appointmentPayments, appointments, clients, pets } from "../drizzle/schema";
+import { appointmentPayments, appointments, clients, memberships, pets } from "../drizzle/schema";
 import { chargeSavedCard, createCardSetupLink } from "./stripeCards";
 import { requireClientStripe } from "./clientStripe";
 import { refreshPaymentStatus } from "./billableTotals";
 import { estimateOnlineBookingPriceFor, rangeHighOf } from "./onlineBookingEstimate";
 import { describeStripeKey } from "@shared/stripeBilling";
 import {
-  depositHeld, depositRefundable, depositRequired, hasOnlineTerms, isDepositPayment,
+  depositBasis, depositHeld, depositRefundable, depositRequired, hasOnlineTerms, isDepositPayment,
   ONLINE_DEPOSIT_DOLLARS, ONLINE_DEPOSIT_NOTE,
 } from "@shared/onlineBookingDeposit";
 
@@ -44,6 +44,12 @@ function stripeConfigured() {
  */
 export async function depositCardStep(db: any, input: {
   tenantId: number; clientId: number; required: boolean;
+  /**
+   * False for a client the public page matched by phone or email: nobody
+   * has proved they are that client, so they get no link to put a card on
+   * that client. The salon follows up instead.
+   */
+  allowLink: boolean;
   /** Where Stripe sends the client back; null for the portal's own card pages. */
   returnPath: string | null;
 }): Promise<{ required: boolean; cardOnFile: boolean; cardSetupUrl: string | null }> {
@@ -51,7 +57,7 @@ export async function depositCardStep(db: any, input: {
   const [client] = await db.select({ pm: clients.stripeDefaultPaymentMethodId })
     .from(clients).where(and(eq(clients.id, input.clientId), eq(clients.tenantId, input.tenantId))).limit(1);
   if (client?.pm) return { required: true, cardOnFile: true, cardSetupUrl: null };
-  if (!stripeConfigured()) return { required: true, cardOnFile: false, cardSetupUrl: null };
+  if (!input.allowLink || !stripeConfigured()) return { required: true, cardOnFile: false, cardSetupUrl: null };
   try {
     const path = input.returnPath;
     const sep = path?.includes("?") ? "&" : "?";
@@ -82,25 +88,36 @@ export async function chargeOnlineDeposit(db: any, tenantId: number, appointment
   const rows = await db.select({
     id: appointments.id, clientId: appointments.clientId, price: appointments.price,
     serviceType: appointments.serviceType, bookedOnline: appointments.bookedOnline,
-    createdAt: appointments.createdAt, weightKg: pets.weightKg,
+    createdAt: appointments.createdAt, weightKg: pets.weightKg, petId: appointments.petId,
+    membershipId: appointments.membershipId,
   }).from(appointments)
     .leftJoin(pets, eq(pets.id, appointments.petId))
     .where(and(inArray(appointments.id, appointmentIds), eq(appointments.tenantId, tenantId)));
   if (!rows.length || !rows.every((r: any) => hasOnlineTerms(r))) return { state: "not_needed" };
 
+  // A member's groom is covered by the weekly payment, so it counts as
+  // nothing, even when it was booked on the public page (which prices
+  // everyone as a stranger).
+  const memberPets = new Set<number>((await db.select({ petId: memberships.petId }).from(memberships).where(and(
+    eq(memberships.tenantId, tenantId), inArray(memberships.petId, rows.map((r: any) => r.petId)), eq(memberships.status, "active"),
+  ))).map((m: any) => m.petId));
   const dogs = await Promise.all(rows.map(async (r: any) => {
-    if (r.price !== null && r.price !== undefined) return { price: r.price };
+    if (r.membershipId || memberPets.has(r.petId)) return { id: r.id, price: 0 };
+    if (r.price !== null && r.price !== undefined) return { id: r.id, price: r.price };
     const estimate = await estimateOnlineBookingPriceFor({
       tenantId, serviceType: r.serviceType, weightKg: r.weightKg ? Number(r.weightKg) : undefined,
     });
-    return { price: null, rangeHigh: rangeHighOf(estimate) };
+    return { id: r.id, price: null, rangeHigh: rangeHighOf(estimate) };
   }));
   if (!depositRequired(dogs)) return { state: "not_needed" };
 
   const ids = rows.map((r: any) => r.id).sort((a: number, b: number) => a - b);
   const paid = await db.select({ amount: appointmentPayments.amount, note: appointmentPayments.note })
-    .from(appointmentPayments).where(inArray(appointmentPayments.appointmentId, ids));
+    .from(appointmentPayments).where(and(inArray(appointmentPayments.appointmentId, ids), eq(appointmentPayments.tenantId, tenantId)));
   if (paid.some(isDepositPayment)) return { state: "already_paid" };
+  // The deposit goes on the dearest dog, so it comes off a bill it fits
+  // rather than overpaying a $20 nail trim while the $100 groom owes in full.
+  const carrier = [...dogs].sort((a, b) => depositBasis(b) - depositBasis(a) || a.id - b.id)[0].id;
 
   const clientId = rows[0].clientId;
   const [client] = await db.select({
@@ -110,6 +127,8 @@ export async function chargeOnlineDeposit(db: any, tenantId: number, appointment
     return { state: "not_charged", reason: "The client has no card saved, so the $50 deposit was not taken." };
   }
   if (!stripeConfigured()) return { state: "not_charged", reason: "Stripe is not set up, so the $50 deposit was not taken." };
+
+  let charged: string | null = null;
 
   try {
     const result = await chargeSavedCard({
@@ -124,14 +143,20 @@ export async function chargeOnlineDeposit(db: any, tenantId: number, appointment
     if (!result.ok) {
       return { state: "not_charged", reason: `The card was declined, so the $50 deposit was not taken${result.message ? ` (${result.message})` : ""}.` };
     }
+    charged = result.paymentIntentId ?? "unknown";
     await db.insert(appointmentPayments).values({
-      tenantId, appointmentId: ids[0], clientId, amount: ONLINE_DEPOSIT_DOLLARS.toFixed(2),
+      tenantId, appointmentId: carrier, clientId, amount: ONLINE_DEPOSIT_DOLLARS.toFixed(2),
       method: "stripe", reference: result.paymentIntentId, note: ONLINE_DEPOSIT_NOTE,
     });
-    await refreshPaymentStatus(db, tenantId, ids[0]);
+    await refreshPaymentStatus(db, tenantId, carrier);
     return { state: "charged", amount: ONLINE_DEPOSIT_DOLLARS };
   } catch (err) {
-    console.error("[online-deposit] charge failed", err);
+    console.error("[online-deposit] charge or record failed", err);
+    // Money taken but not written down is the one outcome staff must hear
+    // about exactly: the card WAS charged, and the booking does not show it.
+    if (charged) {
+      return { state: "not_charged", reason: `The $50 deposit WAS charged (Stripe ${charged}) but could not be recorded on the booking. Record it in the payment panel as $50 by card.` };
+    }
     return { state: "not_charged", reason: "Stripe could not be reached, so the $50 deposit was not taken." };
   }
 }
