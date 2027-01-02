@@ -37,7 +37,7 @@ export const ONLINE_DEPOSIT_NOTE = "Online booking deposit";
  * ones were booked under the 24-hour terms and keep them: nobody told those
  * clients about 72 hours. Set to when this change goes live.
  */
-export const ONLINE_TERMS_FROM = new Date("2027-01-02T00:00:00+10:00");
+export const ONLINE_TERMS_FROM = new Date("2027-01-02T11:00:00+10:00");
 
 type Money = string | number | null | undefined;
 
