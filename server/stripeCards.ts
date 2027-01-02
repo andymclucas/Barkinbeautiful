@@ -78,7 +78,7 @@ export async function ensureStripeCustomer(clientId: number): Promise<string> {
  * hosted page handles 3DS, Apple Pay and the card form, and we handle none
  * of it.
  */
-export async function createCardSetupLink(clientId: number) {
+export async function createCardSetupLink(clientId: number, returnPaths?: { success: string; cancel: string }) {
   const tenantId = await tenantIdOfClient(clientId);
   const stripe = await requireClientStripe(tenantId);
   const customerId = await ensureStripeCustomer(clientId);
@@ -91,9 +91,10 @@ export async function createCardSetupLink(clientId: number) {
     currency: "aud",
     metadata: { groomigo_client_id: String(clientId), tenant_id: String(tenantId), payment_kind: "card_on_file" },
     // The webhook does the saving; these two only decide what the client sees
-    // when Stripe sends them back.
-    success_url: `${base}/portal/card-saved?client=${clientId}`,
-    cancel_url: `${base}/portal/card-cancelled?client=${clientId}`,
+    // when Stripe sends them back. The online-booking deposit (ticket 0201)
+    // sends them back to the booking page instead of the portal.
+    success_url: `${base}${returnPaths?.success ?? `/portal/card-saved?client=${clientId}`}`,
+    cancel_url: `${base}${returnPaths?.cancel ?? `/portal/card-cancelled?client=${clientId}`}`,
   });
   if (!session.url) throw new Error("Stripe did not return a setup link");
   return { url: session.url, sessionId: session.id, customerId };

@@ -2,6 +2,7 @@ import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { isLateCancellation } from "@shared/lateCancellation";
+import { cancellationNoticeHours } from "@shared/onlineBookingDeposit";
 
 /**
  * The late-cancellation fee on the staff screens (ticket 0109, Andy
@@ -27,18 +28,21 @@ export function useLateCancelFee() {
  * The tick in a cancel dialog. Shown only inside 24 hours; ticked by
  * default there, and unticked by staff for a genuine emergency.
  */
-export function LateFeeOption({ scheduledStart, checked, onChange }: {
+export function LateFeeOption({ scheduledStart, checked, onChange, bookedOnline, createdAt }: {
   scheduledStart: Date | string | null | undefined;
   checked: boolean;
   onChange: (on: boolean) => void;
+  /** Ticket 0201: an online booking under the 72-hour terms is late inside 72 hours. */
+  bookedOnline?: boolean | number | null;
+  createdAt?: Date | string | null;
 }) {
-  if (!scheduledStart || !isLateCancellation({ scheduledStart })) return null;
+  if (!scheduledStart || !isLateCancellation({ scheduledStart, bookedOnline, createdAt })) return null;
   return (
     <label className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-sm dark:border-amber-800 dark:bg-amber-950/40">
       <input type="checkbox" className="mt-0.5 h-4 w-4" checked={checked} onChange={(e) => onChange(e.target.checked)} />
       <span>
         <span className="font-medium">Charge the late-cancellation fee</span>
-        <span className="block text-xs text-muted-foreground">Less than 24 hours&rsquo; notice, so the full booked price applies under the service agreement. Charged to their saved card, or invoiced to their portal. Untick for a genuine emergency.</span>
+        <span className="block text-xs text-muted-foreground">Less than {cancellationNoticeHours({ bookedOnline, createdAt })} hours&rsquo; notice, so the full booked price applies under the service agreement. Charged to their saved card, or invoiced to their portal. Untick for a genuine emergency.</span>
       </span>
     </label>
   );

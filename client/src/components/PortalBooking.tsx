@@ -14,6 +14,8 @@ import { getActiveTimeZone } from "@/lib/timezone";
 import { brisbaneDateKey } from "@shared/localDateTime";
 import { MEMBER_EXTRAS_MESSAGE, memberExtrasNote, needsPriceTerms, PLAN_NOT_USABLE_MESSAGE, portalExtraPrice, WEIGHT_PRICE_TERMS, WEIGHT_PRICE_TERMS_AGREE } from "@shared/portalSelfBooking";
 import { portalBookingTotal } from "@shared/portalFamilyPlacement";
+import { depositRequired } from "@shared/onlineBookingDeposit";
+import { OnlineBookingTerms } from "@/components/OnlineBookingTerms";
 
 /**
  * Booking from the client portal, and extras on a booking already made.
@@ -156,6 +158,9 @@ export function PortalBookingDialog({ token, open, onClose, onBooked }: { token?
       const what = (r.dogCount ?? 1) > 1 ? "booking request for your dogs" : "booking request";
       toast.success(`Thank you for your ${what} for ${dayOf(r.scheduledStart)} at ${timeOf(r.scheduledStart)}. It is tentative until one of our team approves it.`, { duration: 12000 });
       if (r.extrasNotAdded?.length) toast.error(`We couldn't add ${r.extrasNotAdded.join(", ")}. Please let us know and we'll add it.`);
+      // Ticket 0201: a deposit with no card on file: save one on Stripe now.
+      if (r.deposit?.cardSetupUrl) { window.location.assign(r.deposit.cardSetupUrl); return; }
+      if (r.deposit?.required && r.deposit.cardOnFile) toast.message("The $50 deposit goes on your saved card when we confirm the booking.", { duration: 12000 });
       onBooked();
       onClose();
     },
@@ -176,6 +181,8 @@ export function PortalBookingDialog({ token, open, onClose, onBooked }: { token?
   const allMembers = chosen.length > 0 && chosen.every((d) => d.member);
   // A priced booking needs the weight-and-price terms ticked (Andy, 01/12/2026).
   const termsNeeded = needsPriceTerms(chosen);
+  // Ticket 0201: a member.s covered groom counts as nothing towards the $100.
+  const depositDue = depositRequired(chosen.map((d) => ({ price: d.member ? 0 : d.service?.price ?? null })));
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -303,6 +310,7 @@ export function PortalBookingDialog({ token, open, onClose, onBooked }: { token?
                   </div>
                 )}
 
+                {slot && <OnlineBookingTerms depositRequired={depositDue} />}
                 {slot && termsNeeded && (
                   <div className="rounded-md border p-3 text-sm" data-testid="price-terms">
                     <p className="text-muted-foreground">{WEIGHT_PRICE_TERMS}</p>

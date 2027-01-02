@@ -39,6 +39,7 @@ import { appointmentPayments, appointments, clients, invoiceAppointments, invoic
 import { chargeSavedCard } from "../stripeCards";
 import { canChargeOffSession } from "@shared/stripeBilling";
 import { lateCancellationFee } from "@shared/lateCancellation";
+import { cancellationNoticeHours, depositHeld, lateCancellationFeeLessDeposit } from "@shared/onlineBookingDeposit";
 import { brisbaneDateKey } from "@shared/localDateTime";
 
 const CANCELLED = ["cancelled", "no_show"];
@@ -58,6 +59,7 @@ async function loadCancelledBooking(db: any, tenantId: number, appointmentId: nu
   const rows = await db.select({
     id: appointments.id, price: appointments.price, status: appointments.status, workflowState: appointments.workflowState,
     membershipId: appointments.membershipId, petName: pets.name,
+    bookedOnline: appointments.bookedOnline, createdAt: appointments.createdAt,
   }).from(appointments)
     .leftJoin(pets, eq(pets.id, appointments.petId))
     .where(and(
@@ -89,10 +91,21 @@ async function loadCancelledBooking(db: any, tenantId: number, appointmentId: nu
   const [client] = await db.select({
     id: clients.id, stripeCustomerId: clients.stripeCustomerId, stripeDefaultPaymentMethodId: clients.stripeDefaultPaymentMethodId,
   }).from(clients).where(and(eq(clients.id, anchor.clientId), eq(clients.tenantId, tenantId))).limit(1);
+  // Ticket 0201: an online deposit kept on a late cancellation is part of
+  // the fee, not on top of it. The fee asks only for the rest.
+  const paid = chargeable.length
+    ? await db.select({ amount: appointmentPayments.amount, note: appointmentPayments.note, reference: appointmentPayments.reference })
+      .from(appointmentPayments).where(and(
+        eq(appointmentPayments.tenantId, tenantId),
+        inArray(appointmentPayments.appointmentId, chargeable.map((r: any) => r.id)),
+      ))
+    : [];
+  const deposit = depositHeld(paid);
   return {
-    anchor, cancelled, chargeable, client,
+    anchor, cancelled, chargeable, client, deposit,
     existing: Array.from(invoicesById.values()),
-    fee: lateCancellationFee(chargeable.map((r: any) => r.price)),
+    fee: lateCancellationFeeLessDeposit(lateCancellationFee(chargeable.map((r: any) => r.price)), deposit),
+    noticeHours: Math.max(...cancelled.map((r: any) => cancellationNoticeHours(r)), 24),
   };
 }
 
@@ -129,8 +142,13 @@ async function chargeInvoice(db: any, input: {
     const [seen] = await db.select({ id: appointmentPayments.id }).from(appointmentPayments)
       .where(and(eq(appointmentPayments.appointmentId, p.id), eq(appointmentPayments.reference, reference))).limit(1);
     if (seen) continue;
+    // A deposit already on this dog (ticket 0201) paid that much of its fee.
+    const onDog = await db.select({ amount: appointmentPayments.amount, note: appointmentPayments.note, reference: appointmentPayments.reference })
+      .from(appointmentPayments).where(and(eq(appointmentPayments.appointmentId, p.id), eq(appointmentPayments.tenantId, tenantId)));
+    const due = Math.round((Number(p.price) - depositHeld(onDog)) * 100) / 100;
+    if (!(due > 0)) continue;
     await db.insert(appointmentPayments).values({
-      tenantId, appointmentId: p.id, clientId: client.id, amount: Number(p.price).toFixed(2),
+      tenantId, appointmentId: p.id, clientId: client.id, amount: due.toFixed(2),
       method: "stripe", reference, note: `Late cancellation fee ${invoice.invoiceNumber}`, recordedByUserId: input.userId,
     });
   }
@@ -196,7 +214,7 @@ export const cancellationFeesRouter = router({
             tenantId, clientId: b.client!.id, appointmentId: b.chargeable[0].id, invoiceNumber,
             subtotal: fee, total: fee, status: "sent",
             dueAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-            notes: `Late cancellation fee: cancelled with less than 24 hours' notice, per the service agreement. Booking ${day}.`,
+            notes: `Late cancellation fee: cancelled with less than ${b.noticeHours} hours' notice, per the service agreement. Booking ${day}.`,
           });
           const id = Number((created as any)?.insertId);
           if (!id) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "The fee could not be recorded." });
@@ -206,6 +224,12 @@ export const cancellationFeesRouter = router({
               quantity: "1", unitPrice: Number(r.price).toFixed(2), lineTotal: Number(r.price).toFixed(2),
             });
             await tx.insert(invoiceAppointments).values({ tenantId, invoiceId: id, appointmentId: r.id });
+          }
+          if (b.deposit > 0) {
+            await tx.insert(invoiceLineItems).values({
+              invoiceId: id, description: "Less online booking deposit already paid",
+              quantity: "1", unitPrice: (-b.deposit).toFixed(2), lineTotal: (-b.deposit).toFixed(2),
+            });
           }
           return id;
         });

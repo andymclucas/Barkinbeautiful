@@ -79,7 +79,10 @@ import bcrypt from "bcryptjs";
 import { deriveWorkflowTimingUpdate, type WorkflowState } from "./workflowTiming";
 import { BATH_RESOURCE_MINUTES, countOverlappingBookings, countSharedBathResourceOverlaps } from "./onlineBookingRules";
 import { onlineDailyCapacityVerdict } from "../shared/onlineBookingCapacity";
-import { ESTIMATE_DISCLAIMER, estimateOnlineBookingPrice } from "../shared/onlineBookingPrice";
+import { ESTIMATE_DISCLAIMER } from "../shared/onlineBookingPrice";
+import { estimateOnlineBookingPriceFor, rangeHighOf } from "./onlineBookingEstimate";
+import { depositCardStep, refundDepositIfBookingCancelled } from "./onlineBookingDeposit";
+import { depositRequired, cancellationNoticeHours } from "../shared/onlineBookingDeposit";
 import { notifyOnlineBooking } from "./onlineBookingNotify";
 import { getPetWeightBand, isEligibleOnlineBookingService, isEligibleOnlineBookingServiceForBand } from "../shared/onlineBookingWeightEligibility";
 import { bandForWeight, type DogSizeBand } from "../shared/dogSizeBand";
@@ -1475,6 +1478,8 @@ const calendarRouter = router({
           /* A client-made booking still "pending" is a request to approve
              (shared/bookingRequests.ts); the edit panel offers Approve. */
           bookedOnline: appointments.bookedOnline,
+          // Ticket 0201: an online booking made under the 72-hour terms.
+          createdAt: appointments.createdAt,
           serviceType: appointments.serviceType,
           notes: appointments.notes,
           price: appointments.price,
@@ -3612,6 +3617,8 @@ const calendarRouter = router({
 
       // AFTER the writes, and exactly once. This is the whole point.
       const notice = await sendCancellationNotice(db, ids[0]);
+      // Ticket 0201: 72 hours or more ahead, an online deposit goes back.
+      await refundDepositIfBookingCancelled(db, anchorRow.tenantId, ids[0]);
       return { cancelled: ids.length, blocked: plan.blocked.map((b) => b.name), notice };
     }),
 
@@ -3690,6 +3697,8 @@ const calendarRouter = router({
           inArray(groomQuotes.appointmentId, plan.cancel),
           eq(groomQuotes.status, "sent"),
         ));
+      // Ticket 0201: each online deposit 72 hours or more ahead goes back.
+      for (const id of plan.cancel) await refundDepositIfBookingCancelled(db, tenantId, id);
       return { cancelled: plan.cancel.length, inSalon };
     }),
 
@@ -3870,6 +3879,9 @@ const calendarRouter = router({
         // client was told. It used to be discarded, which left staff
         // unable to tell a sent text from a silently refused one.
         clientNotice = await sendCancellationNotice(db, input.appointmentId);
+        // Ticket 0201: 72 hours or more ahead, an online deposit goes back
+        // once the whole booking is cancelled. Never throws.
+        await refundDepositIfBookingCancelled(db, appt.tenantId, input.appointmentId);
       }
       /*
        * Put back on. A dog cancelled, reinstated and cancelled again is
@@ -7478,6 +7490,8 @@ const clientsRouter = router({
           sessionId: appointments.sessionId,
           // Fix desk 0186: so an online request can be approved from here.
           bookedOnline: appointments.bookedOnline,
+          // Ticket 0201: which cancellation notice applies.
+          createdAt: appointments.createdAt,
           petName: pets.name,
           petBreed: pets.breed,
           staffName: staff.name,
@@ -14344,50 +14358,6 @@ async function listRescheduleSlots(input: { tenantId: number; staffId: number; s
   return results.filter((r): r is NonNullable<typeof r> => r !== null);
 }
 
-/**
- * The estimate for an online booking, from the salon's OWN catalogue.
- *
- * Andy's standing rule: "Only use pricing from Pricing & Services
- * section in Groomigo." So this reads `pricing_services` and nothing
- * else — no hardcoded ladder, no MoeGo lookup, no arithmetic on a band.
- *
- * Returns null whenever the catalogue has no row for that service and
- * size. A null is stored as a null price and the client is shown no
- * figure, which is the honest outcome: an invented number becomes a
- * figure somebody was quoted.
- */
-async function estimateOnlineBookingPriceFor(input: { tenantId: number; serviceType: string; weightKg?: number; sizeBand?: DogSizeBand | null; membershipTier?: string | null }) {
-  const db = await getDb();
-  if (!db) return null;
-  try {
-    const catalogue = await db.select({
-      id: pricingServices.id,
-      name: pricingServices.name,
-      legacyServiceType: pricingServices.legacyServiceType,
-      weightBand: pricingServices.weightBand,
-      priceMode: pricingServices.priceMode,
-      priceAud: pricingServices.priceAud,
-      sortOrder: pricingServices.sortOrder,
-    }).from(pricingServices).where(and(
-      eq(pricingServices.tenantId, input.tenantId),
-      eq(pricingServices.catalogueType, "service"),
-      eq(pricingServices.isActive, true),
-    ));
-    return estimateOnlineBookingPrice({
-      serviceType: input.serviceType,
-      weightKg: input.weightKg,
-      sizeBand: input.sizeBand,
-      catalogue,
-      membershipTier: input.membershipTier,
-    });
-  } catch (err) {
-    // A pricing failure must not lose the booking. No price is recoverable
-    // by a staff member in ten seconds; a refused booking is not.
-    console.error("[online-booking] could not price the booking", err);
-    return null;
-  }
-}
-
 /** Just the figure, for the column on the appointment row. */
 async function onlineBookingPriceFor(input: { tenantId: number; serviceType: string; weightKg?: number; sizeBand?: DogSizeBand | null; membershipTier?: string | null }) {
   const estimate = await estimateOnlineBookingPriceFor(input);
@@ -14575,6 +14545,7 @@ const onlineBookingRouter = router({
     }
     const email = input.email?.trim().toLowerCase() || null;
     const identity = email ? or(eq(clients.email, email), eq(clients.phone, input.phone)) : eq(clients.phone, input.phone);
+    let newClient = false;
     let [client] = await db.select({ id: clients.id, address: clients.address }).from(clients).where(and(eq(clients.tenantId, tenantOf(ctx, input)), identity)).limit(1);
     // Ticket 0166: a day closed to new clients. Checked before anything is written.
     await assertOpenToClient(db, tenantOf(ctx, input), client?.id ?? null, input.scheduledStart);
@@ -14582,6 +14553,7 @@ const onlineBookingRouter = router({
       // A new client's "Referred via" is where their first online booking came from.
       const [created] = await db.insert(clients).values({ tenantId: tenantOf(ctx, input), ...properName(input), phone: input.phone, email, address: input.address.trim(), status: "active", referralSource: bookingSourceFor(input.touch).source });
       client = { id: (created as any).insertId as number, address: input.address.trim() };
+      newClient = true;
     } else {
       // A blank address is filled; the email on file is never changed (shared/onlineBookingPetDetails.ts).
       const clientFill = onlineBookingClientFill(client, { address: input.address });
@@ -14613,7 +14585,8 @@ const onlineBookingRouter = router({
     const sizeNote = `Online booking size: ${weightBand.label} (${input.weightKg}kg).`;
     const notes = [input.notes?.trim(), sizeNote].filter(Boolean).join("\n");
     const tenantId = tenantOf(ctx, input);
-    const estimatePrice = await onlineBookingPriceFor({ tenantId, serviceType: input.serviceType, weightKg: input.weightKg });
+    const estimate = await estimateOnlineBookingPriceFor({ tenantId, serviceType: input.serviceType, weightKg: input.weightKg });
+    const estimatePrice = estimate?.known ? estimate.price : null;
     /*
      * One booking per dog per day. A guest booking reuses the dog
      * already on file when the name matches, so a returning client can
@@ -14630,7 +14603,13 @@ const onlineBookingRouter = router({
     const appointmentId = (result as any).insertId as number;
     // The booking row is written. Nothing below may throw it away.
     const delivery = await notifyOnlineBooking({ tenantId, clientId: client.id, petId, appointmentId, serviceType: input.serviceType, scheduledStart: input.scheduledStart, weightKg: input.weightKg, estimatePrice });
-    return { success: true, appointmentId, estimatePrice, disclaimer: estimatePrice ? ESTIMATE_DISCLAIMER : null, delivery };
+    // Ticket 0201: $100 or more needs a $50 deposit, charged on approval to
+    // a card saved now. depositCardStep never throws.
+    const deposit = await depositCardStep(db, {
+      tenantId, clientId: client.id, returnPath: "/book", allowLink: newClient,
+      required: depositRequired([{ price: estimatePrice, rangeHigh: rangeHighOf(estimate) }]),
+    });
+    return { success: true, appointmentId, estimatePrice, disclaimer: estimatePrice ? ESTIMATE_DISCLAIMER : null, delivery, deposit };
   }),
   createPreviewGuest: protectedProcedure.input(z.object({
     tenantId: z.number().default(1),
@@ -17586,6 +17565,9 @@ async function loadPortalAppointments(db: any, access: { clientId: number; tenan
       petWeightKg: pets.weightKg,
       staffId: appointments.staffId,
       staffName: staff.name,
+      // Ticket 0201: which notice period applies to cancelling it.
+      bookedOnline: appointments.bookedOnline,
+      createdAt: appointments.createdAt,
     })
       .from(appointments)
       .innerJoin(pets, eq(appointments.petId, pets.id))
@@ -19461,6 +19443,7 @@ const clientPortalRouter = router({
       const [appt] = await db.select({
         id: appointments.id, clientId: appointments.clientId, tenantId: appointments.tenantId,
         scheduledStart: appointments.scheduledStart, workflowState: appointments.workflowState, status: appointments.status,
+        bookedOnline: appointments.bookedOnline, createdAt: appointments.createdAt, sessionId: appointments.sessionId,
       }).from(appointments).where(eq(appointments.id, input.appointmentId)).limit(1);
 
       if (!appt || appt.clientId !== clientId || appt.tenantId !== tenantId) {
@@ -19479,17 +19462,22 @@ const clientPortalRouter = router({
        * have seen that and confirmed, and staff find it noted on the
        * booking, where the calendar offers the fee.
        */
-      const late = isLateCancellation({ scheduledStart: appt.scheduledStart });
+      // 72 hours for an online booking made under ticket 0201's terms, else 24.
+      const late = isLateCancellation(appt);
+      const noticeHours = cancellationNoticeHours(appt);
       if (late && !input.acceptLateFee) {
         const [priced] = await db.select({ price: appointments.price }).from(appointments).where(eq(appointments.id, appt.id)).limit(1);
-        throw new TRPCError({ code: "PRECONDITION_FAILED", message: lateCancellationWarning(lateCancellationFee([priced?.price])) });
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: lateCancellationWarning(lateCancellationFee([priced?.price]), noticeHours) });
       }
-      const lateNote = "Cancelled by the client in the portal with less than 24 hours' notice. The late-cancellation fee applies: charge it from this booking on the calendar.";
+      const lateNote = `Cancelled by the client in the portal with less than ${noticeHours} hours' notice. The late-cancellation fee applies: charge it from this booking on the calendar.`;
       await db.update(appointments).set({
         status: "cancelled", workflowState: "cancelled",
         ...(late ? { notes: sql`CONCAT_WS('\n', NULLIF(${appointments.notes}, ''), ${lateNote})` } : {}),
       }).where(eq(appointments.id, appt.id));
-      return { success: true, late };
+      // Ticket 0201: 72 hours or more ahead, the deposit goes back once the
+      // whole booking is cancelled. Never throws.
+      const deposit = await refundDepositIfBookingCancelled(db, tenantId, appt.id);
+      return { success: true, late, depositRefunded: deposit.state === "refunded" };
     }),
 
   listAvailableSlots: publicProcedure.input(z.object({ tenantId: z.number().default(1), staffId: z.number(), serviceType: z.string(), petWeightKg: z.coerce.number().optional(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), excludeAppointmentId: z.number() })).query(async ({ input }) => {
@@ -19886,8 +19874,18 @@ const clientPortalRouter = router({
       for (const m of made) {
         await notifyOnlineBooking({ tenantId, clientId, petId: m.dog.pet.id, appointmentId: m.appointmentId, serviceType: m.dog.serviceType, scheduledStart: m.placement.scheduledStart, weightKg: m.dog.pet.weightKg, sizeBand: m.dog.pet.sizeBand, estimatePrice: m.price, silentForClient: true });
       }
+      // Ticket 0201: a $100+ booking (a member's covered groom counts as
+      // nothing) needs a card for the $50 deposit taken on approval.
+      const deposit = await depositCardStep(db, {
+        tenantId, clientId, returnPath: null, allowLink: true,
+        // An unpriced dog counts at the top of its range, as approval will count it.
+        required: depositRequired(await Promise.all(made.map(async (m) => m.price !== null && m.price !== undefined
+          ? { price: m.price }
+          : { price: null, rangeHigh: rangeHighOf(await estimateOnlineBookingPriceFor({ tenantId, serviceType: m.dog.serviceType, weightKg: Number(m.dog.pet.weightKg) || undefined })) }))),
+      });
       return {
         success: true,
+        deposit,
         appointmentId: made[0].appointmentId,
         appointmentIds: madeIds,
         dogCount: made.length,

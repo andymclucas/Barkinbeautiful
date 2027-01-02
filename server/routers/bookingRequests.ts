@@ -22,6 +22,7 @@ import { brisbaneDateKey } from "@shared/localDateTime";
 import { calendarAppointmentHref } from "@shared/calendarDeepLink";
 import { summariseBookingSources } from "@shared/bookingSource";
 import { notifyBookingApproved } from "../bookingApproval";
+import { chargeOnlineDeposit } from "../onlineBookingDeposit";
 
 /** The one definition of an open request in SQL; the sidebar count uses it too. */
 export function openRequestWhere(tenantId: number) {
@@ -170,7 +171,13 @@ export const bookingRequestsRouter = router({
       // a double tap or two staff approving at once sends one message.
       const moved = Number((result as any)?.[0]?.affectedRows ?? (result as any)?.affectedRows ?? 0);
       const notice = moved > 0 ? await notifyBookingApproved(db, tenantId, ids) : null;
+      // Ticket 0201: the $50 deposit on a $100+ online booking is taken
+      // now, from the card saved at booking. Only the approval that moved
+      // the rows charges, and chargeOnlineDeposit never charges twice.
+      const deposit = moved > 0 ? await chargeOnlineDeposit(db, tenantId, ids) : null;
       return {
+        depositCharged: deposit?.state === "charged",
+        depositProblem: deposit?.state === "not_charged" ? deposit.reason : null,
         approved: ids.length,
         ids,
         texted: notice?.text.sent === true,

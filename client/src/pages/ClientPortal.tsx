@@ -4,6 +4,7 @@ import { MemberTierBanner, MemberTierLadder } from "@/components/MemberTierCard"
 import { GroomingExtraPhotoGallery } from "@/components/GroomingExtraPhotos";
 import { clientMemberTier, groomCountLabel } from "@shared/memberTierCard";
 import { isLateCancellation, lateCancellationWarning } from "@shared/lateCancellation";
+import { cancellationNoticeHours, hasOnlineTerms } from "@shared/onlineBookingDeposit";
 import { PortalInstallTip } from "@/components/PortalInstallTip";
 import { PortalSignInLinkForm } from "@/components/PortalSignInLinkForm";
 import { useLocation, useParams } from "wouter";
@@ -41,7 +42,7 @@ import { PortalContactsCard } from "@/components/portal/PortalContactsCard";
 import { PortalHeaderActions } from "@/components/portal/PortalHeaderActions";
 import { portalAddOnsLabel, type PortalAddOn } from "@shared/portalAddOns";
 type PortalPet = { id: number; name: string; breed: string | null; species: string; status: string };
-type PortalAppointment = { id: number; scheduledStart: Date | string; scheduledEnd: Date | string; serviceType: string; status: string; workflowState: string; petId: number; petName: string; petWeightKg: string | number | null; staffId: number | null; staffName: string | null; addOns?: PortalAddOn[] };
+type PortalAppointment = { id: number; scheduledStart: Date | string; scheduledEnd: Date | string; serviceType: string; status: string; workflowState: string; petId: number; petName: string; petWeightKg: string | number | null; staffId: number | null; staffName: string | null; bookedOnline?: boolean; createdAt?: Date | string | null; addOns?: PortalAddOn[] };
 type PortalMembership = { id: number; petId: number | null; name: string; tier: string; status: string; nextBillingDate: Date | string | null };
 type PortalGroomingCard = { id: number; petId: number; petName: string; appointmentDate: Date | string; overallRating: string | null; mood: string | null; additionalNote: string | null; beforePhotoUrl: string | null; afterPhotoUrl: string | null; extraPhotos?: { url: string; caption: string }[]; recommendedFrequencyWeeks: number | null; coatCondition: string | null; skinCondition: string | null; eyeCondition: string | null; earCondition: string | null; nailCondition: string | null; teethCondition: string | null; serviceType: string | null; groomerName: string | null; sentAt: Date | string | null; shareToken?: string | null };
 type PortalInvoiceRow = { id: number; invoiceNumber: string | null; total: string | null; status: string | null; paymentMethod: string | null; paidAt: string | Date | null; dueAt: string | Date | null; createdAt: string | Date | null; amountOwing?: number | null; payable?: boolean };
@@ -1397,16 +1398,20 @@ export default function ClientPortal() {
     <DialogContent className="sm:max-w-sm">
       <DialogHeader><DialogTitle>Cancel this appointment?</DialogTitle></DialogHeader>
       {cancelTarget && <p className="text-sm text-muted-foreground py-2">{cancelTarget.petName}'s {(SERVICE_LABELS[cancelTarget.serviceType] ?? cancelTarget.serviceType).toLowerCase()} on {portalDateTime(cancelTarget.scheduledStart)} will be cancelled. This can't be undone from here — call the salon if you'd like to rebook.</p>}
-      {/* Ticket 0109: inside 24 hours the full fee applies (service agreement). */}
-      {cancelTarget && isLateCancellation({ scheduledStart: cancelTarget.scheduledStart }) && (
-        <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-800 dark:bg-amber-950/40">{lateCancellationWarning(null)}</p>
+      {/* Ticket 0109: inside 24 hours the full fee applies (service agreement);
+          72 hours for an online booking made under ticket 0201's terms. */}
+      {cancelTarget && isLateCancellation(cancelTarget) && (
+        <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-800 dark:bg-amber-950/40">{lateCancellationWarning(null, cancellationNoticeHours(cancelTarget))}</p>
+      )}
+      {cancelTarget && hasOnlineTerms(cancelTarget) && !isLateCancellation(cancelTarget) && (
+        <p className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm dark:border-emerald-800 dark:bg-emerald-950/40">If you paid a deposit, it is refunded to your card once the whole booking is cancelled.</p>
       )}
       <DialogFooter>
         <Button variant="outline" onClick={() => setCancelTarget(null)}>Keep appointment</Button>
         <Button
           variant="destructive"
           disabled={cancelMutation.isPending}
-          onClick={() => cancelTarget && cancelMutation.mutate({ token, appointmentId: cancelTarget.id, acceptLateFee: isLateCancellation({ scheduledStart: cancelTarget.scheduledStart }) })}
+          onClick={() => cancelTarget && cancelMutation.mutate({ token, appointmentId: cancelTarget.id, acceptLateFee: isLateCancellation(cancelTarget) })}
         >
           {cancelMutation.isPending ? "Cancelling…" : "Yes, cancel it"}
         </Button>
