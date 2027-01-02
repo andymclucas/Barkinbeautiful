@@ -1,7 +1,7 @@
 import { processConnectedStripeEvent } from "../connectWebhook";
 import { connectWebhookSecret } from "../clientStripe";
 import { automatedSmsPermitted } from "@shared/automatedSms";
-import { decideConfirmAction, decideReplyAction, describeReplyRefusal } from "@shared/inboundReplyAction";
+import { appointmentsAnsweredByReply, decideConfirmAction, decideReplyAction, describeReplyRefusal } from "@shared/inboundReplyAction";
 import { clientStatusSweepHandler } from "../clientStatusSweep";
 import "dotenv/config";
 import { startPresenceSweeper } from "../presenceRegistry";
@@ -382,7 +382,9 @@ async function startServer() {
        * to the booking confirmation they were just sent.
        */
       if (clientId) {
-        const [matched] = await db.select({
+        // The newest few texts, not just the newest: two dogs at different
+        // times each get their own reminder in the same run (ticket 0203).
+        const recentTexts = await db.select({
           appointmentId: smsLogs.appointmentId,
           sentAt: smsLogs.sentAt,
         })
@@ -394,21 +396,28 @@ async function startServer() {
             isNotNull(smsLogs.appointmentId)
           ))
           .orderBy(desc(smsLogs.sentAt))
-          .limit(1);
+          .limit(12);
+        const matched = recentTexts[0];
         if (matched?.appointmentId) {
-          const [appointment] = await db.select({
+          const textedIds = Array.from(new Set(recentTexts.map((t) => t.appointmentId as number)));
+          const upcoming = await db.select({
             id: appointments.id,
             scheduledStart: appointments.scheduledStart,
           })
             .from(appointments)
             .where(and(
-              eq(appointments.id, matched.appointmentId),
+              inArray(appointments.id, textedIds),
+              eq(appointments.tenantId, tenantId),
               eq(appointments.clientId, clientId),
               gt(appointments.scheduledStart, new Date())
-            ))
-            .orderBy(asc(appointments.scheduledStart))
-            .limit(1);
+            ));
+          const appointment = upcoming.find((a) => a.id === matched.appointmentId);
           if (appointment) {
+            const answered = appointmentsAnsweredByReply({
+              texts: recentTexts,
+              starts: new Map(upcoming.map((a) => [a.id, a.scheduledStart])),
+            });
+            const answeredStarts = upcoming.filter((a) => answered.includes(a.id)).map((a) => a.scheduledStart);
             appointmentId = appointment.id;
 
             /*
@@ -438,7 +447,9 @@ async function startServer() {
               .where(and(
                 eq(appointments.tenantId, tenantId),
                 eq(appointments.clientId, clientId),
-                eq(appointments.scheduledStart, appointment.scheduledStart)
+                // Every dog at each answered time, so a shared reminder still
+                // covers its siblings.
+                inArray(appointments.scheduledStart, answeredStarts.length ? answeredStarts : [appointment.scheduledStart])
               ));
 
             const decision = decideReplyAction({
