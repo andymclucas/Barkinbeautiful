@@ -11114,6 +11114,7 @@ const membershipsRouter = router({
           lastFailedAt: memberships.lastFailedPaymentAt,
           suspended: memberships.bookingSuspended,
           stripeSubscriptionId: memberships.stripeSubscriptionId,
+          clientId: memberships.clientId,
           clientFirstName: clients.firstName,
           clientLastName: clients.lastName,
           clientPhone: clients.phone,
